@@ -26,20 +26,13 @@
 //! and gradient shapes count as one kind although they are two pipelines,
 //! and text batches keep their order, so their mask bindings still change.
 use super::*;
-use crate::{Notice, backend31::imp::pipelines::PassState};
+use crate::backend31::imp::pipelines::PassState;
 use pert_ui_scene::PhysicalExtent;
 use pert_ui_widgets::{
     Button, Checkbox, ColorRole, Column, Container, Element, Label, Length, Point, Runtime,
     TextField, TextStyle, ViewScale, ViewTransform, Viewport, ZoomController, ZoomView,
 };
-use std::sync::Arc;
 use std::time::Duration;
-use winit::{
-    application::ApplicationHandler,
-    event::WindowEvent,
-    event_loop::ActiveEventLoop,
-    window::{Window, WindowId},
-};
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 640;
@@ -417,68 +410,11 @@ fn card(ui: &Runtime, index: usize, status: &pert_ui_runtime::Signal<String>) ->
     )
 }
 
-struct Harness {
-    window: Option<Arc<Window>>,
-    renderer: Option<Renderer>,
-    error: Option<Box<dyn std::error::Error>>,
-    proxy: winit::event_loop::EventLoopProxy<Notice>,
-}
-impl ApplicationHandler<Notice> for Harness {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let window = Arc::new(
-                event_loop.create_window(
-                    Window::default_attributes()
-                        .with_title("pert-ui pass timing probe")
-                        .with_inner_size(winit::dpi::PhysicalSize::new(WIDTH, HEIGHT)),
-                )?,
-            );
-            let proxy = self.proxy.clone();
-            self.renderer = Some(Renderer::new(
-                window.clone(),
-                PhysicalExtent::new(WIDTH, HEIGHT),
-                move |notice| {
-                    let _ = proxy.send_event(notice);
-                },
-            )?);
-            window.request_redraw();
-            self.window = Some(window);
-            Ok(())
-        })();
-        if let Err(error) = result {
-            self.error = Some(error);
-            event_loop.exit();
-        }
-    }
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::RedrawRequested)
-            && let Some(renderer) = &mut self.renderer
-        {
-            if let Err(error) = renderer.measure_pass_shares() {
-                self.error = Some(error);
-            }
-            event_loop.exit();
-        }
-    }
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Notice) {
-        let (Notice::Error(message) | Notice::Lost(message)) = event;
-        self.error = Some(RenderError::Graphics(message).into());
-        event_loop.exit();
-    }
-}
-
 /// Measures the scene pass's GPU time by kind of batch.
 pub(super) fn pass_timing_probe() -> Result<(), Box<dyn std::error::Error>> {
-    let event_loop = super::native_smoke::native_test_event_loop()?;
-    let mut harness = Harness {
-        window: None,
-        renderer: None,
-        error: None,
-        proxy: event_loop.create_proxy(),
-    };
-    event_loop.run_app(&mut harness)?;
-    match harness.error {
-        Some(error) => Err(error),
-        None => Ok(()),
-    }
+    super::native_smoke::run_probe(
+        "pert-ui pass timing probe",
+        PhysicalExtent::new(WIDTH, HEIGHT),
+        |renderer, _| renderer.measure_pass_shares(),
+    )
 }

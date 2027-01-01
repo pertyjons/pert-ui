@@ -4,12 +4,12 @@ use super::{compat, geometry, layers, shadows, shapes, strokes, textures, wgpu};
 use crate::RenderError;
 use pert_ui_scene::{MaskImage, RasterImage};
 use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
+    collections::{HashMap, hash_map::Entry},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
-// Shape and shadow instances use the same record binding and draw a
-// premultiplied quad. Only gradient shapes need a second bind group.
+// Shape, shadow and layer instances use the same record binding and draw a
+// premultiplied quad. Gradient shapes and layers need a second bind group.
 #[derive(Clone)]
 pub(super) struct Records {
     label: &'static str,
@@ -40,14 +40,11 @@ impl Records {
         format: wgpu::TextureFormat,
         label: &str,
         shader: &wgpu::ShaderModule,
-        gradient: Option<&wgpu::BindGroupLayout>,
+        fragment: &str,
+        second: Option<&wgpu::BindGroupLayout>,
     ) -> wgpu::RenderPipeline {
-        let groups = [Some(&self.layout), gradient];
-        let (fragment, layouts) = if gradient.is_some() {
-            ("gradient_fragment", &groups[..])
-        } else {
-            ("fragment", &groups[..1])
-        };
+        let groups = [Some(&self.layout), second];
+        let layouts = &groups[..1 + usize::from(second.is_some())];
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(label),
             bind_group_layouts: layouts,
@@ -115,7 +112,8 @@ pub(crate) enum ActivePipeline {
 #[derive(Default)]
 pub(crate) struct PassState {
     pipeline: Option<ActivePipeline>,
-    pub(crate) gradient_offset: Option<u32>,
+    // The offset bound in group 1, held only while a gradient pipeline is active.
+    gradient_offset: Option<u32>,
 }
 
 impl PassState {
@@ -175,88 +173,82 @@ pub(crate) fn validate_target_format(format: wgpu::TextureFormat) -> Result<(), 
 /// by `pert-ui-wgpu` pipelines and coverage pages.
 pub(crate) fn validate_device_limits(limits: &wgpu::Limits) -> Result<(), RenderError> {
     let min_record = shapes::RECORD_BYTES as u64;
-    let check_u32 = |name: &str, actual: u32, required: u32| -> Result<(), RenderError> {
-        if actual < required {
-            return Err(RenderError::UnsupportedGraphics(format!(
-                "device limit {name} ({actual}) is below required minimum {required}"
-            )));
-        }
-        Ok(())
-    };
-    let check_u64 = |name: &str, actual: u64, required: u64| -> Result<(), RenderError> {
-        if actual < required {
-            return Err(RenderError::UnsupportedGraphics(format!(
-                "device limit {name} ({actual}) is below required minimum {required}"
-            )));
-        }
-        Ok(())
-    };
-    check_u32(
+    check_limit(
         "max_texture_dimension_2d",
         limits.max_texture_dimension_2d,
-        strokes::PAGE_SIDE,
+        strokes::PAGE_SIDE.into(),
     )?;
-    check_u32("max_bind_groups", limits.max_bind_groups, 2)?;
-    check_u32(
+    check_limit("max_bind_groups", limits.max_bind_groups, 2)?;
+    check_limit(
         "max_bindings_per_bind_group",
         limits.max_bindings_per_bind_group,
         3,
     )?;
-    check_u32(
+    check_limit(
         "max_dynamic_uniform_buffers_per_pipeline_layout",
         limits.max_dynamic_uniform_buffers_per_pipeline_layout,
         1,
     )?;
-    check_u32(
+    check_limit(
         "max_sampled_textures_per_shader_stage",
         limits.max_sampled_textures_per_shader_stage,
         1,
     )?;
-    check_u32(
+    check_limit(
         "max_samplers_per_shader_stage",
         limits.max_samplers_per_shader_stage,
         1,
     )?;
-    check_u32(
+    check_limit(
         "max_uniform_buffers_per_shader_stage",
         limits.max_uniform_buffers_per_shader_stage,
         1,
     )?;
-    check_u64(
+    check_limit(
         "max_uniform_buffer_binding_size",
         limits.max_uniform_buffer_binding_size,
         16,
     )?;
-    check_u32(
+    check_limit(
         "max_storage_buffers_per_shader_stage",
         limits.max_storage_buffers_per_shader_stage,
         3,
     )?;
     compat::validate_stage_storage_limits(limits)?;
-    check_u64(
+    check_limit(
         "max_storage_buffer_binding_size",
         limits.max_storage_buffer_binding_size,
         min_record,
     )?;
-    check_u64("max_buffer_size", limits.max_buffer_size, min_record)?;
-    check_u32("max_vertex_buffers", limits.max_vertex_buffers, 1)?;
-    check_u32("max_vertex_attributes", limits.max_vertex_attributes, 3)?;
-    check_u32(
+    check_limit("max_buffer_size", limits.max_buffer_size, min_record)?;
+    check_limit("max_vertex_buffers", limits.max_vertex_buffers, 1)?;
+    check_limit("max_vertex_attributes", limits.max_vertex_attributes, 3)?;
+    check_limit(
         "max_vertex_buffer_array_stride",
         limits.max_vertex_buffer_array_stride,
-        32,
+        geometry::VERTEX_BYTES as u64,
     )?;
-    check_u32("max_color_attachments", limits.max_color_attachments, 1)?;
-    check_u32(
+    check_limit("max_color_attachments", limits.max_color_attachments, 1)?;
+    check_limit(
         "max_inter_stage_shader_variables",
         limits.max_inter_stage_shader_variables,
         6,
     )?;
-    check_u32(
+    check_limit(
         "max_color_attachment_bytes_per_sample",
         limits.max_color_attachment_bytes_per_sample,
         8,
     )?;
+    Ok(())
+}
+
+fn check_limit(name: &str, actual: impl Into<u64>, required: u64) -> Result<(), RenderError> {
+    let actual = actual.into();
+    if actual < required {
+        return Err(RenderError::UnsupportedGraphics(format!(
+            "device limit {name} ({actual}) is below required minimum {required}"
+        )));
+    }
     Ok(())
 }
 
@@ -278,6 +270,24 @@ struct SceneSharedInner {
     masks: Arc<textures::Shared<MaskImage>>,
     images: Arc<textures::Shared<RasterImage>>,
     pipelines: Mutex<HashMap<wgpu::TextureFormat, Pipelines>>,
+}
+
+impl SceneSharedInner {
+    // The caller waits for the validation scope these are created in.
+    fn new(device: wgpu::Device, formats: Vec<wgpu::TextureFormat>) -> Self {
+        let masks = Arc::new(textures::Shared::new(&device, &textures::MASKS));
+        let images = Arc::new(textures::Shared::new(&device, &textures::IMAGES));
+        let pipelines = formats
+            .into_iter()
+            .map(|format| (format, build_pipelines(&device, format, &masks, &images)))
+            .collect();
+        Self {
+            device,
+            masks,
+            images,
+            pipelines: Mutex::new(pipelines),
+        }
+    }
 }
 
 /// Device-wide GPU state shared across `SceneRenderer` instances targeting one
@@ -342,22 +352,12 @@ impl SceneShared {
         validate_device_limits(&device.limits())?;
         let formats = collect_formats(formats)?;
         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let masks = Arc::new(textures::Shared::new(&device, &textures::MASKS));
-        let images = Arc::new(textures::Shared::new(&device, &textures::IMAGES));
-        let mut pipelines = HashMap::with_capacity(formats.len());
-        for format in formats {
-            pipelines.insert(format, build_pipelines(&device, format, &masks, &images));
-        }
+        let inner = SceneSharedInner::new(device, formats);
         if let Some(error) = pollster::block_on(error_scope.pop()) {
             return Err(RenderError::Graphics(error.to_string()));
         }
         Ok(Self {
-            inner: Arc::new(SceneSharedInner {
-                device,
-                masks,
-                images,
-                pipelines: Mutex::new(pipelines),
-            }),
+            inner: Arc::new(inner),
         })
     }
 
@@ -382,12 +382,7 @@ impl SceneShared {
         validate_device_limits(&device.limits())?;
         let formats = collect_formats(formats)?;
         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let masks = Arc::new(textures::Shared::new(&device, &textures::MASKS));
-        let images = Arc::new(textures::Shared::new(&device, &textures::IMAGES));
-        let mut pipelines = HashMap::with_capacity(formats.len());
-        for format in formats {
-            pipelines.insert(format, build_pipelines(&device, format, &masks, &images));
-        }
+        let inner = SceneSharedInner::new(device, formats);
         if let Some(error) = error_scope.pop().await {
             return Err(RenderError::Graphics(error.to_string()));
         }
@@ -395,12 +390,7 @@ impl SceneShared {
         // while backend-free `wgpu30` builds leave `Device` `Send + Sync`;
         // `SceneShared` is guaranteed `Send + Sync` on native targets.
         #[allow(clippy::arc_with_non_send_sync)]
-        let inner = Arc::new(SceneSharedInner {
-            device,
-            masks,
-            images,
-            pipelines: Mutex::new(pipelines),
-        });
+        let inner = Arc::new(inner);
         Ok(Self { inner })
     }
 
@@ -418,82 +408,72 @@ impl SceneShared {
         &self.inner.images
     }
 
+    fn pipeline_cache(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<wgpu::TextureFormat, Pipelines>>, RenderError> {
+        self.inner
+            .pipelines
+            .lock()
+            .map_err(|_| RenderError::Graphics("pipeline cache lock was poisoned".into()))
+    }
+
+    // Caches `created` unless another thread was first, and returns the cached
+    // pipelines. The unused ones are dropped after the lock is released.
+    fn cache_pipelines(
+        &self,
+        format: wgpu::TextureFormat,
+        created: Pipelines,
+    ) -> Result<Pipelines, RenderError> {
+        let mut unused = None;
+        let mut cache = self.pipeline_cache()?;
+        let pipelines = match cache.entry(format) {
+            Entry::Occupied(entry) => {
+                unused = Some(created);
+                entry.get().clone()
+            }
+            Entry::Vacant(entry) => entry.insert(created).clone(),
+        };
+        drop(cache);
+        drop(unused);
+        Ok(pipelines)
+    }
+
     // The pipelines of `format`, created on first use without holding the
     // pipeline cache mutex during GPU compilation or validation scope polling.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn pipelines(&self, format: wgpu::TextureFormat) -> Result<Pipelines, RenderError> {
         validate_target_format(format)?;
-        {
-            let guard =
-                self.inner.pipelines.lock().map_err(|_| {
-                    RenderError::Graphics("pipeline cache lock was poisoned".into())
-                })?;
-            if let Some(cached) = guard.get(&format) {
-                return Ok(cached.clone());
-            }
+        if let Some(cached) = self.pipeline_cache()?.get(&format) {
+            return Ok(cached.clone());
         }
-        let created = create_pipelines(
-            &self.inner.device,
-            format,
-            &self.inner.masks,
-            &self.inner.images,
-        )?;
-        let mut discarded = None;
-        let result = {
-            let mut guard =
-                self.inner.pipelines.lock().map_err(|_| {
-                    RenderError::Graphics("pipeline cache lock was poisoned".into())
-                })?;
-            match guard.entry(format) {
-                std::collections::hash_map::Entry::Occupied(entry) => {
-                    discarded = Some(created);
-                    entry.get().clone()
-                }
-                std::collections::hash_map::Entry::Vacant(entry) => entry.insert(created).clone(),
-            }
-        };
-        drop(discarded);
-        Ok(result)
+        let SceneSharedInner {
+            device,
+            masks,
+            images,
+            ..
+        } = &*self.inner;
+        let created = create_pipelines(device, format, masks, images)?;
+        self.cache_pipelines(format, created)
     }
 
+    // As `pipelines`, awaiting the validation scope.
     #[cfg(target_arch = "wasm32")]
     pub(crate) async fn pipelines_async(
         &self,
         format: wgpu::TextureFormat,
     ) -> Result<Pipelines, RenderError> {
         validate_target_format(format)?;
-        {
-            let guard =
-                self.inner.pipelines.lock().map_err(|_| {
-                    RenderError::Graphics("pipeline cache lock was poisoned".into())
-                })?;
-            if let Some(cached) = guard.get(&format) {
-                return Ok(cached.clone());
-            }
+        if let Some(cached) = self.pipeline_cache()?.get(&format) {
+            return Ok(cached.clone());
         }
-        let created = create_pipelines_async(
-            &self.inner.device,
-            format,
-            &self.inner.masks,
-            &self.inner.images,
-        )
-        .await?;
-        let mut discarded = None;
-        let result = {
-            let mut guard =
-                self.inner.pipelines.lock().map_err(|_| {
-                    RenderError::Graphics("pipeline cache lock was poisoned".into())
-                })?;
-            match guard.entry(format) {
-                std::collections::hash_map::Entry::Occupied(entry) => {
-                    discarded = Some(created);
-                    entry.get().clone()
-                }
-                std::collections::hash_map::Entry::Vacant(entry) => entry.insert(created).clone(),
-            }
-        };
-        drop(discarded);
-        Ok(result)
+        let SceneSharedInner {
+            device,
+            masks,
+            images,
+            ..
+        } = &*self.inner;
+        let created = create_pipelines_async(device, format, masks, images).await?;
+        self.cache_pipelines(format, created)
     }
 }
 
@@ -516,7 +496,7 @@ fn build_pipelines(
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 32,
+                    array_stride: geometry::VERTEX_BYTES as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4],
                 })],

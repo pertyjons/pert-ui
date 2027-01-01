@@ -1,8 +1,10 @@
 //! The side buffer bound only for shapes with spatial paint.
 use super::{retained::upload_retained_buffer, wgpu};
 use crate::RenderError;
-use pert_ui_scene::LimitError;
-use pert_ui_scene::{FrameMapping, Gradient, GradientExtend, GradientGeometry, GradientSpace};
+use pert_ui_scene::{
+    FrameMapping, Gradient, GradientExtend, GradientGeometry, GradientSpace, LimitError,
+    PreparedPaint, SceneError,
+};
 
 #[derive(Default)]
 struct Storage {
@@ -53,12 +55,7 @@ impl Table {
         self.offset_stride
     }
     pub(super) fn shifts_changed(&self, shifts: &[[f32; 2]]) -> bool {
-        let effective = if shifts.is_empty() {
-            &[[0.0f32, 0.0]][..]
-        } else {
-            shifts
-        };
-        self.binding.is_some() && self.previous_shifts.as_slice() != effective
+        self.binding.is_some() && self.previous_shifts != or_root_shift(shifts)
     }
     /// Updates only the dynamic `layer_offset` uniform buffer when gradient
     /// definitions and viewport mapping are unchanged across frames.
@@ -71,22 +68,13 @@ impl Table {
         if self.binding.is_none() {
             return Ok(());
         }
-        let shifts = if layer_shifts.is_empty() {
-            &[[0.0f32, 0.0]][..]
-        } else {
-            layer_shifts
-        };
-        let offsets_reallocated = self.write_shifts(device, queue, shifts)?;
-        if offsets_reallocated
-            && let (Some(paints), Some(ramps), Some(offsets)) =
-                (&self.paints.buffer, &self.ramps.buffer, &self.offsets)
-        {
-            self.binding = Some(Self::create_bind_group(
-                device, layout, paints, ramps, offsets,
-            ));
+        if self.write_shifts(device, queue, or_root_shift(layer_shifts))? {
+            self.rebind(device, layout);
         }
         Ok(())
     }
+    /// Writes `shifts` if they changed, and returns whether the buffer was
+    /// created anew, which its binding must follow.
     fn write_shifts(
         &mut self,
         device: &wgpu::Device,
@@ -94,7 +82,7 @@ impl Table {
         shifts: &[[f32; 2]],
     ) -> Result<bool, RenderError> {
         let limits = device.limits();
-        let stride = limits.min_uniform_buffer_offset_alignment.max(16);
+        let stride = shift_stride(&limits);
         let needed_offsets =
             check_shift_buffer_bytes(shifts.len(), stride, limits.max_buffer_size)?;
         let offsets_reallocated = self
@@ -105,9 +93,8 @@ impl Table {
         if offsets_reallocated {
             let cap = needed_offsets
                 .checked_next_power_of_two()
-                .map_or(limits.max_buffer_size, |pow2| {
-                    pow2.min(limits.max_buffer_size)
-                })
+                .unwrap_or(u64::MAX)
+                .min(limits.max_buffer_size)
                 .max(needed_offsets)
                 .max(u64::from(stride));
             self.offsets = Some(device.create_buffer(&wgpu::BufferDescriptor {
@@ -118,7 +105,7 @@ impl Table {
             }));
             self.offset_stride = stride;
         }
-        if (offsets_reallocated || self.previous_shifts.as_slice() != shifts)
+        if (offsets_reallocated || self.previous_shifts != shifts)
             && let Some(buffer) = &self.offsets
         {
             let mut bytes = vec![0u8; shifts.len() * stride as usize];
@@ -133,14 +120,14 @@ impl Table {
         }
         Ok(offsets_reallocated)
     }
-    fn create_bind_group(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        paints: &wgpu::Buffer,
-        ramps: &wgpu::Buffer,
-        offsets: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
+    /// Binds the current buffers, once all three exist.
+    fn rebind(&mut self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) {
+        let (Some(paints), Some(ramps), Some(offsets)) =
+            (&self.paints.buffer, &self.ramps.buffer, &self.offsets)
+        else {
+            return;
+        };
+        let binding = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("gradient paints"),
             layout,
             entries: &[
@@ -161,7 +148,8 @@ impl Table {
                     }),
                 },
             ],
-        })
+        });
+        self.binding = Some(binding);
     }
     pub(crate) fn prepare(
         &mut self,
@@ -180,14 +168,12 @@ impl Table {
         let mut ramps = Vec::new();
         let mut indices = std::collections::HashMap::<u64, Vec<(&Gradient, u32)>>::new();
         for gradient in gradients {
-            let mapping = gradient
-                .prepare_paint(mapping)
-                .map_err(pert_ui_scene::SceneError::from)?;
+            let prepared = gradient.prepare_paint(mapping).map_err(SceneError::from)?;
             let entries = indices.entry(gradient.ramp_key()).or_default();
-            let first = if let Some((_, first)) = entries
+            let shared = entries
                 .iter()
-                .find(|(g, _)| g.space() == gradient.space() && g.stops() == gradient.stops())
-            {
+                .find(|(g, _)| g.space() == gradient.space() && g.stops() == gradient.stops());
+            let first = if let Some((_, first)) = shared {
                 *first
             } else {
                 let first = u32::try_from(ramps.len() / 48).map_err(|_| LimitError::VertexCount)?;
@@ -204,13 +190,13 @@ impl Table {
                 entries.push((gradient, first));
                 first
             };
-            let (coefficients, parameters, count) = match mapping {
-                pert_ui_scene::PreparedPaint::Gradient(params) => (
+            let (coefficients, parameters, count) = match prepared {
+                PreparedPaint::Gradient(params) => (
                     params.coefficients(),
                     params.parameters(),
                     gradient.stops().len() as u32,
                 ),
-                pert_ui_scene::PreparedPaint::Solid(color) => (color.channels(), [0.; 4], 0),
+                PreparedPaint::Solid(color) => (color.channels(), [0.; 4], 0),
             };
             paints.extend(
                 coefficients
@@ -253,25 +239,16 @@ impl Table {
                 .into());
             }
         }
-        let shifts = if layer_shifts.is_empty() {
-            &[[0.0f32, 0.0]][..]
-        } else {
-            layer_shifts
-        };
+        let shifts = or_root_shift(layer_shifts);
         // Validate shift uniform buffer size before mutating GPU storage buffers.
         let limits = device.limits();
-        let stride = limits.min_uniform_buffer_offset_alignment.max(16);
+        let stride = shift_stride(&limits);
         check_shift_buffer_bytes(shifts.len(), stride, limits.max_buffer_size)?;
         let paints_changed = self.paints.upload(device, queue, paints, max);
         let ramps_changed = self.ramps.upload(device, queue, ramps, max);
         let offsets_reallocated = self.write_shifts(device, queue, shifts)?;
-        if (paints_changed || ramps_changed || offsets_reallocated || self.binding.is_none())
-            && let (Some(paints), Some(ramps), Some(offsets)) =
-                (&self.paints.buffer, &self.ramps.buffer, &self.offsets)
-        {
-            self.binding = Some(Self::create_bind_group(
-                device, layout, paints, ramps, offsets,
-            ));
+        if paints_changed || ramps_changed || offsets_reallocated || self.binding.is_none() {
+            self.rebind(device, layout);
         }
         Ok(())
     }
@@ -290,6 +267,20 @@ impl Table {
             .as_ref()
             .ok_or_else(|| RenderError::Graphics("gradient records are missing".into()))
     }
+}
+
+// The shifts to write: that of an unmoved root pass when there are none.
+fn or_root_shift(shifts: &[[f32; 2]]) -> &[[f32; 2]] {
+    if shifts.is_empty() {
+        &[[0.0, 0.0]]
+    } else {
+        shifts
+    }
+}
+
+// The bytes from one shift to the next, which a dynamic offset selects.
+fn shift_stride(limits: &wgpu::Limits) -> u32 {
+    limits.min_uniform_buffer_offset_alignment.max(16)
 }
 
 pub(crate) fn check_shift_buffer_bytes(

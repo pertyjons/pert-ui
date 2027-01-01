@@ -4,8 +4,8 @@
 use super::{
     external_textures::{ExternalTextureBinding, ExternalTextureRegistry},
     geometry::{
-        Batch, MaskVariant, Source, collect_external_textures, frame_mapping, prepared_for,
-        push_quad,
+        Batch, MaskVariant, Source, VERTEX_BYTES, collect_external_textures, frame_mapping,
+        prepared_for, push_color_quad,
     },
     gradients, layers,
     pipelines::{ActivePipeline, PassState, Pipelines, SceneShared},
@@ -47,28 +47,18 @@ pub(crate) fn root_pass_plan(
     load: TargetLoad,
 ) -> Option<RootPassPlan> {
     let scissor = target.visible_rect()?;
-    let (load_op, sub_viewport_clear) = match load {
-        TargetLoad::Load => (wgpu::LoadOp::Load, None),
-        TargetLoad::ClearOpaque => {
-            if target.is_full_attachment() {
-                (
-                    wgpu::LoadOp::Clear(clear_color(background, ClearKind::Opaque)),
-                    None,
-                )
-            } else {
-                (wgpu::LoadOp::Load, Some(ClearKind::Opaque))
-            }
+    let clear = match load {
+        TargetLoad::Load => None,
+        TargetLoad::ClearOpaque => Some(ClearKind::Opaque),
+        TargetLoad::ClearPremultiplied => Some(ClearKind::Premultiplied),
+    };
+    // A load operation clears the whole attachment, so a sub-viewport is
+    // cleared by a quad of its own.
+    let (load_op, sub_viewport_clear) = match clear {
+        Some(kind) if target.is_full_attachment() => {
+            (wgpu::LoadOp::Clear(clear_color(background, kind)), None)
         }
-        TargetLoad::ClearPremultiplied => {
-            if target.is_full_attachment() {
-                (
-                    wgpu::LoadOp::Clear(clear_color(background, ClearKind::Premultiplied)),
-                    None,
-                )
-            } else {
-                (wgpu::LoadOp::Load, Some(ClearKind::Premultiplied))
-            }
-        }
+        _ => (wgpu::LoadOp::Load, clear),
     };
     Some(RootPassPlan {
         scissor,
@@ -90,24 +80,18 @@ pub(crate) fn build_clear_quad(target: TargetSpec, background: Color) -> Vec<u8>
     if target.is_full_attachment() {
         return Vec::new();
     }
+    // The visible rectangle is in attachment pixels already.
     let placement = layers::TargetPlacement {
-        page_size: [
-            target.attachment_size().width(),
-            target.attachment_size().height(),
-        ],
         shift: [0, 0],
+        ..layers::TargetPlacement::from_target(target)
     };
-    let [l, t, r, b] = placement.ndc_u32([vx, vy, vx + vw, vy + vh]);
+    let ndc = placement.ndc_u32([vx, vy, vx + vw, vy + vh]);
     let [red, green, blue, alpha] = background.channels();
     let opaque = [red, green, blue, 1.0];
     let premul = [red * alpha, green * alpha, blue * alpha, alpha];
-    let mut bytes = Vec::with_capacity(12 * 32);
-    for [cr, cg, cb, ca] in [opaque, premul] {
-        push_quad(
-            &mut bytes,
-            [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
-                .map(|[x, y]| [x, y, cr, cg, cb, ca, 0.0, 0.0]),
-        );
+    let mut bytes = Vec::with_capacity(12 * VERTEX_BYTES);
+    for color in [opaque, premul] {
+        push_color_quad(&mut bytes, ndc, color, [0.0, 0.0]);
     }
     bytes
 }
@@ -510,22 +494,7 @@ impl SceneRenderer {
         if self.state.matches_ref(scene, target) {
             return Ok(());
         }
-        let max_dim = self.shared.device().limits().max_texture_dimension_2d;
-        if let Err(limit) = validate_target_spec(target, max_dim) {
-            self.state.clear();
-            return Err(limit.into());
-        }
-        let rasterized = if target.visible_rect().is_some() {
-            match self.rasterizer.prepare_fills(scene) {
-                Ok(rasterized) => rasterized,
-                Err(error) => {
-                    self.state.clear();
-                    return Err(error.into());
-                }
-            }
-        } else {
-            scene.clone()
-        };
+        let rasterized = self.lower(scene, target)?;
         self.prepare_rasterized(
             queue,
             rasterized,
@@ -557,22 +526,7 @@ impl SceneRenderer {
         if self.state.try_fast_path_arc(&scene, target) {
             return Ok(());
         }
-        let max_dim = self.shared.device().limits().max_texture_dimension_2d;
-        if let Err(limit) = validate_target_spec(target, max_dim) {
-            self.state.clear();
-            return Err(limit.into());
-        }
-        let rasterized = if target.visible_rect().is_some() {
-            match self.rasterizer.prepare_fills(&scene) {
-                Ok(rasterized) => rasterized,
-                Err(error) => {
-                    self.state.clear();
-                    return Err(error.into());
-                }
-            }
-        } else {
-            (*scene).clone()
-        };
+        let rasterized = self.lower(&scene, target)?;
         self.prepare_rasterized(
             queue,
             rasterized,
@@ -594,23 +548,28 @@ impl SceneRenderer {
         if self.state.matches_ref(&scene, target) {
             return Ok(());
         }
-        let max_dim = self.shared.device().limits().max_texture_dimension_2d;
-        if let Err(limit) = validate_target_spec(target, max_dim) {
-            self.state.clear();
-            return Err(limit.into());
-        }
-        let rasterized = if target.visible_rect().is_some() {
-            match self.rasterizer.prepare_fills(&scene) {
-                Ok(rasterized) => rasterized,
-                Err(error) => {
-                    self.state.clear();
-                    return Err(error.into());
-                }
-            }
-        } else {
-            scene.clone()
-        };
+        let rasterized = self.lower(&scene, target)?;
         self.prepare_rasterized(queue, rasterized, target, Some(PreparedScene::owned(scene)))
+    }
+
+    // Turns `scene`'s vector fills into coverage masks for a frame that shows
+    // any of it. A failure clears the prepared state, as any failed
+    // preparation does.
+    fn lower(
+        &mut self,
+        scene: &DisplayList,
+        target: TargetSpec,
+    ) -> Result<DisplayList, RenderError> {
+        let max_dim = self.shared.device().limits().max_texture_dimension_2d;
+        let lowered = match validate_target_spec(target, max_dim) {
+            Err(limit) => Err(limit.into()),
+            Ok(()) if target.visible_rect().is_none() => Ok(scene.clone()),
+            Ok(()) => self.rasterizer.prepare_fills(scene).map_err(Into::into),
+        };
+        if lowered.is_err() {
+            self.state.clear();
+        }
+        lowered
     }
 
     // Encodes and uploads a scene whose vectors are coverage masks, except
@@ -687,19 +646,10 @@ impl SceneRenderer {
         let bytes = &encoded.bytes;
         let clear_bytes = build_clear_quad(target, scene.background());
         let max = limits.max_buffer_size;
-        if bytes.len() as u64 > max {
-            return Err(LimitError::VertexBuffer {
-                bytes: bytes.len() as u64,
-                max,
+        for bytes in [bytes.len() as u64, clear_bytes.len() as u64] {
+            if bytes > max {
+                return Err(LimitError::VertexBuffer { bytes, max }.into());
             }
-            .into());
-        }
-        if clear_bytes.len() as u64 > max {
-            return Err(LimitError::VertexBuffer {
-                bytes: clear_bytes.len() as u64,
-                max,
-            }
-            .into());
         }
         let (masks, images) = if mapping.is_some() {
             (scene.masks(), scene.images())
@@ -759,7 +709,7 @@ impl SceneRenderer {
             &self.encoded.layer_records,
             &encoded.layer_records,
             record_budget,
-            |device, buffer| self.pipelines.layers.bind_records(device, buffer),
+            |device, buffer| self.pipelines.layers.records.bind(device, buffer),
         );
         self.layer_atlas.prepare(
             device,
@@ -847,10 +797,13 @@ impl SceneRenderer {
             texture.size(),
             texture.mip_level_count(),
         )?;
-        let clear_vertices = match root_plan.sub_viewport_clear {
-            Some(_) => Some(self.clear_vertices.as_ref().ok_or_else(|| {
-                RenderError::Graphics("sub-viewport clear buffer is missing".into())
-            })?),
+        let clear = match root_plan.sub_viewport_clear {
+            Some(kind) => {
+                let vertices = self.clear_vertices.as_ref().ok_or_else(|| {
+                    RenderError::Graphics("sub-viewport clear buffer is missing".into())
+                })?;
+                Some((kind, vertices))
+            }
             None => None,
         };
         // The strokes' coverage, in passes of its own before the scene's.
@@ -863,20 +816,12 @@ impl SceneRenderer {
                 if spec.depth != depth {
                     continue;
                 }
-                let page_view = self.layer_atlas.page_view(page_id)?;
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pert-ui isolated layer"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: page_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                });
+                let mut pass = begin_color_pass(
+                    encoder,
+                    "pert-ui isolated layer",
+                    self.layer_atlas.page_view(page_id)?,
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                );
                 if let Some(vertices) = &self.vertices {
                     pass.set_vertex_buffer(0, vertices.slice(..));
                 }
@@ -898,34 +843,20 @@ impl SceneRenderer {
                 }
             }
         }
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pert-ui scene"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: root_plan.load_op,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            let [sx, sy, sw, sh] = root_plan.scissor;
-            pass.set_scissor_rect(sx, sy, sw, sh);
-            if let (Some(kind), Some(clear_buf)) = (root_plan.sub_viewport_clear, clear_vertices) {
-                pass.set_pipeline(&self.pipelines.clear_fill);
-                pass.set_vertex_buffer(0, clear_buf.slice(..));
-                pass.draw(clear_quad_range(kind), 0..1);
-            }
-            if let Some(vertices) = &self.vertices {
-                pass.set_vertex_buffer(0, vertices.slice(..));
-            }
-            let mut state = PassState::default();
-            for batch in &self.encoded.batches {
-                self.draw_batch(&mut pass, &mut state, batch, 0)?;
-            }
+        let mut pass = begin_color_pass(encoder, "pert-ui scene", view, root_plan.load_op);
+        let [sx, sy, sw, sh] = root_plan.scissor;
+        pass.set_scissor_rect(sx, sy, sw, sh);
+        if let Some((kind, clear_vertices)) = clear {
+            pass.set_pipeline(&self.pipelines.clear_fill);
+            pass.set_vertex_buffer(0, clear_vertices.slice(..));
+            pass.draw(clear_quad_range(kind), 0..1);
+        }
+        if let Some(vertices) = &self.vertices {
+            pass.set_vertex_buffer(0, vertices.slice(..));
+        }
+        let mut state = PassState::default();
+        for batch in &self.encoded.batches {
+            self.draw_batch(&mut pass, &mut state, batch, 0)?;
         }
         Ok(token)
     }
@@ -965,46 +896,34 @@ impl SceneRenderer {
     ) -> Result<(), RenderError> {
         let pipelines = &self.pipelines;
         match batch.source {
-            Source::Shape | Source::GradientShape => {
-                let (_, records) = self
-                    .records
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("shape records are missing".into()))?;
-                if batch.source == Source::GradientShape {
-                    state.set_pipeline(
-                        pass,
-                        ActivePipeline::GradientShape,
-                        &pipelines.shapes.gradient_pipeline,
-                    );
-                    state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
-                } else {
-                    state.set_pipeline(pass, ActivePipeline::Shape, &pipelines.shapes.pipeline);
-                }
-                pass.set_bind_group(0, records, &[]);
-                // One triangle-strip quad per record, in the batch's record range.
-                pass.draw(0..4, batch.range.clone());
+            Source::Shape => {
+                let records = record_binding(&self.records, "shape")?;
+                state.set_pipeline(pass, ActivePipeline::Shape, &pipelines.shapes.pipeline);
+                draw_records(pass, records, batch);
+                return Ok(());
+            }
+            Source::GradientShape => {
+                let records = record_binding(&self.records, "shape")?;
+                state.set_pipeline(
+                    pass,
+                    ActivePipeline::GradientShape,
+                    &pipelines.shapes.gradient_pipeline,
+                );
+                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
+                draw_records(pass, records, batch);
                 return Ok(());
             }
             Source::Shadow => {
-                let (_, records) = self
-                    .shadow_records
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("shadow records are missing".into()))?;
+                let records = record_binding(&self.shadow_records, "shadow")?;
                 state.set_pipeline(pass, ActivePipeline::Shadow, &pipelines.shadows.pipeline);
-                pass.set_bind_group(0, records, &[]);
-                pass.draw(0..4, batch.range.clone());
+                draw_records(pass, records, batch);
                 return Ok(());
             }
             Source::Layer(page_id) => {
-                let (_, records) = self
-                    .layer_records
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("layer records are missing".into()))?;
+                let records = record_binding(&self.layer_records, "layer")?;
                 state.set_pipeline(pass, ActivePipeline::Layer, &pipelines.layers.pipeline);
-                pass.set_bind_group(0, records, &[]);
                 pass.set_bind_group(1, self.layer_atlas.page_binding(page_id)?, &[]);
-                state.gradient_offset = None;
-                pass.draw(0..4, batch.range.clone());
+                draw_records(pass, records, batch);
                 return Ok(());
             }
             Source::Stroke(page) => {
@@ -1054,6 +973,44 @@ impl SceneRenderer {
         pass.draw(batch.range.clone(), 0..1);
         Ok(())
     }
+}
+
+// Begins a pass that draws into `view` alone.
+fn begin_color_pass<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    label: &str,
+    view: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'a> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    })
+}
+
+fn record_binding<'a>(
+    records: &'a Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    kind: &str,
+) -> Result<&'a wgpu::BindGroup, RenderError> {
+    records
+        .as_ref()
+        .map(|(_, binding)| binding)
+        .ok_or_else(|| RenderError::Graphics(format!("{kind} records are missing")))
+}
+
+// Draws one triangle-strip quad for each record in `batch`'s range.
+fn draw_records(pass: &mut wgpu::RenderPass<'_>, records: &wgpu::BindGroup, batch: &Batch) {
+    pass.set_bind_group(0, records, &[]);
+    pass.draw(0..4, batch.range.clone());
 }
 
 #[cfg(test)]

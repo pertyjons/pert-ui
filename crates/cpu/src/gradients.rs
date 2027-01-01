@@ -2,15 +2,16 @@
 use crate::{
     CpuRenderError,
     blend::{encoded, premultiplied},
-    frame::Frame,
+    frame::{Frame, stroke_pixels},
+    prepare::intersect_spans,
     runs,
     sampling::sample_mask,
 };
 use pert_ui_scene::{
-    Color, DisplayList, FrameMapping, MaskImage, Paint, PreparedShape, PreparedStroke, QuarterTurn,
+    Color, DisplayList, FrameMapping, Gradient, GradientGeometry, GradientId, GradientMapping,
+    Inner, MaskBlend, MaskImage, Paint, PreparedPaint, PreparedShape, PreparedStroke, QuarterTurn,
+    RecordedPaint, Rect, SceneError, ShapeParameters,
 };
-use pert_ui_scene::{Gradient, GradientGeometry, GradientId, GradientMapping, SceneError};
-use pert_ui_scene::{Inner, ShapeParameters};
 
 #[derive(Clone, Copy)]
 pub(super) enum ShapePaint {
@@ -20,7 +21,7 @@ pub(super) enum ShapePaint {
 impl ShapePaint {
     pub(super) fn new(
         scene: &DisplayList,
-        paint: Option<pert_ui_scene::RecordedPaint>,
+        paint: Option<RecordedPaint>,
         mapping: &FrameMapping,
     ) -> Result<Self, CpuRenderError> {
         Ok(match paint {
@@ -32,8 +33,8 @@ impl ShapePaint {
                 .prepare_paint(mapping)
                 .map_err(SceneError::from)?
             {
-                pert_ui_scene::PreparedPaint::Gradient(params) => Self::Gradient(id, params),
-                pert_ui_scene::PreparedPaint::Solid(color) => Self::Solid(premultiplied(color)),
+                PreparedPaint::Gradient(params) => Self::Gradient(id, params),
+                PreparedPaint::Solid(color) => Self::Solid(premultiplied(color)),
             },
             _ => return Err(CpuRenderError::Unsupported),
         })
@@ -302,7 +303,7 @@ impl Frame {
     ) {
         let span = shape.span();
         let band @ [band_x0, band_y0, band_x1, band_y1] = self.band_span();
-        let Some(clipped) = crate::prepare::intersect_spans(span, band) else {
+        let Some(clipped) = intersect_spans(span, band) else {
             return;
         };
         let opaque = Opaque::new(scene, fill);
@@ -348,7 +349,7 @@ impl Frame {
                 && band == 0.
                 && let Some(paint) = opaque
             {
-                let pos = ((y - band_y0) as usize * self.width + (start - band_x0) as usize) * 4;
+                let pos = self.offset(start as usize, y as usize);
                 let dst = &mut self.pixels[pos..pos + (end - start) as usize * 4];
                 if let Some(runs) = &mut cached {
                     runs.draw(dst, [start, y], clipped, paint);
@@ -375,14 +376,13 @@ impl Frame {
         &mut self,
         scene: &DisplayList,
         stroke: &PreparedStroke,
-        id: GradientId,
-        params: GradientMapping,
+        gradient: ShapePaint,
     ) {
-        let Some(clipped) = crate::prepare::intersect_spans(stroke.span(), self.band_span()) else {
+        let Some(clipped) = intersect_spans(stroke.span(), self.band_span()) else {
             return;
         };
-        let mut samples = Samples::new(scene, ShapePaint::Gradient(id, params), clipped);
-        crate::frame::stroke_pixels(stroke, clipped, |column, row, coverage| {
+        let mut samples = Samples::new(scene, gradient, clipped);
+        stroke_pixels(stroke, clipped, |column, row, coverage| {
             let source = samples.at(column, row).map(|channel| channel * coverage);
             self.blend_at(column as usize, row as usize, source);
         });
@@ -393,12 +393,11 @@ impl Frame {
         &mut self,
         scene: &DisplayList,
         mask: &MaskImage,
-        rect: pert_ui_scene::Rect,
-        clip: Option<pert_ui_scene::Rect>,
+        rect: Rect,
+        clip: Option<Rect>,
         turn: QuarterTurn,
-        blend: pert_ui_scene::MaskBlend,
-        id: GradientId,
-        params: GradientMapping,
+        blend: MaskBlend,
+        gradient: ShapePaint,
     ) {
         let Some((columns, rows)) = self.pixel_bounds(rect, clip) else {
             return;
@@ -406,7 +405,7 @@ impl Frame {
         let [x, y, w, h] = rect.values().map(f64::from);
         let mut samples = Samples::new(
             scene,
-            ShapePaint::Gradient(id, params),
+            gradient,
             [
                 columns.start as u32,
                 rows.start as u32,
@@ -414,7 +413,6 @@ impl Frame {
                 rows.end as u32,
             ],
         );
-        let is_text = matches!(blend, pert_ui_scene::MaskBlend::Text);
         for row in rows {
             let center_y = (row as f64 + 0.5) / self.scale_y;
             let v = ((center_y - y) / h) as f32;
@@ -427,25 +425,19 @@ impl Frame {
                 let u = ((center_x - x) / w) as f32;
                 let [su, sv] = turn.source(u, v);
                 let raw = sample_mask(mask, su, sv);
-                let coverage = if is_text {
-                    let a = source[3];
-                    let straight = Color::from_linear(
-                        (source[0] / a).clamp(0.0, 1.0),
-                        (source[1] / a).clamp(0.0, 1.0),
-                        (source[2] / a).clamp(0.0, 1.0),
-                        a.clamp(0.0, 1.0),
-                    );
-                    match straight {
-                        Ok(color) => {
-                            let k = pert_ui_scene::MaskBlend::Text.contrast_factor(color);
-                            pert_ui_scene::MaskBlend::apply_contrast(raw, k)
-                        }
-                        Err(_) => raw,
+                let coverage = match blend {
+                    MaskBlend::Text => {
+                        let a = source[3];
+                        let straight = Color::from_linear(
+                            (source[0] / a).clamp(0.0, 1.0),
+                            (source[1] / a).clamp(0.0, 1.0),
+                            (source[2] / a).clamp(0.0, 1.0),
+                            a.clamp(0.0, 1.0),
+                        );
+                        straight.map_or(raw, |color| blend.adjust_coverage(raw, color))
                     }
-                } else if blend == pert_ui_scene::MaskBlend::Squared {
-                    raw * raw
-                } else {
-                    raw
+                    MaskBlend::Squared => raw * raw,
+                    _ => raw,
                 };
                 for channel in &mut source {
                     *channel *= coverage;

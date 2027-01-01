@@ -291,12 +291,15 @@ impl PreparedState {
     }
 
     pub(crate) fn matches_ref(&self, scene: &DisplayList, target: TargetSpec) -> bool {
-        self.prepared_generation.is_some()
-            && self.target == Some(target)
-            && self
-                .source_scene
-                .as_ref()
-                .is_some_and(|prepared| prepared.matches_ref(scene))
+        self.source_for(target)
+            .is_some_and(|prepared| prepared.matches_ref(scene))
+    }
+
+    // The source of the prepared scene, when it was prepared for `target`.
+    fn source_for(&self, target: TargetSpec) -> Option<&PreparedScene> {
+        self.source_scene
+            .as_ref()
+            .filter(|_| self.is_prepared() && self.target == Some(target))
     }
 
     pub(crate) fn try_fast_path_arc(
@@ -304,22 +307,15 @@ impl PreparedState {
         scene: &Arc<DisplayList>,
         target: TargetSpec,
     ) -> bool {
-        if self.prepared_generation.is_some()
-            && self.target == Some(target)
-            && self
-                .source_scene
-                .as_ref()
-                .is_some_and(|prepared| prepared.matches_arc(scene))
-        {
+        let matches = self
+            .source_for(target)
+            .is_some_and(|prepared| prepared.matches_arc(scene));
+        if matches {
             // Retain the caller's `Arc` so subsequent calls with clones of it
             // take the O(1) `Arc::ptr_eq` shortcut.
-            if !matches!(&self.source_scene, Some(PreparedScene::Shared(cur)) if Arc::ptr_eq(cur, scene))
-            {
-                self.source_scene = Some(PreparedScene::Shared(Arc::clone(scene)));
-            }
-            return true;
+            self.source_scene = Some(PreparedScene::Shared(Arc::clone(scene)));
         }
-        false
+        matches
     }
 
     pub(crate) fn update_source(&mut self, source: Option<PreparedScene>) {

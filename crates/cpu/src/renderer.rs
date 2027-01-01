@@ -4,12 +4,12 @@ use crate::{
     blend::{encoded, premultiplied},
     frame::{CPU_LAYER_BAND_ROWS, Frame, RenderCtx},
     gradients::{self, ShapePaint},
-    prepare::{Checked, PreparedOp, check},
+    prepare::{Checked, PreparedOp, ShadowOp, Shape, check},
 };
 use pert_ui_scene::{
     CaptureHost, CaptureRenderError, DisplayList, DrawCommand, ExternalTextureId, FrameError,
     FrameImage, FrameMapping, LimitError, PreparedLayer, PreparedStroke, RasterImage, SceneError,
-    ShapePrepareError, VectorRasterizer,
+    ShadowCaster, ShapePrepareError, VectorRasterizer,
 };
 use std::collections::{HashMap, hash_map::Entry};
 
@@ -272,6 +272,144 @@ fn check_layer_budget(layers: &[PreparedLayer]) -> Result<(), CpuRenderError> {
     Ok(())
 }
 
+/// What the commands of a scene need, prepared in command order.
+struct Validated<'a> {
+    shapes: Vec<Shape>,
+    shadows: Vec<ShadowOp>,
+    external_textures: HashMap<ExternalTextureId, ExternalTextureSnapshot<'a>>,
+}
+
+/// Checks every command of `scene`, preparing its shapes and shadows, and
+/// resolves each external texture once.
+fn validate<'a>(
+    scene: &DisplayList,
+    mapping: &FrameMapping,
+    resolver: &'a dyn ExternalTextureResolver,
+) -> Result<Validated<'a>, CpuRenderError> {
+    let mut validated = Validated {
+        shapes: Vec::new(),
+        shadows: Vec::new(),
+        external_textures: HashMap::new(),
+    };
+    for command in scene.commands() {
+        match check(scene, command, mapping)? {
+            Checked::Other => {}
+            Checked::Shape(shape) => validated.shapes.push(shape),
+            Checked::Shadow(shadow) => validated.shadows.push(shadow),
+        }
+        if let DrawCommand::DrawExternalTexture { texture, .. } = *command
+            && let Entry::Vacant(slot) = validated.external_textures.entry(texture)
+        {
+            let snapshot = resolver
+                .resolve(texture)
+                .ok_or(SceneError::UnresolvedExternalTexture(texture))?;
+            slot.insert(snapshot);
+        }
+    }
+    Ok(validated)
+}
+
+/// One operation per command of `scene`, whose fills are masks, so that the
+/// bands of a layer can each run its slice of them; and the index of the
+/// gradient fill most worth keeping between frames, if any is.
+fn operations(
+    scene: &DisplayList,
+    mapping: &FrameMapping,
+    shapes: Vec<Shape>,
+    shadows: Vec<ShadowOp>,
+    layers: Vec<PreparedLayer>,
+) -> Result<(Vec<PreparedOp>, Option<usize>), CpuRenderError> {
+    let mut shapes = shapes.into_iter();
+    let mut shadows = shadows.into_iter();
+    let mut layers = layers.into_iter();
+    let mut ops = Vec::with_capacity(scene.len());
+    let mut open_layers: Vec<usize> = Vec::new();
+    let mut largest_fill = None;
+    for command in scene.commands() {
+        let op = match *command {
+            DrawCommand::DrawVector {
+                vector,
+                origin,
+                scale,
+                paint,
+                clip,
+            } => {
+                let vector = scene
+                    .vector(vector)
+                    .ok_or(CpuRenderError::InvalidReference)?;
+                let paint = ShapePaint::new(scene, Some(paint), mapping)?;
+                let stroke = if paint.visible() {
+                    PreparedStroke::new(vector, origin, scale, clip, mapping)?
+                } else {
+                    None
+                };
+                PreparedOp::Stroke(stroke.map(|stroke| (stroke, paint)))
+            }
+            DrawCommand::DrawShape { .. } => {
+                let shape = shapes.next().flatten();
+                if open_layers.is_empty()
+                    && let Some((shape, fill, _)) = shape
+                    && let Some(area) = gradients::cache_area(scene, &shape, fill)
+                    && largest_fill.is_none_or(|(_, size)| area > size)
+                {
+                    largest_fill = Some((ops.len(), area));
+                }
+                PreparedOp::Shape(shape)
+            }
+            DrawCommand::DrawShadow {
+                caster: ShadowCaster::Shape { .. } | ShadowCaster::InnerShape { .. },
+                ..
+            } => PreparedOp::Shadow(shadows.next().flatten()),
+            // Lowering turned every coverage shadow into masks.
+            DrawCommand::DrawShadow { .. } => return Err(CpuRenderError::Unsupported),
+            DrawCommand::PushLayer { .. } => {
+                let layer = layers.next().ok_or(SceneError::InvalidLayer)?;
+                open_layers.push(ops.len());
+                PreparedOp::PushLayer {
+                    pop_index: 0,
+                    layer,
+                }
+            }
+            DrawCommand::PopLayer => {
+                let push_index = open_layers.pop().ok_or(SceneError::InvalidLayer)?;
+                let here = ops.len();
+                if let PreparedOp::PushLayer { pop_index, .. } = &mut ops[push_index] {
+                    *pop_index = here;
+                }
+                PreparedOp::PopLayer
+            }
+            _ => PreparedOp::Other,
+        };
+        ops.push(op);
+    }
+    if !open_layers.is_empty() {
+        return Err(SceneError::InvalidLayer.into());
+    }
+    Ok((ops, largest_fill.map(|(index, _)| index)))
+}
+
+/// `bytes` bytes of pixels, `height` rows of `width`, each holding `clear`.
+fn cleared(
+    width: u32,
+    height: u32,
+    bytes: usize,
+    clear: [u8; 4],
+) -> Result<Vec<u8>, CpuRenderError> {
+    let mut pixels = Vec::new();
+    pixels
+        .try_reserve_exact(bytes)
+        .map_err(|_| CpuRenderError::AllocationFailed {
+            bytes: bytes as u64,
+        })?;
+    // One row of the clear color, copied to the others.
+    let row = width as usize * 4;
+    pixels.extend(std::iter::repeat_n(clear, width as usize).flatten());
+    for _ in 1..height {
+        pixels.extend_from_within(..row);
+    }
+    Ok(pixels)
+}
+
 /// A retained CPU renderer of [`DisplayList`]s into [`FrameImage`]s.
 ///
 /// It needs no window, GPU, display server or worker thread, so a test, a
@@ -460,125 +598,25 @@ impl CpuRenderer {
         let bytes = FrameImage::required_bytes(width, height).map_err(CpuRenderError::Limit)?;
         let mapping = FrameMapping::new(width, height, viewport)
             .map_err(|_| CpuRenderError::EmptyViewport)?;
-        // Validate every command before allocating the frame. Shapes, shadows,
-        // and layer clips are validated by preparing them, layer nesting /
-        // depth / scratch budget are checked up front, and each unique
-        // external texture ID is resolved once before any allocation or
-        // band-striped layer execution.
+        // What can be refused without covering anything is refused here,
+        // before the retained coverage changes; a stroke is checked when it is
+        // prepared.
         let layers = PreparedLayer::of_scene(scene, Some(&mapping))?;
         check_layer_budget(&layers)?;
-        let mut shapes = Vec::new();
-        let mut shadows = Vec::new();
-        let mut external_textures: HashMap<ExternalTextureId, ExternalTextureSnapshot<'_>> =
-            HashMap::new();
-        for command in scene.commands() {
-            match check(scene, command, &mapping)? {
-                Checked::Other => {}
-                Checked::Shape(shape) => shapes.push(shape),
-                Checked::Shadow(shadow) => shadows.push(shadow),
-            }
-            if let DrawCommand::DrawExternalTexture { texture, .. } = *command
-                && let Entry::Vacant(slot) = external_textures.entry(texture)
-            {
-                let snapshot = resolver.resolve(texture).ok_or(CpuRenderError::Drawing(
-                    SceneError::UnresolvedExternalTexture(texture),
-                ))?;
-                slot.insert(snapshot);
-            }
-        }
+        let Validated {
+            shapes,
+            shadows,
+            external_textures,
+        } = validate(scene, &mapping, resolver)?;
         let scene = self.vectors.prepare_fills(scene)?;
-        // Build an indexed operation stream parallel to `scene.commands()` so
-        // band-striped layer execution can revisit a command slice cleanly.
-        let mut shapes_iter = shapes.into_iter();
-        let mut shadows_iter = shadows.into_iter();
-        let mut layers_iter = layers.into_iter();
-        let mut ops = Vec::with_capacity(scene.len());
-        let mut open_layers: Vec<usize> = Vec::new();
-        let mut largest_fill = None;
-        for command in scene.commands() {
-            let op = match *command {
-                DrawCommand::DrawVector {
-                    vector,
-                    origin,
-                    scale,
-                    paint,
-                    clip,
-                } => {
-                    let vector = scene
-                        .vector(vector)
-                        .ok_or(CpuRenderError::InvalidReference)?;
-                    let paint = ShapePaint::new(&scene, Some(paint), &mapping)?;
-                    PreparedOp::Stroke(if !paint.visible() {
-                        None
-                    } else {
-                        PreparedStroke::new(vector, origin, scale, clip, &mapping)?
-                            .map(|stroke| (stroke, paint))
-                    })
-                }
-                DrawCommand::DrawShape { .. } => {
-                    let shape = shapes_iter.next().flatten();
-                    if open_layers.is_empty()
-                        && let Some((shape, fill, _)) = shape
-                        && let Some(area) = gradients::cache_area(&scene, &shape, fill)
-                        && largest_fill.is_none_or(|(_, size)| area > size)
-                    {
-                        largest_fill = Some((ops.len(), area));
-                    }
-                    PreparedOp::Shape(shape)
-                }
-                DrawCommand::DrawShadow {
-                    caster:
-                        pert_ui_scene::ShadowCaster::Shape { .. }
-                        | pert_ui_scene::ShadowCaster::InnerShape { .. },
-                    ..
-                } => PreparedOp::Shadow(shadows_iter.next().flatten()),
-                // Lowering turned every coverage shadow into masks.
-                DrawCommand::DrawShadow { .. } => return Err(CpuRenderError::Unsupported),
-                DrawCommand::PushLayer { .. } => {
-                    let layer = layers_iter
-                        .next()
-                        .ok_or(CpuRenderError::Drawing(SceneError::InvalidLayer))?;
-                    open_layers.push(ops.len());
-                    PreparedOp::PushLayer {
-                        pop_index: 0,
-                        layer,
-                    }
-                }
-                DrawCommand::PopLayer => {
-                    let push_idx = open_layers
-                        .pop()
-                        .ok_or(CpuRenderError::Drawing(SceneError::InvalidLayer))?;
-                    let pop_idx = ops.len();
-                    if let PreparedOp::PushLayer { pop_index, .. } = &mut ops[push_idx] {
-                        *pop_index = pop_idx;
-                    }
-                    PreparedOp::PopLayer
-                }
-                _ => PreparedOp::Other,
-            };
-            ops.push(op);
-        }
-        if !open_layers.is_empty() {
-            return Err(CpuRenderError::Drawing(SceneError::InvalidLayer));
-        }
+        let (ops, largest_fill) = operations(&scene, &mapping, shapes, shadows, layers)?;
         let background = scene.background();
         let clear = encoded(if opaque {
             [background.red(), background.green(), background.blue(), 1.0]
         } else {
             premultiplied(background)
         });
-        let mut pixels = Vec::new();
-        pixels
-            .try_reserve_exact(bytes)
-            .map_err(|_| CpuRenderError::AllocationFailed {
-                bytes: bytes as u64,
-            })?;
-        // One row of the clear color, copied to the others.
-        let row = width as usize * 4;
-        pixels.extend(std::iter::repeat_n(clear, width as usize).flatten());
-        for _ in 1..height {
-            pixels.extend_from_within(..row);
-        }
+        let pixels = cleared(width, height, bytes, clear)?;
         let mut frame = Frame {
             pixels,
             origin: [0, 0],
@@ -600,7 +638,7 @@ impl CpuRenderer {
         if largest_fill.is_none() {
             self.gradient = gradients::FillCache::default();
         }
-        let cache = largest_fill.map(|(index, _)| (index, &mut self.gradient));
+        let cache = largest_fill.map(|index| (index, &mut self.gradient));
         frame.execute_range(&ctx, 0..ops.len(), 0, &mut scratch, cache)?;
         FrameImage::new(width, height, frame.pixels).map_err(|error| match error {
             FrameError::Limit(limit) => CpuRenderError::Limit(limit),

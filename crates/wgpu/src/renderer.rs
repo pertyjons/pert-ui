@@ -1,5 +1,7 @@
 //! The presentation surface, frame submission and offscreen captures.
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::backend31::compat::create_texture_2d;
 use crate::{EncodedFrame, RenderError, SceneRenderer, SceneShared, TargetLoad, TargetSpec};
 use pert_ui_scene::{DisplayList, LimitError, PhysicalExtent};
 use std::{sync::Arc, time::Duration};
@@ -265,16 +267,7 @@ impl Renderer {
             ..Default::default()
         }))
         .map_err(|e| RenderError::Graphics(e.to_string()))?;
-        let notify = Arc::new(notify);
-        let errors = notify.clone();
-        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
-            errors(Notice::Error(error.to_string()))
-        }));
-        device.set_device_lost_callback(move |reason, message| {
-            if reason != wgpu::DeviceLostReason::Destroyed {
-                notify(Notice::Lost(message));
-            }
-        });
+        forward_notices(&device, notify);
         let shared = SceneShared::new(device.clone(), [render_format])?;
         let scene_renderer = SceneRenderer::new(&shared, render_format)?;
         let mut renderer = Self {
@@ -336,16 +329,7 @@ impl Renderer {
             })
             .await
             .map_err(|e| RenderError::Graphics(e.to_string()))?;
-        let notify = Arc::new(notify);
-        let errors = notify.clone();
-        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
-            errors(Notice::Error(error.to_string()))
-        }));
-        device.set_device_lost_callback(move |reason, message| {
-            if reason != wgpu::DeviceLostReason::Destroyed {
-                notify(Notice::Lost(message));
-            }
-        });
+        forward_notices(&device, notify);
         let shared = SceneShared::new_async(device.clone(), [render_format]).await?;
         let scene_renderer = SceneRenderer::new_async(&shared, render_format).await?;
         let mut renderer = Self {
@@ -589,21 +573,14 @@ impl Renderer {
             // before configuring it, so it is not checked again here.
             self.prepare_scene(scene)?;
             self.scene_renderer.preflight_external_textures(None)?;
-            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("pert-ui capture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: self.config.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            });
+            let texture = create_texture_2d(
+                &self.device,
+                "pert-ui capture",
+                width,
+                height,
+                self.config.format,
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            );
             // Rows are padded to the copy alignment unless the device copies
             // unpadded rows, and unpadded after mapping.
             let padded = readback_row_bytes(
@@ -635,14 +612,9 @@ impl Renderer {
                         rows_per_image: Some(height),
                     },
                 },
-                wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
+                texture.size(),
             );
-            let submitted = self.queue.submit([encoder.finish()]);
-            if submitted.is_some() {
+            if self.queue.submit([encoder.finish()]).is_some() {
                 self.scene_renderer.mark_submitted(encoded);
             }
             // The deadline bounds the wait for the GPU, not the preparation above.
@@ -751,10 +723,24 @@ impl Renderer {
     }
 }
 
+/// Reports `device`'s uncaptured errors and its loss to `notify`.
+fn forward_notices(device: &wgpu::Device, notify: impl Fn(Notice) + Send + Sync + 'static) {
+    let notify = Arc::new(notify);
+    let errors = notify.clone();
+    device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+        errors(Notice::Error(error.to_string()))
+    }));
+    device.set_device_lost_callback(move |reason, message| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            notify(Notice::Lost(message));
+        }
+    });
+}
+
 /// The optional device features the renderer asks for, where the adapter has
 /// them: rows aligned only to the texel size in texture-to-buffer copies,
-/// which let a capture read back exactly its pixels. Its tests also take timestamp queries, for the
-/// pass timing probe. No drawing depends on either.
+/// which let a capture read back exactly its pixels. Its tests also take
+/// timestamp queries, for the pass timing probe. No drawing depends on either.
 #[cfg(not(test))]
 fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     adapter.features() & wgpu::Features::UNRESTRICTED_BYTES_PER_ROW

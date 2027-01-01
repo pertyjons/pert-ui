@@ -28,11 +28,14 @@
 //! | 6 | inner edges | 0 | 0 |
 //! | 7 | inner corner sizes | 0 | 0 |
 //! | 8 (`u32`) | 0; inner (0 no border, 1 all border, 2 inner area); corner kinds, two bits each (1 round, 2 cut); 0 | 1; 1 for a full circle; 0; 0 | 2; 0; 0; 0 |
-use super::{geometry::pack_corner_kinds, layers, wgpu};
+use super::{
+    geometry::{pack_corner_kinds, record_bytes},
+    layers, wgpu,
+};
 use crate::RenderError;
-use pert_ui_scene::LimitError;
 use pert_ui_scene::{
-    Border, FrameMapping, Inner, Paint, PreparedShape, Rect, ShapeGeometry, ShapeParameters,
+    Border, FrameMapping, Inner, LimitError, Paint, PreparedShape, RecordedPaint, Rect,
+    ShapeGeometry, ShapeParameters,
 };
 
 /// The size of one record in the storage buffer.
@@ -51,7 +54,7 @@ pub(crate) const RECORD_BYTES: usize = 144;
 pub(super) const MIN_SOLID_BOX_PIXELS: u64 = if cfg!(test) { 256 } else { 4096 };
 
 /// The premultiplied linear color of a paint this renderer knows.
-fn solid(paint: Option<pert_ui_scene::RecordedPaint>) -> Result<[f32; 4], RenderError> {
+fn solid(paint: Option<RecordedPaint>) -> Result<[f32; 4], RenderError> {
     match paint {
         None => Ok([0.0; 4]),
         Some(Paint::Solid(color)) => {
@@ -92,7 +95,7 @@ impl SolidBox {
 /// draws.
 pub(super) fn append(
     geometry: &ShapeGeometry,
-    fill: Option<pert_ui_scene::RecordedPaint>,
+    fill: Option<RecordedPaint>,
     border: Option<Border>,
     clip: Option<Rect>,
     mapping: &FrameMapping,
@@ -107,16 +110,10 @@ pub(super) fn append(
     if fill[3] == 0.0 && stroke[3] == 0.0 {
         return Ok((0, None));
     }
-    let [x0, y0, x1, y1] = shape.span();
-    let ndc = |part: [u32; 4]| target.ndc_u32(part);
     let mut groups = [[0.0f32; 4]; 8];
     let mut meta = [0u32; 4];
-    groups[1] = [
-        (i64::from(x0) + i64::from(target.shift[0])) as f32,
-        (i64::from(y0) + i64::from(target.shift[1])) as f32,
-        1.0,
-        0.0,
-    ];
+    let [x, y] = target.origin_of(shape.span());
+    groups[1] = [x, y, 1.0, 0.0];
     groups[2] = fill;
     groups[3] = stroke;
     match shape.parameters() {
@@ -165,56 +162,65 @@ pub(super) fn append(
             ));
         }
     }
-    let mut count = 0;
-    let mut push = |part: [u32; 4]| {
-        if part[2] <= part[0] || part[3] <= part[1] {
-            return;
-        }
-        let mut groups = groups;
-        groups[0] = ndc(part);
-        let mut record = [0; RECORD_BYTES];
-        let (values, flags) = record.split_at_mut(RECORD_BYTES - 16);
-        for (bytes, value) in values
-            .as_chunks_mut()
-            .0
-            .iter_mut()
-            .zip(groups.as_flattened())
-        {
-            *bytes = value.to_le_bytes();
-        }
-        for (bytes, value) in flags.as_chunks_mut().0.iter_mut().zip(meta) {
-            *bytes = value.to_le_bytes();
-        }
-        records.extend_from_slice(&record);
-        count += 1;
-    };
-    let large = |[left, top, right, bottom]: &[u32; 4]| {
-        u64::from(right - left) * u64::from(bottom - top) >= MIN_SOLID_BOX_PIXELS
-    };
-    let Some([left, top, right, bottom]) = shape
+    let solid_box = shape
         .solid_box()
-        .filter(|r| fill[3] >= 0. && stroke[3] >= 0. && large(r))
-    else {
-        push([x0, y0, x1, y1]);
+        .filter(|r| fill[3] >= 0. && stroke[3] >= 0. && is_large(r));
+    let count =
+        push_records::<8, RECORD_BYTES>(records, shape.span(), solid_box, target, groups, meta);
+    let Some(solid_box) = solid_box else {
         return Ok((count, None));
     };
-    // The strips around the box, evaluated per pixel.
-    push([x0, y0, x1, top]);
-    push([x0, bottom, x1, y1]);
-    push([x0, top, left, bottom]);
-    push([right, top, x1, bottom]);
     // The box has one coverage, so one color from the strips' paints, as
     // the shape shader composes them: `B·c_b + F·(c_o − B.a·c_b)`.
-    let coverage = shape.coverage(left, top);
+    let coverage = shape.coverage(solid_box[0], solid_box[1]);
     let (outer, band) = (coverage.outer(), coverage.border());
     let inside = outer - stroke[3] * band;
     let color: [f32; 4] =
         std::array::from_fn(|channel| stroke[channel] * band + fill[channel] * inside);
     let solid_box = (color[3] > 0.0).then(|| SolidBox {
-        ndc: ndc([left, top, right, bottom]),
+        ndc: target.ndc_u32(solid_box),
         color,
     });
     Ok((count, solid_box))
+}
+
+/// Whether a solid box has the pixels to be drawn as a fill quad of its own.
+pub(super) fn is_large([left, top, right, bottom]: &[u32; 4]) -> bool {
+    u64::from(right - left) * u64::from(bottom - top) >= MIN_SOLID_BOX_PIXELS
+}
+
+/// Appends a record of `groups` and `flags` for each part of `span` that is
+/// evaluated per pixel, which its group 0 places in the attachment, and
+/// returns how many: all of the span, or the strips around its `solid_box`
+/// that have pixels.
+pub(super) fn push_records<const GROUPS: usize, const BYTES: usize>(
+    records: &mut Vec<u8>,
+    span: [u32; 4],
+    solid_box: Option<[u32; 4]>,
+    target: layers::TargetPlacement,
+    mut groups: [[f32; 4]; GROUPS],
+    flags: [u32; 4],
+) -> u32 {
+    let mut count = 0;
+    let mut push = |part: [u32; 4]| {
+        if part[2] <= part[0] || part[3] <= part[1] {
+            return;
+        }
+        groups[0] = target.ndc_u32(part);
+        records.extend_from_slice(&record_bytes::<GROUPS, BYTES>(&groups, flags));
+        count += 1;
+    };
+    let [x0, y0, x1, y1] = span;
+    match solid_box {
+        None => push(span),
+        Some([left, top, right, bottom]) => {
+            push([x0, y0, x1, top]);
+            push([x0, bottom, x1, y1]);
+            push([x0, top, left, bottom]);
+            push([right, top, x1, bottom]);
+        }
+    }
+    count
 }
 
 /// Refuses records beyond what one storage buffer binding may hold.
@@ -277,29 +283,21 @@ impl Pipeline {
             source: wgpu::ShaderSource::Wgsl(SHADER_SOURCE.into()),
         });
         let records = super::pipelines::Records::new(device, "pert-ui shape records");
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
         let gradient_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gradient paints"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
+                storage(0),
+                storage(1),
                 wgpu::BindGroupLayoutEntry {
                     binding: 2,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -312,9 +310,15 @@ impl Pipeline {
                 },
             ],
         });
-        let pipeline = records.pipeline(device, format, label, &shader, None);
-        let gradient_pipeline =
-            records.pipeline(device, format, label, &shader, Some(&gradient_layout));
+        let pipeline = records.pipeline(device, format, label, &shader, "fragment", None);
+        let gradient_pipeline = records.pipeline(
+            device,
+            format,
+            label,
+            &shader,
+            "gradient_fragment",
+            Some(&gradient_layout),
+        );
         Self {
             pipeline,
             records,

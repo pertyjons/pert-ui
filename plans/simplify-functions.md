@@ -26,7 +26,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 1. Core and fonts | `core`, `system-fonts`, `noto` | done |
 | 2. Scene | `scene` | done |
 | 3. MCP adapter | `mcp` | done |
-| 4. Renderers | `cpu`, `wgpu` | open |
+| 4. Renderers | `cpu`, `wgpu` | done |
 | 5. Runtime tree | `runtime` — `runtime/` | done |
 | 6. Runtime services | `runtime` — everything else | done |
 | 7. Hosts | `ui`, `web` | open |
@@ -71,6 +71,16 @@ same before and after, apart from real-time countdowns that also vary between
 runs of the old code. Both reviewers saw that every visible control looked up its
 scrolling ancestors; it does so only when it is cut off again. A cancelled gesture no
 longer asks what the pointer is over before it ends, an answer nothing used.
+
+**4.** On the GPU, `geometry_commands` and the layers' `plan` had about 300 lines
+each, and retained geometry was three parallel vectors with a flag. A command is
+encoded by `encode_command`, kept in a `Slot`, and pages are packed and composited in
+steps of their own. On the CPU, images and external textures share one source, and
+blending with a memory and the test for a source that adds nothing are written
+once. Bounds checks that the callers had already made are gone. 211 GPU frames on
+Intel UHD Graphics 770 and 252 gallery screenshots are the same bit for bit, and
+preparation takes as long as before. The shaders are unchanged. The reviewers found a
+test helper that started its record buffers anew for each command, which is repaired.
 
 **5.** "Still mounted", the path up through what a component is presented in and
 the held modifiers were each written out in three to six places. Tab traversal

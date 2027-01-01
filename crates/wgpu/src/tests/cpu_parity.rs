@@ -128,14 +128,16 @@ struct Case {
     scene: DisplayList,
 }
 
-fn case(
+/// Mounts `element` in `ui` at `viewport` and records its scene.
+fn recorded(
     name: &'static str,
     exact: bool,
-    paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
+    mut ui: pert_ui_widgets::Runtime,
+    viewport: Viewport,
+    element: Element,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::new(SIZE as f32, SIZE as f32, 1.0)?)?;
-    ui.mount_tree(Element::new("fixture", Fixture(Box::new(paint))))?;
+    ui.set_viewport(viewport)?;
+    ui.mount_tree(element)?;
     ui.flush(std::time::Duration::ZERO)?;
     Ok(Case {
         name,
@@ -144,24 +146,36 @@ fn case(
     })
 }
 
+/// A viewport of `SIZE` physical pixels a side.
+fn physical_viewport(scale: f64) -> Result<Viewport, Box<dyn std::error::Error>> {
+    Ok(Viewport::from_physical(
+        PhysicalExtent::new(SIZE, SIZE),
+        scale,
+    )?)
+}
+
+fn case(
+    name: &'static str,
+    exact: bool,
+    paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
+) -> Result<Case, Box<dyn std::error::Error>> {
+    recorded(
+        name,
+        exact,
+        crate::noto_runtime(),
+        Viewport::new(SIZE as f32, SIZE as f32, 1.0)?,
+        Element::new("fixture", Fixture(Box::new(paint))),
+    )
+}
+
 /// A fixture laid out from an element tree at a physical extent and scale.
 fn tree(
     name: &'static str,
     scale: f64,
-    element: pert_ui_widgets::Element,
+    element: Element,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::from_physical(
-        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
-        scale,
-    )?)?;
-    ui.mount_tree(element)?;
-    ui.flush(std::time::Duration::ZERO)?;
-    Ok(Case {
-        name,
-        exact: false,
-        scene: ui.paint()?,
-    })
+    let viewport = physical_viewport(scale)?;
+    recorded(name, false, crate::noto_runtime(), viewport, element)
 }
 
 /// A fixture of analytic shapes on a `SIZE`-pixel frame at `scale`: every
@@ -172,26 +186,91 @@ fn shapes(
     scale: f64,
     paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::from_physical(
-        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
-        scale,
-    )?)?;
-    ui.mount_tree(Element::new("fixture", Fixture(Box::new(paint))))?;
-    ui.flush(std::time::Duration::ZERO)?;
-    Ok(Case {
+    recorded(
         name,
         exact,
-        scene: ui.paint()?,
-    })
+        crate::noto_runtime(),
+        physical_viewport(scale)?,
+        Element::new("fixture", Fixture(Box::new(paint))),
+    )
+}
+
+/// Counts one more command for each pixel of `span` that `is_edge`.
+fn mark_edges(edges: &mut [u8], [x0, y0, x1, y1]: [u32; 4], is_edge: impl Fn(u32, u32) -> bool) {
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let edge = &mut edges[(y * SIZE + x) as usize];
+            *edge = edge.saturating_add(u8::from(is_edge(x, y)));
+        }
+    }
+}
+
+/// The shape a shadow without blur fills: its caster, moved and spread;
+/// `None` when the spread leaves nothing.
+fn sharp_shadow_shape(
+    rect: Rect,
+    shape: Shape,
+    shadow: Shadow,
+) -> Result<Option<ShapeGeometry>, Box<dyn std::error::Error>> {
+    let spread = shadow.spread();
+    let w = rect.width() + 2.0 * spread;
+    let h = rect.height() + 2.0 * spread;
+    if !(w > 0.0 && h > 0.0) {
+        return Ok(None);
+    }
+    let rect = Rect::new(
+        rect.x() + shadow.offset().x() - spread,
+        rect.y() + shadow.offset().y() - spread,
+        w,
+        h,
+    )?;
+    let mut adjusted = Shape::RECTANGLE;
+    for pos in [
+        CornerPosition::TopLeft,
+        CornerPosition::TopRight,
+        CornerPosition::BottomRight,
+        CornerPosition::BottomLeft,
+    ] {
+        let c = shape.corner(pos);
+        let raw = c.size().get();
+        let next = if raw == 0.0 {
+            Corner::SQUARE
+        } else {
+            match c.kind() {
+                CornerKind::Square => Corner::SQUARE,
+                CornerKind::Round => {
+                    let r = (raw + spread).max(0.0);
+                    if r > 0.0 {
+                        Corner::round(Length::new(r)?)
+                    } else {
+                        Corner::SQUARE
+                    }
+                }
+                CornerKind::Cut => {
+                    let r = (raw + (2.0 - std::f32::consts::SQRT_2) * spread).max(0.0);
+                    if r > 0.0 {
+                        Corner::cut(Length::new(r)?)
+                    } else {
+                        Corner::SQUARE
+                    }
+                }
+                _ => Corner::SQUARE,
+            }
+        };
+        adjusted = adjusted.with_corner(pos, next);
+    }
+    Ok(Some(ShapeGeometry::Rect {
+        rect,
+        shape: adjusted,
+    }))
 }
 
 /// For how many of `scene`'s analytic shapes and renderer-covered strokes
-/// each pixel is an edge pixel, by the CPU reference; empty when the scene
-/// has neither. Each command stores its result in 8 bits, so a pixel on the
-/// edge of several may differ by the tier once for each.
+/// each pixel is an edge pixel, by the CPU reference. Each command stores its
+/// result in 8 bits, so a pixel on the edge of several may differ by the tier
+/// once for each.
 fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let mut edges = Vec::new();
+    let mut edges = vec![0u8; (SIZE * SIZE) as usize];
     let mapping = FrameMapping::new(SIZE, SIZE, scene.viewport())?;
     let clear = 0.5 + PreparedShape::PARITY_MARGIN;
     for command in scene.commands() {
@@ -210,18 +289,9 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             if matches!(paint, pert_ui_widgets::Paint::Solid(color) if color.alpha() == 0.0) {
                 continue;
             }
-            if edges.is_empty() {
-                edges = vec![0u8; (SIZE * SIZE) as usize];
-            }
             if let Some(stroke) = PreparedStroke::new(vector, origin, scale, clip, &mapping)? {
-                for [x0, y0, x1, y1] in stroke.tiles() {
-                    for y in y0..y1 {
-                        for x in x0..x1 {
-                            let edge = &mut edges[(y * SIZE + x) as usize];
-                            *edge =
-                                edge.saturating_add(u8::from(!stroke.coverage(x, y).is_decided()));
-                        }
-                    }
+                for tile in stroke.tiles() {
+                    mark_edges(&mut edges, tile, |x, y| !stroke.coverage(x, y).is_decided());
                 }
             }
             continue;
@@ -232,22 +302,13 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             ..
         } = *command
         {
-            if edges.is_empty() {
-                edges = vec![0u8; (SIZE * SIZE) as usize];
-            }
             if let Some(prepared) =
                 PreparedShape::new(&layer_clip.as_geometry(), None, Some(bounds), &mapping)?
             {
-                let [x0, y0, x1, y1] = prepared.span();
-                for y in y0..y1 {
-                    for x in x0..x1 {
-                        let coverage = prepared.coverage(x, y);
-                        let decided =
-                            coverage.exact_arithmetic() || coverage.outer_distance().abs() >= clear;
-                        let edge = &mut edges[(y * SIZE + x) as usize];
-                        *edge = edge.saturating_add(u8::from(!decided));
-                    }
-                }
+                mark_edges(&mut edges, prepared.span(), |x, y| {
+                    let coverage = prepared.coverage(x, y);
+                    !coverage.exact_arithmetic() && coverage.outer_distance().abs() < clear
+                });
             }
             continue;
         }
@@ -263,9 +324,6 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             if color.alpha() == 0.0 {
                 continue;
             }
-            if edges.is_empty() {
-                edges = vec![0u8; (SIZE * SIZE) as usize];
-            }
             use pert_ui_widgets::ShadowCaster;
             let (rect, shape, shadow) = match caster {
                 ShadowCaster::Shape { rect, shape, .. } => (rect, shape, shadow),
@@ -277,7 +335,6 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
                     }
                     let receiver = ShapeGeometry::Rect { rect, shape };
                     if let Some(base) = PreparedShape::new(&receiver, None, clip, &mapping)? {
-                        let [x0, y0, x1, y1] = base.span();
                         let inner = PreparedShadow::inner(rect, shape, shadow, clip, &mapping)?;
                         let hole = PreparedShadow::new(
                             rect,
@@ -287,95 +344,35 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
                             &mapping,
                         )?;
                         if let Some(inner) = inner {
-                            for y in y0..y1 {
-                                for x in x0..x1 {
-                                    let cov = base.coverage(x, y);
-                                    let receiver_edge = !cov.exact_arithmetic()
-                                        && cov.outer_distance().abs() < clear;
-                                    let hole_edge = hole.as_ref().is_some_and(|h| {
-                                        let value = h.coverage(x, y);
-                                        value > 0. && value < 1. && inner.coverage(x, y) > 0.
-                                    });
-                                    let edge = &mut edges[(y * SIZE + x) as usize];
-                                    *edge =
-                                        edge.saturating_add(u8::from(receiver_edge || hole_edge));
-                                }
-                            }
+                            mark_edges(&mut edges, base.span(), |x, y| {
+                                let cov = base.coverage(x, y);
+                                let receiver_edge =
+                                    !cov.exact_arithmetic() && cov.outer_distance().abs() < clear;
+                                let hole_edge = hole.as_ref().is_some_and(|h| {
+                                    let value = h.coverage(x, y);
+                                    value > 0. && value < 1. && inner.coverage(x, y) > 0.
+                                });
+                                receiver_edge || hole_edge
+                            });
                         }
                     }
                     continue;
                 }
                 _ => continue,
             };
-            if let Some(prepared) = PreparedShadow::new(rect, shape, shadow, clip, &mapping)? {
-                let sigma = prepared.parameters().sigma();
-                // Blurred shadows sit in the 1-step tolerance tier; zero-blur
-                // shadows share DrawShape's edge tier (`0.5 + PARITY_MARGIN`).
-                if sigma == 0.0 {
-                    let spread = shadow.spread();
-                    let w = rect.width() + 2.0 * spread;
-                    let h = rect.height() + 2.0 * spread;
-                    if w > 0.0 && h > 0.0 {
-                        let expanded = Rect::new(
-                            rect.x() + shadow.offset().x() - spread,
-                            rect.y() + shadow.offset().y() - spread,
-                            w,
-                            h,
-                        )?;
-                        let mut adjusted = Shape::RECTANGLE;
-                        for pos in [
-                            CornerPosition::TopLeft,
-                            CornerPosition::TopRight,
-                            CornerPosition::BottomRight,
-                            CornerPosition::BottomLeft,
-                        ] {
-                            let c = shape.corner(pos);
-                            let raw = c.size().get();
-                            let next = if raw == 0.0 {
-                                Corner::SQUARE
-                            } else {
-                                match c.kind() {
-                                    CornerKind::Square => Corner::SQUARE,
-                                    CornerKind::Round => {
-                                        let r = (raw + spread).max(0.0);
-                                        if r > 0.0 {
-                                            Corner::round(Length::new(r)?)
-                                        } else {
-                                            Corner::SQUARE
-                                        }
-                                    }
-                                    CornerKind::Cut => {
-                                        let r = (raw + (2.0 - std::f32::consts::SQRT_2) * spread)
-                                            .max(0.0);
-                                        if r > 0.0 {
-                                            Corner::cut(Length::new(r)?)
-                                        } else {
-                                            Corner::SQUARE
-                                        }
-                                    }
-                                    _ => Corner::SQUARE,
-                                }
-                            };
-                            adjusted = adjusted.with_corner(pos, next);
-                        }
-                        let geometry = ShapeGeometry::Rect {
-                            rect: expanded,
-                            shape: adjusted,
-                        };
-                        if let Some(equiv) = PreparedShape::new(&geometry, None, clip, &mapping)? {
-                            let [x0, y0, x1, y1] = equiv.span();
-                            for y in y0..y1 {
-                                for x in x0..x1 {
-                                    let coverage = equiv.coverage(x, y);
-                                    let decided = coverage.exact_arithmetic()
-                                        || coverage.outer_distance().abs() >= clear;
-                                    let edge = &mut edges[(y * SIZE + x) as usize];
-                                    *edge = edge.saturating_add(u8::from(!decided));
-                                }
-                            }
-                        }
-                    }
-                }
+            let Some(prepared) = PreparedShadow::new(rect, shape, shadow, clip, &mapping)? else {
+                continue;
+            };
+            // Blurred shadows sit in the 1-step tolerance tier; zero-blur
+            // shadows share DrawShape's edge tier (`0.5 + PARITY_MARGIN`).
+            if prepared.parameters().sigma() == 0.0
+                && let Some(geometry) = sharp_shadow_shape(rect, shape, shadow)?
+                && let Some(equiv) = PreparedShape::new(&geometry, None, clip, &mapping)?
+            {
+                mark_edges(&mut edges, equiv.span(), |x, y| {
+                    let coverage = equiv.coverage(x, y);
+                    !coverage.exact_arithmetic() && coverage.outer_distance().abs() < clear
+                });
             }
             continue;
         }
@@ -388,25 +385,18 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
         else {
             continue;
         };
-        if edges.is_empty() {
-            edges = vec![0u8; (SIZE * SIZE) as usize];
-        }
         let Some(shape) = PreparedShape::new(geometry, border.as_ref(), *clip, &mapping)? else {
             continue;
         };
-        let [x0, y0, x1, y1] = shape.span();
-        for y in y0..y1 {
-            for x in x0..x1 {
-                let coverage = shape.coverage(x, y);
-                let decided = coverage.exact_arithmetic()
-                    || (coverage.outer_distance().abs() >= clear
-                        && coverage
-                            .inner_distance()
-                            .is_none_or(|distance| distance.abs() >= clear));
-                let edge = &mut edges[(y * SIZE + x) as usize];
-                *edge = edge.saturating_add(u8::from(!decided));
-            }
-        }
+        mark_edges(&mut edges, shape.span(), |x, y| {
+            let coverage = shape.coverage(x, y);
+            let decided = coverage.exact_arithmetic()
+                || (coverage.outer_distance().abs() >= clear
+                    && coverage
+                        .inner_distance()
+                        .is_none_or(|distance| distance.abs() >= clear));
+            !decided
+        });
     }
     Ok(edges)
 }
@@ -1114,36 +1104,23 @@ fn text_mode_case(
     mode: TextRenderingMode,
     scale: f64,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::from_physical(
-        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
-        scale,
-    )?)?;
+    let ui = crate::noto_runtime();
     ui.ui_settings().set_text_rendering(mode)?;
-    ui.mount_tree(Element::new(
+    let element = Element::new(
         "text",
         Fixture(Box::new(|p| {
             p.text("Il1 O0", None, TextStyle::Body)?
                 .paint(p, Point::new(3.25, 7.25)?, Color::WHITE)
         })),
-    ))?;
-    ui.flush(std::time::Duration::ZERO)?;
-    Ok(Case {
-        name,
-        exact: false,
-        scene: ui.paint()?,
-    })
+    );
+    recorded(name, false, ui, physical_viewport(scale)?, element)
 }
 
 fn rich_icon_case(name: &'static str, scale: f64) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::from_physical(
-        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
-        scale,
-    )?)?;
+    let ui = crate::noto_runtime();
     ui.ui_settings()
         .set_text_rendering(TextRenderingMode::PhaseLine)?;
-    ui.mount_tree(Element::new(
+    let element = Element::new(
         "rich",
         Fixture(Box::new(|p| {
             let rich = RichText::new().text("H").gap().tinted_icon(
@@ -1156,13 +1133,8 @@ fn rich_icon_case(name: &'static str, scale: f64) -> Result<Case, Box<dyn std::e
                 Color::WHITE,
             )
         })),
-    ))?;
-    ui.flush(std::time::Duration::ZERO)?;
-    Ok(Case {
-        name,
-        exact: false,
-        scene: ui.paint()?,
-    })
+    );
+    recorded(name, false, ui, physical_viewport(scale)?, element)
 }
 
 fn checker() -> Result<RasterImage, DrawError> {
@@ -2556,7 +2528,7 @@ impl ApplicationHandler<Notice> for Parity {
                         .map(|(a, b)| a.abs_diff(*b))
                         .max()
                         .unwrap_or(0);
-                    let commands = edges.get(index).copied().unwrap_or(0);
+                    let commands = edges[index];
                     if commands > 0 {
                         edge_count += 1;
                         if commands == 1 {
@@ -2601,19 +2573,10 @@ impl ApplicationHandler<Notice> for Parity {
                     largest = largest.max(beyond);
                 }
                 if largest > allowed {
-                    // Both images go beside each other in the temporary
-                    // directory, so the difference can be inspected.
-                    let slug = diagnostic_slug(case.name);
-                    let dir = std::env::temp_dir();
-                    let gpu_path = dir.join(format!("pert-ui-parity-{slug}.gpu.png"));
-                    let cpu_path = dir.join(format!("pert-ui-parity-{slug}.cpu.png"));
-                    std::fs::write(&gpu_path, gpu.encode_png())?;
-                    std::fs::write(&cpu_path, software.encode_png())?;
+                    let images = write_images("pert-ui-parity", case.name, &gpu, &software)?;
                     failures.push(format!(
-                        "{}: difference {largest} > {allowed}; see {} and {}",
+                        "{}: difference {largest} > {allowed}; see {images}",
                         case.name,
-                        gpu_path.display(),
-                        cpu_path.display()
                     ));
                 }
             }
@@ -2652,17 +2615,11 @@ impl ApplicationHandler<Notice> for Parity {
                     }
                 }
                 if let Some((index, channel, a, b)) = beyond {
-                    let slug = diagnostic_slug(case.name);
-                    let dir = std::env::temp_dir();
-                    let gpu_path = dir.join(format!("pert-ui-parity-fallback-{slug}.gpu.png"));
-                    let cpu_path = dir.join(format!("pert-ui-parity-fallback-{slug}.cpu.png"));
-                    std::fs::write(&gpu_path, gpu.encode_png())?;
-                    std::fs::write(&cpu_path, software.encode_png())?;
+                    let images =
+                        write_images("pert-ui-parity-fallback", case.name, &gpu, &software)?;
                     failures.push(format!(
-                        "{} through the fallback: pixel {index} channel {channel}: {a} and {b}; see {} and {}",
+                        "{} through the fallback: pixel {index} channel {channel}: {a} and {b}; see {images}",
                         case.name,
-                        gpu_path.display(),
-                        cpu_path.display()
                     ));
                 }
             }
@@ -2872,6 +2829,23 @@ impl ApplicationHandler<Notice> for TextModeProbe {
     }
 
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+}
+
+/// Writes both images beside each other in the temporary directory, so their
+/// difference can be inspected, and names the files.
+fn write_images(
+    prefix: &str,
+    name: &str,
+    gpu: &pert_ui_scene::FrameImage,
+    cpu: &pert_ui_scene::FrameImage,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let slug = diagnostic_slug(name);
+    let dir = std::env::temp_dir();
+    let gpu_path = dir.join(format!("{prefix}-{slug}.gpu.png"));
+    let cpu_path = dir.join(format!("{prefix}-{slug}.cpu.png"));
+    std::fs::write(&gpu_path, gpu.encode_png())?;
+    std::fs::write(&cpu_path, cpu.encode_png())?;
+    Ok(format!("{} and {}", gpu_path.display(), cpu_path.display()))
 }
 
 /// Converts a parity case name into a portable filename slug safe on Windows,

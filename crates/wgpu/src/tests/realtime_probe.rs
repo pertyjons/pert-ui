@@ -2,21 +2,13 @@
 //! Test evidence only: it motivates or rejects renderer work such as a GPU line
 //! primitive or streamed images, and sets no pass/fail performance threshold.
 use super::*;
-use crate::Notice;
-use pert_ui_runtime::Element;
 use pert_ui_runtime::{
-    ColorRole, Component, DrawError, ImageSampling, Length, LineJoin, Painter, Point, ReadSignal,
-    Rect, RuntimeError, StrokeStyle, UpdateContext, Viewport,
+    ColorRole, Component, DrawError, Element, ImageSampling, Length, LineJoin, Painter, Point,
+    ReadSignal, Rect, RuntimeError, StrokeStyle, UpdateContext, Viewport,
 };
 use pert_ui_scene::{DisplayList, PhysicalExtent};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-use winit::{
-    application::ApplicationHandler,
-    event::WindowEvent,
-    event_loop::ActiveEventLoop,
-    window::{Window, WindowId},
-};
+use winit::window::Window;
 
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 640;
@@ -159,46 +151,47 @@ fn summary(samples: &mut [Duration]) -> String {
 }
 
 impl Renderer {
-    fn measure_realtime_workloads(&mut self, window: &Window) -> Result<(), RenderError> {
+    fn measure_realtime_workloads(
+        &mut self,
+        window: &Window,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         if self.extent != Some(PhysicalExtent::new(WIDTH, HEIGHT)) {
             return Err(RenderError::Graphics(format!(
                 "real-time probe needs a {WIDTH}x{HEIGHT} physical surface, got {:?}",
                 self.extent
-            )));
+            ))
+            .into());
         }
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let target = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("real-time probe target"),
-                size: wgpu::Extent3d {
-                    width: WIDTH,
-                    height: HEIGHT,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: self.config.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            });
-            let view = target.create_view(&Default::default());
-            println!(
-                "Real-time probe on {:?}: {WIDTH}x{HEIGHT}, scale {}, {FRAMES} frames after {WARMUP} warm-up frames, plot {PLOT:?}. Times: update = signal set + flush (includes producing the data), compose = paint (includes building the waterfall image), rasterize = CPU coverage masks of fills, prepare = stroke preparation, vertex and record encoding and resource upload, GPU = encode + submit + wait for completion of one full offscreen pass, the strokes' coverage passes included. Presentation is not measured.",
-                self.adapter.get_info(),
-                window.scale_factor(),
-            );
-            for workload in [
-                Workload::Columns { samples: 4096 },
-                Workload::Polyline { samples: 800 },
-                Workload::Polyline { samples: 4096 },
-                Workload::Waterfall,
-            ] {
-                self.measure_workload(workload, &target, &view)?;
-            }
-            Ok(())
-        })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        let target = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("real-time probe target"),
+            size: wgpu::Extent3d {
+                width: WIDTH,
+                height: HEIGHT,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = target.create_view(&Default::default());
+        println!(
+            "Real-time probe on {:?}: {WIDTH}x{HEIGHT}, scale {}, {FRAMES} frames after {WARMUP} warm-up frames, plot {PLOT:?}. Times: update = signal set + flush (includes producing the data), compose = paint (includes building the waterfall image), rasterize = CPU coverage masks of fills, prepare = stroke preparation, vertex and record encoding and resource upload, GPU = encode + submit + wait for completion of one full offscreen pass, the strokes' coverage passes included. Presentation is not measured.",
+            self.adapter.get_info(),
+            window.scale_factor(),
+        );
+        for workload in [
+            Workload::Columns { samples: 4096 },
+            Workload::Polyline { samples: 800 },
+            Workload::Polyline { samples: 4096 },
+            Workload::Waterfall,
+        ] {
+            self.measure_workload(workload, &target, &view)?;
+        }
+        Ok(())
     }
 
     fn measure_workload(
@@ -287,68 +280,11 @@ impl Renderer {
     }
 }
 
-struct Harness {
-    window: Option<Arc<Window>>,
-    renderer: Option<Renderer>,
-    error: Option<Box<dyn std::error::Error>>,
-    proxy: winit::event_loop::EventLoopProxy<Notice>,
-}
-impl ApplicationHandler<Notice> for Harness {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let window = Arc::new(
-                event_loop.create_window(
-                    Window::default_attributes()
-                        .with_title("pert-ui real-time probe")
-                        .with_inner_size(winit::dpi::PhysicalSize::new(WIDTH, HEIGHT)),
-                )?,
-            );
-            let proxy = self.proxy.clone();
-            self.renderer = Some(Renderer::new(
-                window.clone(),
-                PhysicalExtent::new(WIDTH, HEIGHT),
-                move |notice| {
-                    let _ = proxy.send_event(notice);
-                },
-            )?);
-            window.request_redraw();
-            self.window = Some(window);
-            Ok(())
-        })();
-        if let Err(error) = result {
-            self.error = Some(error);
-            event_loop.exit();
-        }
-    }
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::RedrawRequested)
-            && let (Some(renderer), Some(window)) = (&mut self.renderer, &self.window)
-        {
-            if let Err(error) = renderer.measure_realtime_workloads(window) {
-                self.error = Some(error.into());
-            }
-            event_loop.exit();
-        }
-    }
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Notice) {
-        let (Notice::Error(message) | Notice::Lost(message)) = event;
-        self.error = Some(RenderError::Graphics(message).into());
-        event_loop.exit();
-    }
-}
-
 /// Measures per-frame renderer phases for changing traces and images.
 pub(super) fn realtime_workload_probe() -> Result<(), Box<dyn std::error::Error>> {
-    let event_loop = super::native_smoke::native_test_event_loop()?;
-    let mut harness = Harness {
-        window: None,
-        renderer: None,
-        error: None,
-        proxy: event_loop.create_proxy(),
-    };
-    event_loop.run_app(&mut harness)?;
-    match harness.error {
-        Some(error) => Err(error),
-        None => Ok(()),
-    }
+    super::native_smoke::run_probe(
+        "pert-ui real-time probe",
+        PhysicalExtent::new(WIDTH, HEIGHT),
+        Renderer::measure_realtime_workloads,
+    )
 }

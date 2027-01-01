@@ -1,11 +1,28 @@
 //! CPU encoding retention; unchanged command slots retain their encoded quad,
 //! shape records or prepared stroke.
 use super::{
-    geometry::{Batch, Source, geometry_commands, push_batch, validate_command_gradients},
+    geometry::{
+        Batch, Output, Source, VERTEX_BYTES, count, encode_command, gradient_draws_nothing,
+        push_batch, validate_command_gradients,
+    },
     layers, shadows, shapes, strokes, wgpu,
 };
-use crate::RenderError;
-use pert_ui_scene::{DisplayList, DrawCommand, LimitError};
+use crate::{RenderError, TargetSpec};
+use pert_ui_scene::{DisplayList, DrawCommand, FrameMapping, LimitError, VectorGeometry, Viewport};
+use std::{ops::Range, sync::Arc};
+
+// One command as the frame accepted it, and what a later frame needs to tell
+// whether it is still the same command.
+struct Slot {
+    command: DrawCommand,
+    // The geometry of a stroke: a vector's ID is an index into its own scene,
+    // so an equal command may name other geometry.
+    vector: Option<VectorGeometry>,
+    // Whether a stroke's gradient draws nothing, which its command does not tell.
+    unpainted: bool,
+    // `None` for a layer's own commands and for what lies in a skipped layer.
+    chunk: Option<Chunk>,
+}
 
 // One command's encoding: where its vertices and its shape records lie in the
 // frame's bytes and records, and their batches in draw order, counted from
@@ -14,15 +31,45 @@ use pert_ui_scene::{DisplayList, DrawCommand, LimitError};
 // places it.
 #[derive(Clone)]
 struct Chunk {
-    bytes: std::ops::Range<usize>,
-    records: std::ops::Range<usize>,
-    shadow_records: std::ops::Range<usize>,
+    bytes: Range<usize>,
+    records: Range<usize>,
+    shadow_records: Range<usize>,
     batches: [Option<Batch>; 2],
-    stroke: Option<std::sync::Arc<strokes::Encoded>>,
+    stroke: Option<Arc<strokes::Encoded>>,
     target: layers::TargetPlacement,
-    skipped: bool,
-    // Whether a stroke's gradient draws nothing, which its command does not tell.
-    unpainted: bool,
+}
+
+impl Chunk {
+    // The first vertex or record of what a batch of `source` counts.
+    fn first(&self, source: Source) -> Result<u32, LimitError> {
+        if source.counts_records() {
+            count(self.records.start, shapes::RECORD_BYTES)
+        } else if source.counts_shadows() {
+            count(self.shadow_records.start, shadows::RECORD_BYTES)
+        } else {
+            count(self.bytes.start, VERTEX_BYTES)
+        }
+    }
+}
+
+// Buffers that encoding one command after another reuses. A command's records
+// are held here until they are within the budget.
+#[derive(Default)]
+struct Scratch {
+    // Vertices of invisible commands, encoded only to validate them.
+    dropped: Vec<u8>,
+    records: Vec<u8>,
+    shadow_records: Vec<u8>,
+    batches: Vec<Batch>,
+}
+
+impl Scratch {
+    fn clear(&mut self) {
+        self.dropped.clear();
+        self.records.clear();
+        self.shadow_records.clear();
+        self.batches.clear();
+    }
 }
 
 /// Encoded render pass work for one visible isolated layer.
@@ -35,25 +82,17 @@ pub(crate) struct LayerPass {
     pub(super) batches: Vec<Batch>,
 }
 
-// How many vertices or shape records a buffer holds.
-fn count(bytes: usize, size: usize) -> Result<u32, LimitError> {
-    u32::try_from(bytes / size).map_err(|_| LimitError::VertexCount)
-}
-
 #[derive(Default)]
 pub(crate) struct RetainedGeometry {
-    viewport: Option<pert_ui_scene::Viewport>,
+    viewport: Option<Viewport>,
     // Shape records are in frame pixels, so a slot is reused only for the
     // same mapping onto the same physical extent.
-    mapping: Option<pert_ui_scene::FrameMapping>,
+    mapping: Option<FrameMapping>,
     // Root attachment placement; changing attachment size or origin invalidates
     // baked NDC and offsets even when `mapping` is unchanged.
-    target: Option<crate::TargetSpec>,
-    commands: Vec<DrawCommand>,
-    // The geometry of each slot's stroke: a vector's ID is an index into its
-    // own scene, so an equal command may name other geometry.
-    vectors: Vec<Option<pert_ui_scene::VectorGeometry>>,
-    chunks: Vec<Chunk>,
+    target: Option<TargetSpec>,
+    // One for each command.
+    slots: Vec<Slot>,
     pub(crate) bytes: Vec<u8>,
     // The frame's shape records, `shapes::RECORD_BYTES` each.
     pub(super) records: Vec<u8>,
@@ -89,13 +128,13 @@ impl RetainedGeometry {
     pub(crate) fn prepare_for(
         &self,
         scene: &DisplayList,
-        mapping: Option<pert_ui_scene::FrameMapping>,
+        mapping: Option<FrameMapping>,
         record_budget: u64,
     ) -> Result<Self, RenderError> {
         let extent = mapping.map_or(pert_ui_scene::PhysicalExtent::new(0, 0), |m| {
             pert_ui_scene::PhysicalExtent::new(m.frame_width(), m.frame_height())
         });
-        let target = crate::TargetSpec::full(extent);
+        let target = TargetSpec::full(extent);
         let root_target = layers::TargetPlacement::from_target(target);
         let plan = layers::plan(scene, mapping.as_ref(), root_target, u32::MAX)?;
         self.prepare_with_layers(scene, mapping, target, &plan, record_budget)
@@ -105,7 +144,7 @@ impl RetainedGeometry {
     pub(super) fn prepare_for_target(
         &self,
         scene: &DisplayList,
-        target: crate::TargetSpec,
+        target: TargetSpec,
         record_budget: u64,
     ) -> Result<(Self, layers::Plan), RenderError> {
         let mapping = target
@@ -123,8 +162,8 @@ impl RetainedGeometry {
     pub(super) fn prepare_with_layers(
         &self,
         scene: &DisplayList,
-        mapping: Option<pert_ui_scene::FrameMapping>,
-        target: crate::TargetSpec,
+        mapping: Option<FrameMapping>,
+        target: TargetSpec,
         plan: &layers::Plan,
         record_budget: u64,
     ) -> Result<Self, RenderError> {
@@ -137,29 +176,36 @@ impl RetainedGeometry {
             shadow_records: Vec::with_capacity(self.shadow_records.len()),
             layer_records: Vec::with_capacity(plan.layers.len() * layers::RECORD_BYTES),
             strokes: strokes::Frame::new(mapping.as_ref()),
-            chunks: Vec::with_capacity(scene.commands().len()),
-            commands: Vec::with_capacity(scene.commands().len()),
-            vectors: Vec::with_capacity(scene.commands().len()),
+            slots: Vec::with_capacity(scene.commands().len()),
             max_layer_depth: plan.max_depth,
             ..Default::default()
         };
-        if mapping.is_none() {
+        let Some(mapping) = mapping else {
             return Ok(next);
-        }
+        };
         let root_target = layers::TargetPlacement::from_target(target);
         let mut pass_batches: Vec<Vec<Batch>> = vec![Vec::new(); plan.layers.len() + 1];
-        // A command's records are held here until they are within the budget.
-        let mut fresh = Vec::new();
-        let mut fresh_shadows = Vec::new();
-        let mut batches = Vec::with_capacity(2);
-        // Vertices of invisible commands, encoded only to validate them.
-        let mut dropped = Vec::new();
+        let mut scratch = Scratch::default();
         let same_frame = self.viewport == next.viewport
             && self.mapping == next.mapping
             && self.target == next.target;
         for (index, command) in scene.commands().iter().enumerate() {
             validate_command_gradients(scene, command)?;
-            let cmd_target = if plan.has_layers() {
+            let (vector, unpainted) = match *command {
+                DrawCommand::DrawVector { vector, paint, .. } => (
+                    scene.vector(vector),
+                    gradient_draws_nothing(scene, paint, &mapping),
+                ),
+                _ => (None, false),
+            };
+            // The slot of the frame before, if it accepted this very command.
+            let unchanged = self.slots.get(index).filter(|slot| {
+                same_frame
+                    && slot.command == *command
+                    && slot.vector.as_ref() == vector
+                    && slot.unpainted == unpainted
+            });
+            let command_target = if plan.has_layers() {
                 plan.command_targets[index]
             } else {
                 layers::CommandTarget::Draw {
@@ -167,230 +213,73 @@ impl RetainedGeometry {
                     placement: root_target,
                 }
             };
-            let unpainted = match (command, mapping.as_ref()) {
-                (DrawCommand::DrawVector { paint, .. }, Some(mapping)) => {
-                    super::geometry::gradient_draws_nothing(scene, *paint, mapping)
+            let chunk = match command_target {
+                layers::CommandTarget::Draw { pass_id, placement } => {
+                    let kept = unchanged
+                        .and_then(|slot| slot.chunk.as_ref())
+                        .filter(|chunk| chunk.target == placement);
+                    let chunk = match kept {
+                        Some(chunk) => next.keep(self, chunk, record_budget)?,
+                        None => next.encode(
+                            scene,
+                            command,
+                            &mapping,
+                            placement,
+                            record_budget,
+                            &mut scratch,
+                        )?,
+                    };
+                    next.place(&chunk, record_budget, &mut pass_batches[pass_id])?;
+                    Some(chunk)
                 }
-                _ => false,
-            };
-            // Whether the frame before accepted this very command.
-            let unchanged = |vector: Option<&pert_ui_scene::VectorGeometry>| {
-                same_frame
-                    && self.commands.get(index) == Some(command)
-                    && self.vectors.get(index).map(Option::as_ref) == Some(vector)
-                    && self
-                        .chunks
-                        .get(index)
-                        .is_some_and(|c| c.unpainted == unpainted)
-            };
-            let (pass_id, target) = match cmd_target {
-                layers::CommandTarget::Draw { pass_id, placement } => (pass_id, placement),
                 layers::CommandTarget::PopVisible { layer_index } => {
                     let layer = &plan.layers[layer_index];
-                    let rec_index = count(next.layer_records.len(), layers::RECORD_BYTES)?;
-                    let next_len = next.layer_records.len() + layers::RECORD_BYTES;
-                    layers::check_records(next_len, record_budget)?;
-                    next.layer_records.extend_from_slice(&layer.record);
-                    let end = rec_index.checked_add(1).ok_or(LimitError::VertexCount)?;
+                    let start = count(next.layer_records.len(), layers::RECORD_BYTES)?;
+                    append_records(
+                        &mut next.layer_records,
+                        &layer.record,
+                        layers::check_records,
+                        record_budget,
+                    )?;
+                    let end = start.checked_add(1).ok_or(LimitError::VertexCount)?;
                     push_batch(
                         &mut pass_batches[layer.parent_pass_id],
                         Batch {
-                            range: rec_index..end,
+                            range: start..end,
                             source: Source::Layer(layer.page_id),
                         },
                     );
-                    next.commands.push(*command);
-                    next.vectors.push(None);
-                    next.chunks.push(Chunk {
-                        bytes: next.bytes.len()..next.bytes.len(),
-                        records: next.records.len()..next.records.len(),
-                        shadow_records: next.shadow_records.len()..next.shadow_records.len(),
-                        batches: [None, None],
-                        stroke: None,
-                        target: root_target,
-                        skipped: true,
-                        unpainted,
-                    });
-                    continue;
+                    None
                 }
-                layers::CommandTarget::Push
-                | layers::CommandTarget::PopSkipped
-                | layers::CommandTarget::Skip => {
+                layers::CommandTarget::Skip => {
                     // An invisible command is refused like a visible one, as
                     // the CPU renderer does; what it encodes is dropped. An
                     // unchanged one was accepted in the frame before.
-                    let vector = match (cmd_target, command) {
-                        (layers::CommandTarget::Skip, DrawCommand::DrawVector { vector, .. }) => {
-                            scene.vector(*vector)
-                        }
-                        _ => None,
-                    };
-                    if matches!(cmd_target, layers::CommandTarget::Skip) && !unchanged(vector) {
-                        batches.clear();
-                        fresh.clear();
-                        fresh_shadows.clear();
-                        dropped.clear();
-                        geometry_commands(
+                    if unchanged.is_none() {
+                        scratch.clear();
+                        encode_command(
                             scene,
-                            std::slice::from_ref(command),
-                            mapping.as_ref(),
+                            command,
+                            &mapping,
                             root_target,
-                            &mut dropped,
-                            &mut fresh,
-                            &mut fresh_shadows,
-                            &mut batches,
-                            &mut None,
+                            Output {
+                                bytes: &mut scratch.dropped,
+                                records: &mut scratch.records,
+                                shadow_records: &mut scratch.shadow_records,
+                                batches: &mut scratch.batches,
+                            },
                         )?;
                     }
-                    next.commands.push(*command);
-                    next.vectors.push(vector.cloned());
-                    next.chunks.push(Chunk {
-                        bytes: next.bytes.len()..next.bytes.len(),
-                        records: next.records.len()..next.records.len(),
-                        shadow_records: next.shadow_records.len()..next.shadow_records.len(),
-                        batches: [None, None],
-                        stroke: None,
-                        target: root_target,
-                        skipped: true,
-                        unpainted,
-                    });
-                    continue;
+                    None
                 }
+                layers::CommandTarget::Push | layers::CommandTarget::PopSkipped => None,
             };
-            let vector = match command {
-                DrawCommand::DrawVector { vector, .. } => scene.vector(*vector),
-                _ => None,
-            };
-            let (bytes, records, shadow_records) = (
-                next.bytes.len(),
-                next.records.len(),
-                next.shadow_records.len(),
-            );
-            let chunk = if unchanged(vector)
-                && self
-                    .chunks
-                    .get(index)
-                    .is_some_and(|c| !c.skipped && c.target == target)
-            {
-                let chunk = &self.chunks[index];
-                next.bytes
-                    .extend_from_slice(&self.bytes[chunk.bytes.clone()]);
-                let kept = &self.records[chunk.records.clone()];
-                shapes::check_records(records + kept.len(), record_budget)?;
-                next.records.extend_from_slice(kept);
-                let kept_shadows = &self.shadow_records[chunk.shadow_records.clone()];
-                shadows::check_records(shadow_records + kept_shadows.len(), record_budget)?;
-                next.shadow_records.extend_from_slice(kept_shadows);
-                Chunk {
-                    bytes: bytes..next.bytes.len(),
-                    records: records..next.records.len(),
-                    shadow_records: shadow_records..next.shadow_records.len(),
-                    ..chunk.clone()
-                }
-            } else {
-                #[cfg(test)]
-                {
-                    next.encoded_commands += 1;
-                }
-                batches.clear();
-                fresh.clear();
-                fresh_shadows.clear();
-                let mut stroke = None;
-                geometry_commands(
-                    scene,
-                    std::slice::from_ref(command),
-                    mapping.as_ref(),
-                    target,
-                    &mut next.bytes,
-                    &mut fresh,
-                    &mut fresh_shadows,
-                    &mut batches,
-                    &mut stroke,
-                )?;
-                // A shape or shadow with a solid box has two batches, any
-                // other command at most one.
-                debug_assert!(batches.len() <= 2);
-                shapes::check_records(records + fresh.len(), record_budget)?;
-                next.records.extend_from_slice(&fresh);
-                shadows::check_records(shadow_records + fresh_shadows.len(), record_budget)?;
-                next.shadow_records.extend_from_slice(&fresh_shadows);
-                let vertices = count(bytes, 32)?;
-                let mut relative = batches.drain(..).map(|Batch { range, source }| {
-                    // `fresh` and `fresh_shadows` hold this command's records alone.
-                    let start = if source.counts_records() || source.counts_shadows() {
-                        0
-                    } else {
-                        vertices
-                    };
-                    Batch {
-                        range: range.start - start..range.end - start,
-                        source,
-                    }
-                });
-                Chunk {
-                    bytes: bytes..next.bytes.len(),
-                    records: records..next.records.len(),
-                    shadow_records: shadow_records..next.shadow_records.len(),
-                    batches: [relative.next(), relative.next()],
-                    stroke: stroke.map(std::sync::Arc::new),
-                    target,
-                    skipped: false,
-                    unpainted,
-                }
-            };
-            // A stroke's quads are appended where the frame places it, and
-            // its batch is the range they take.
-            let placed = match (&chunk.stroke, mapping.as_ref()) {
-                (Some(stroke), Some(_)) => {
-                    let start = next.bytes.len() / 32;
-                    let (page, is_gradient) =
-                        next.strokes
-                            .push(stroke, target, record_budget, &mut next.bytes)?;
-                    let range = u32::try_from(start).map_err(|_| LimitError::VertexCount)?
-                        ..u32::try_from(next.bytes.len() / 32)
-                            .map_err(|_| LimitError::VertexCount)?;
-                    let source = if is_gradient {
-                        Source::GradientStroke(page)
-                    } else {
-                        Source::Stroke(page)
-                    };
-                    (!range.is_empty()).then_some(Batch { range, source })
-                }
-                _ => None,
-            };
-            if let Some(batch) = placed {
-                push_batch(&mut pass_batches[pass_id], batch);
-            }
-            // A shape's batch counts shape records, a shadow's shadow records,
-            // and any other batch vertices.
-            let first = count(chunk.records.start, shapes::RECORD_BYTES)?;
-            let first_shadow = count(chunk.shadow_records.start, shadows::RECORD_BYTES)?;
-            let vertices = count(chunk.bytes.start, 32)?;
-            for batch in chunk.batches.iter().flatten() {
-                let offset = if batch.source.counts_records() {
-                    first
-                } else if batch.source.counts_shadows() {
-                    first_shadow
-                } else {
-                    vertices
-                };
-                let start = offset
-                    .checked_add(batch.range.start)
-                    .ok_or(LimitError::VertexCount)?;
-                let end = offset
-                    .checked_add(batch.range.end)
-                    .ok_or(LimitError::VertexCount)?;
-                push_batch(
-                    &mut pass_batches[pass_id],
-                    Batch {
-                        range: start..end,
-                        source: batch.source,
-                    },
-                );
-            }
-            next.commands.push(*command);
-            next.vectors.push(vector.cloned());
-            next.chunks.push(chunk);
+            next.slots.push(Slot {
+                command: *command,
+                vector: vector.cloned(),
+                unpainted,
+                chunk,
+            });
         }
         let mut iter = pass_batches.into_iter();
         next.batches = iter.next().unwrap_or_default();
@@ -408,10 +297,162 @@ impl RetainedGeometry {
             .collect();
         Ok(next)
     }
+
+    // Appends what `before` encoded for `chunk`'s command.
+    fn keep(
+        &mut self,
+        before: &Self,
+        chunk: &Chunk,
+        record_budget: u64,
+    ) -> Result<Chunk, RenderError> {
+        let bytes = self.bytes.len();
+        self.bytes
+            .extend_from_slice(&before.bytes[chunk.bytes.clone()]);
+        let records = append_records(
+            &mut self.records,
+            &before.records[chunk.records.clone()],
+            shapes::check_records,
+            record_budget,
+        )?;
+        let shadow_records = append_records(
+            &mut self.shadow_records,
+            &before.shadow_records[chunk.shadow_records.clone()],
+            shadows::check_records,
+            record_budget,
+        )?;
+        Ok(Chunk {
+            bytes: bytes..self.bytes.len(),
+            records,
+            shadow_records,
+            ..chunk.clone()
+        })
+    }
+
+    // Encodes `command` for `target` and appends the result.
+    fn encode(
+        &mut self,
+        scene: &DisplayList,
+        command: &DrawCommand,
+        mapping: &FrameMapping,
+        target: layers::TargetPlacement,
+        record_budget: u64,
+        scratch: &mut Scratch,
+    ) -> Result<Chunk, RenderError> {
+        #[cfg(test)]
+        {
+            self.encoded_commands += 1;
+        }
+        scratch.clear();
+        let bytes = self.bytes.len();
+        let stroke = encode_command(
+            scene,
+            command,
+            mapping,
+            target,
+            Output {
+                bytes: &mut self.bytes,
+                records: &mut scratch.records,
+                shadow_records: &mut scratch.shadow_records,
+                batches: &mut scratch.batches,
+            },
+        )?;
+        let records = append_records(
+            &mut self.records,
+            &scratch.records,
+            shapes::check_records,
+            record_budget,
+        )?;
+        let shadow_records = append_records(
+            &mut self.shadow_records,
+            &scratch.shadow_records,
+            shadows::check_records,
+            record_budget,
+        )?;
+        // A shape or shadow with a solid box has two batches, any other
+        // command at most one.
+        debug_assert!(scratch.batches.len() <= 2);
+        let vertices = count(bytes, VERTEX_BYTES)?;
+        let mut relative = scratch.batches.drain(..).map(|Batch { range, source }| {
+            // The scratch records are this command's alone.
+            let start = if source.counts_records() || source.counts_shadows() {
+                0
+            } else {
+                vertices
+            };
+            Batch {
+                range: range.start - start..range.end - start,
+                source,
+            }
+        });
+        Ok(Chunk {
+            bytes: bytes..self.bytes.len(),
+            records,
+            shadow_records,
+            batches: [relative.next(), relative.next()],
+            stroke: stroke.map(Arc::new),
+            target,
+        })
+    }
+
+    // Appends `chunk`'s batches to those of its pass, and its stroke's quads
+    // where the frame places it.
+    fn place(
+        &mut self,
+        chunk: &Chunk,
+        record_budget: u64,
+        pass: &mut Vec<Batch>,
+    ) -> Result<(), RenderError> {
+        if let Some(stroke) = &chunk.stroke {
+            let start = count(self.bytes.len(), VERTEX_BYTES)?;
+            let (page, is_gradient) =
+                self.strokes
+                    .push(stroke, chunk.target, record_budget, &mut self.bytes)?;
+            let range = start..count(self.bytes.len(), VERTEX_BYTES)?;
+            let source = if is_gradient {
+                Source::GradientStroke(page)
+            } else {
+                Source::Stroke(page)
+            };
+            if !range.is_empty() {
+                push_batch(pass, Batch { range, source });
+            }
+        }
+        for Batch { range, source } in chunk.batches.iter().flatten() {
+            let first = chunk.first(*source)?;
+            let start = first
+                .checked_add(range.start)
+                .ok_or(LimitError::VertexCount)?;
+            let end = first
+                .checked_add(range.end)
+                .ok_or(LimitError::VertexCount)?;
+            push_batch(
+                pass,
+                Batch {
+                    range: start..end,
+                    source: *source,
+                },
+            );
+        }
+        Ok(())
+    }
 }
+
+// Appends `records` to `frame`'s unless `check` refuses what it would hold.
+fn append_records(
+    frame: &mut Vec<u8>,
+    records: &[u8],
+    check: fn(usize, u64) -> Result<(), LimitError>,
+    budget: u64,
+) -> Result<Range<usize>, LimitError> {
+    let start = frame.len();
+    check(start + records.len(), budget)?;
+    frame.extend_from_slice(records);
+    Ok(start..frame.len())
+}
+
 // Queue writes require 4-byte alignment. Deletion at the end needs no upload:
 // draw ranges, not stale capacity, decide which vertices are visible.
-pub(super) fn changed_bytes(before: &[u8], after: &[u8]) -> std::ops::Range<usize> {
+pub(super) fn changed_bytes(before: &[u8], after: &[u8]) -> Range<usize> {
     let prefix = common_prefix(before, after);
     if prefix == after.len() {
         return 0..0;

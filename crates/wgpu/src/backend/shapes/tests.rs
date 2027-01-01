@@ -1,5 +1,5 @@
 use super::super::{
-    geometry::{Source, frame_mapping, geometry_commands, prepared_for},
+    geometry::{Output, Source, encode_command, frame_mapping, prepared_for},
     retained::RetainedGeometry,
 };
 use super::*;
@@ -484,17 +484,21 @@ fn a_command_whose_record_count_changes_keeps_later_commands_in_place() -> Outco
         // every batch without rebasing a retained slot.
         let (mut bytes, mut records, mut shadow_records, mut batches) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        geometry_commands(
-            scene,
-            scene.commands(),
-            mapping.as_ref(),
-            layers::TargetPlacement::root(mapping.as_ref()),
-            &mut bytes,
-            &mut records,
-            &mut shadow_records,
-            &mut batches,
-            &mut None,
-        )?;
+        let mapping = mapping.ok_or("no frame mapping")?;
+        for command in scene.commands() {
+            encode_command(
+                scene,
+                command,
+                &mapping,
+                layers::TargetPlacement::root(Some(&mapping)),
+                Output {
+                    bytes: &mut bytes,
+                    records: &mut records,
+                    shadow_records: &mut shadow_records,
+                    batches: &mut batches,
+                },
+            )?;
+        }
         let whole: Vec<_> = batches
             .iter()
             .map(|batch| (batch.source, batch.range.clone()))

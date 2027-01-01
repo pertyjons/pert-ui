@@ -2,29 +2,28 @@
 
 use crate::{
     CpuRenderError, ExternalTextureSnapshot,
-    blend::{Blend, blended, encoded, premultiplied},
+    blend::{Blend, adds_nothing, blended, blended_repeatedly, encoded, premultiplied},
     gradients::{self, ShapePaint},
     prepare::{PreparedOp, intersect_spans},
     runs,
-    sampling::{sample_external_texture, sample_image, sample_mask},
+    sampling::{sample_image, sample_mask},
     srgb,
 };
 use pert_ui_scene::{
-    DisplayList, DrawCommand, ExternalTextureAlpha, ExternalTextureId, FrameMapping, ImageSampling,
-    MaskImage, Opacity, Paint, PreparedShadow, PreparedShape, PreparedStroke, RasterImage,
-    SceneError, ShapeCoverage,
+    Color, DisplayList, DrawCommand, ExternalTextureAlpha, ExternalTextureId, FrameMapping,
+    ImageSampling, MaskBlend, MaskImage, Opacity, Paint, PreparedLayer, PreparedPaint,
+    PreparedShadow, PreparedShape, PreparedStroke, Rect, SceneError, ShapeCoverage,
 };
 use std::collections::HashMap;
 
 /// Maximum physical rows buffered at once for a CPU isolated layer.
 pub(crate) const CPU_LAYER_BAND_ROWS: usize = 64;
 
-/// What one command draws: a tinted mask, a tinted image, or a
-/// tinted external texture snapshot.
+/// What one command tints: a mask with its contrast factor, or the pixels of
+/// an image or an external texture.
 enum Source<'a> {
     Mask(&'a MaskImage, f32),
-    Image(&'a RasterImage, ImageSampling),
-    ExternalTexture(
+    Image(
         ExternalTextureSnapshot<'a>,
         ImageSampling,
         ExternalTextureAlpha,
@@ -56,8 +55,8 @@ impl Frame {
     /// Pixel centers inside the rectangle, clip, viewport and current layer band.
     pub(crate) fn pixel_bounds(
         &self,
-        rect: pert_ui_scene::Rect,
-        clip: Option<pert_ui_scene::Rect>,
+        rect: Rect,
+        clip: Option<Rect>,
     ) -> Option<(std::ops::Range<usize>, std::ops::Range<usize>)> {
         let [x, y, w, h] = rect.values().map(f64::from);
         let (width, height) = self.logical;
@@ -110,21 +109,23 @@ impl Frame {
         let mut idx = range.start;
         while idx < range.end {
             match &ctx.ops[idx] {
-                PreparedOp::Stroke(Some((stroke, paint))) => match *paint {
-                    ShapePaint::Solid(color) => self.draw_stroke(stroke, color),
-                    ShapePaint::Gradient(id, params) => {
-                        self.draw_gradient_stroke(ctx.scene, stroke, id, params)
-                    }
-                },
-                PreparedOp::Shape(Some((shape, fill, border))) => match (*fill, *border) {
-                    (ShapePaint::Solid(f), ShapePaint::Solid(b)) => self.draw_shape(shape, f, b),
-                    (f, b) => {
-                        let entry = cache
-                            .take_if(|(index, ..)| *index == idx)
-                            .map(|(_, cache)| cache);
-                        self.draw_gradient_shape(ctx.scene, shape, f, b, entry);
-                    }
-                },
+                PreparedOp::Stroke(Some((stroke, ShapePaint::Solid(color)))) => {
+                    self.draw_stroke(stroke, *color);
+                }
+                PreparedOp::Stroke(Some((stroke, gradient))) => {
+                    self.draw_gradient_stroke(ctx.scene, stroke, *gradient);
+                }
+                PreparedOp::Shape(Some((
+                    shape,
+                    ShapePaint::Solid(fill),
+                    ShapePaint::Solid(border),
+                ))) => self.draw_shape(shape, *fill, *border),
+                PreparedOp::Shape(Some((shape, fill, border))) => {
+                    let entry = cache
+                        .take_if(|(index, _)| *index == idx)
+                        .map(|(_, cache)| cache);
+                    self.draw_gradient_shape(ctx.scene, shape, *fill, *border, entry);
+                }
                 PreparedOp::Shadow(Some((shadow, color))) => self.draw_shadow(shadow, *color),
                 PreparedOp::PushLayer { pop_index, layer } => {
                     self.draw_layer(ctx, idx + 1..*pop_index, layer, depth, scratch)?;
@@ -148,63 +149,47 @@ impl Frame {
         &mut self,
         ctx: &RenderCtx<'_>,
         inner: std::ops::Range<usize>,
-        layer: &pert_ui_scene::PreparedLayer,
+        layer: &PreparedLayer,
         depth: usize,
         scratch: &mut Vec<Vec<u8>>,
     ) -> Result<(), CpuRenderError> {
-        let Some([lx0, ly0, lx1, ly1]) = layer.span() else {
+        let Some([x0, y0, x1, y1]) = layer
+            .span()
+            .and_then(|span| intersect_spans(span, self.band_span()))
+        else {
             return Ok(());
         };
-        let Some([x0, y0, x1, y1]) = intersect_spans([lx0, ly0, lx1, ly1], self.band_span()) else {
-            return Ok(());
-        };
+        let (top, bottom) = (y0 as usize, y1 as usize);
         let layer_w = (x1 - x0) as usize;
-        let layer_h = (y1 - y0) as usize;
-        let band_rows = layer_h.min(CPU_LAYER_BAND_ROWS);
+        let band_rows = (bottom - top).min(CPU_LAYER_BAND_ROWS);
         let band_bytes = layer_w * band_rows * 4;
         if scratch.len() <= depth {
             scratch.resize_with(depth + 1, Vec::new);
         }
         let mut band_pixels = std::mem::take(&mut scratch[depth]);
-        if band_pixels.capacity() < band_bytes {
-            let additional = band_bytes - band_pixels.len();
-            band_pixels
-                .try_reserve(additional)
-                .map_err(|_| CpuRenderError::AllocationFailed {
-                    bytes: band_bytes as u64,
-                })?;
-        }
+        band_pixels
+            .try_reserve(band_bytes.saturating_sub(band_pixels.len()))
+            .map_err(|_| CpuRenderError::AllocationFailed {
+                bytes: band_bytes as u64,
+            })?;
         band_pixels.resize(band_bytes, 0u8);
         let solid_box = layer.clip().and_then(PreparedShape::solid_box);
         let mut band = Frame {
             pixels: band_pixels,
-            origin: [x0 as usize, y0 as usize],
+            origin: [x0 as usize, top],
             width: layer_w,
             height: band_rows,
-            frame_width: self.frame_width,
-            frame_height: self.frame_height,
-            scale_x: self.scale_x,
-            scale_y: self.scale_y,
-            logical: self.logical,
+            ..*self
         };
-        let mut cur_y = y0 as usize;
-        let end_y = y1 as usize;
-        let mut result = Ok(());
-        while cur_y < end_y {
-            let rows_here = (end_y - cur_y).min(band_rows);
-            band.origin = [x0 as usize, cur_y];
-            band.height = rows_here;
-            let active_len = layer_w * rows_here * 4;
-            band.pixels[..active_len].fill(0);
-            if let Err(err) = band.execute_range(ctx, inner.clone(), depth + 1, scratch, None) {
-                result = Err(err);
-                break;
-            }
+        for y in (top..bottom).step_by(CPU_LAYER_BAND_ROWS) {
+            band.origin[1] = y;
+            band.height = (bottom - y).min(band_rows);
+            band.pixels[..layer_w * band.height * 4].fill(0);
+            band.execute_range(ctx, inner.clone(), depth + 1, scratch, None)?;
             self.composite_band(&band, layer.clip(), solid_box, layer.opacity());
-            cur_y += rows_here;
         }
         scratch[depth] = band.pixels;
-        result
+        Ok(())
     }
 
     fn composite_band(
@@ -216,16 +201,13 @@ impl Frame {
     ) {
         let opaque = opacity.is_opaque();
         let alpha_scale = opacity.get();
-        let bx0 = band.origin[0];
-        let by0 = band.origin[1];
-        for local_y in 0..band.height {
-            let y = by0 + local_y;
-            let row_in_solid =
-                solid_box.is_some_and(|[_, sy0, _, sy1]| (y as u32) >= sy0 && (y as u32) < sy1);
-            let src_row_start = local_y * band.width * 4;
-            let dst_row_start = ((y - self.origin[1]) * self.width + (bx0 - self.origin[0])) * 4;
-            let src_row = &band.pixels[src_row_start..src_row_start + band.width * 4];
-            let dst_row = &mut self.pixels[dst_row_start..dst_row_start + band.width * 4];
+        let [left, top] = band.origin;
+        for y in top..top + band.height {
+            let solid = solid_columns(solid_box, y as u32);
+            let src_start = band.offset(left, y);
+            let dst_start = self.offset(left, y);
+            let src_row = &band.pixels[src_start..src_start + band.width * 4];
+            let dst_row = &mut self.pixels[dst_start..dst_start + band.width * 4];
             for (local_x, (src_px, dst_px)) in src_row
                 .as_chunks::<4>()
                 .0
@@ -236,18 +218,10 @@ impl Frame {
                 if *src_px == [0, 0, 0, 0] {
                     continue;
                 }
-                let x = bx0 + local_x;
+                let x = (left + local_x) as u32;
                 let clip_cov = match clip {
-                    None => 1.0,
-                    Some(_)
-                        if row_in_solid
-                            && solid_box.is_some_and(|[sx0, _, sx1, _]| {
-                                (x as u32) >= sx0 && (x as u32) < sx1
-                            }) =>
-                    {
-                        1.0
-                    }
-                    Some(shape) => shape.coverage(x as u32, y as u32).outer(),
+                    Some(shape) if !solid.contains(&x) => shape.coverage(x, y as u32).outer(),
+                    _ => 1.0,
                 };
                 if clip_cov <= 0.0 {
                     continue;
@@ -267,6 +241,7 @@ impl Frame {
             }
         }
     }
+
     /// Draws a shape from its prepared coverage: with the silhouette's
     /// coverage `c_o`, the border's share `c_b` and premultiplied paints `F`
     /// and `B`, the source is `B·c_b + F·(c_o − B.a·c_b)`, blended once.
@@ -311,10 +286,9 @@ impl Frame {
     }
 
     /// Source-over of one linear premultiplied `source` onto the pixels
-    /// `columns` of `row`. A source that adds nothing leaves them unread, an
-    /// opaque one replaces them unread, and any other is blended, reusing
-    /// `memo`'s result while the source and the stored bytes repeat, as they
-    /// do across a uniform background.
+    /// `columns` of `row`, a row of this frame or band; columns outside it are
+    /// left out. A source that adds nothing leaves the pixels unread, an
+    /// opaque one replaces them unread, and any other is blended with `memo`.
     pub(crate) fn fill_run(
         &mut self,
         row: usize,
@@ -322,10 +296,7 @@ impl Frame {
         source: [f32; 4],
         memo: &mut Option<Blend>,
     ) {
-        if source.iter().all(|channel| *channel <= 0.0) {
-            return;
-        }
-        if row < self.origin[1] || row >= self.origin[1] + self.height {
+        if adds_nothing(source) {
             return;
         }
         let col_start = columns.start.max(self.origin[0]);
@@ -333,7 +304,7 @@ impl Frame {
         if col_end <= col_start {
             return;
         }
-        let start = ((row - self.origin[1]) * self.width + (col_start - self.origin[0])) * 4;
+        let start = self.offset(col_start, row);
         let pixels = &mut self.pixels[start..start + (col_end - col_start) * 4];
         if source[3] >= 1.0 {
             // Nothing of the destination remains: `blended` would return
@@ -345,109 +316,103 @@ impl Frame {
             return;
         }
         for pixel in pixels.as_chunks_mut::<4>().0 {
-            let stored = *pixel;
-            let result = match *memo {
-                Some(Blend {
-                    stored: before,
-                    source: with,
-                    result,
-                }) if before == stored && with == source => result,
-                _ => {
-                    let result = blended(stored, source);
-                    *memo = Some(Blend {
-                        stored,
-                        source,
-                        result,
-                    });
-                    result
-                }
-            };
-            *pixel = result;
+            *pixel = blended_repeatedly(*pixel, source, memo);
+        }
+    }
+
+    fn fill_rect(&mut self, rect: Rect, color: Color) {
+        if color.alpha() == 0.0 {
+            return;
+        }
+        let Some((columns, rows)) = self.pixel_bounds(rect, None) else {
+            return;
+        };
+        let tint = premultiplied(color);
+        let mut memo = None;
+        for row in rows {
+            self.fill_run(row, columns.clone(), tint, &mut memo);
         }
     }
 
     fn draw(&mut self, ctx: &RenderCtx<'_>, command: &DrawCommand) -> Result<(), CpuRenderError> {
         let scene = ctx.scene;
         let mapping = ctx.mapping;
-        let (rect, color, clip, source, turn) =
-            match *command {
-                DrawCommand::FillRect { rect, color } => {
-                    if color.alpha() != 0.0
-                        && let Some((columns, rows)) = self.pixel_bounds(rect, None)
+        let (rect, color, clip, source, turn) = match *command {
+            DrawCommand::FillRect { rect, color } => {
+                self.fill_rect(rect, color);
+                return Ok(());
+            }
+            DrawCommand::DrawMask {
+                rect,
+                mask,
+                paint,
+                turn,
+                blend,
+                clip,
+            } => {
+                let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
+                let color = match paint {
+                    Paint::Solid(color) => color,
+                    Paint::Gradient(id) => match scene
+                        .gradient(id)
+                        .ok_or(CpuRenderError::InvalidReference)?
+                        .prepare_paint(mapping)
+                        .map_err(SceneError::from)?
                     {
-                        let mut memo = None;
-                        let tint = premultiplied(color);
-                        for row in rows {
-                            self.fill_run(row, columns.clone(), tint, &mut memo);
+                        PreparedPaint::Solid(color) => color,
+                        PreparedPaint::Gradient(params) => {
+                            let gradient = ShapePaint::Gradient(id, params);
+                            self.draw_gradient_mask(scene, mask, rect, clip, turn, blend, gradient);
+                            return Ok(());
                         }
-                    }
-                    return Ok(());
-                }
-                DrawCommand::DrawMask {
-                    rect,
-                    mask,
-                    paint,
-                    turn,
-                    blend,
-                    clip,
-                } => {
-                    let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
-                    let color = match paint {
-                        Paint::Solid(color) => color,
-                        Paint::Gradient(id) => match scene
-                            .gradient(id)
-                            .ok_or(CpuRenderError::InvalidReference)?
-                            .prepare_paint(mapping)
-                            .map_err(SceneError::from)?
-                        {
-                            pert_ui_scene::PreparedPaint::Solid(color) => color,
-                            pert_ui_scene::PreparedPaint::Gradient(params) => {
-                                self.draw_gradient_mask(
-                                    scene, mask, rect, clip, turn, blend, id, params,
-                                );
-                                return Ok(());
-                            }
-                        },
-                        _ => return Err(CpuRenderError::Unsupported),
-                    };
-                    let contrast_k = blend.contrast_factor(color);
-                    (rect, color, clip, Source::Mask(mask, contrast_k), turn)
-                }
-                DrawCommand::DrawImage {
-                    rect,
-                    image,
-                    tint,
+                    },
+                    _ => return Err(CpuRenderError::Unsupported),
+                };
+                let contrast_k = blend.contrast_factor(color);
+                (rect, color, clip, Source::Mask(mask, contrast_k), turn)
+            }
+            DrawCommand::DrawImage {
+                rect,
+                image,
+                tint,
+                sampling,
+                turn,
+                clip,
+            } => {
+                let image = scene.image(image).ok_or(CpuRenderError::InvalidReference)?;
+                let source = Source::Image(
+                    ExternalTextureSnapshot::from_raster_image(image),
                     sampling,
-                    turn,
-                    clip,
-                } => {
-                    let image = scene.image(image).ok_or(CpuRenderError::InvalidReference)?;
-                    (rect, tint, clip, Source::Image(image, sampling), turn)
-                }
-                DrawCommand::DrawExternalTexture {
+                    ExternalTextureAlpha::Premultiplied,
+                );
+                (rect, tint, clip, source, turn)
+            }
+            DrawCommand::DrawExternalTexture {
+                rect,
+                texture,
+                sampling,
+                turn,
+                alpha,
+                tint,
+                clip,
+                ..
+            } => {
+                let snapshot = *ctx
+                    .external_textures
+                    .get(&texture)
+                    .ok_or(SceneError::UnresolvedExternalTexture(texture))?;
+                (
                     rect,
-                    texture,
-                    sampling,
-                    turn,
-                    alpha,
                     tint,
                     clip,
-                    ..
-                } => {
-                    let snapshot = ctx.external_textures.get(&texture).copied().ok_or(
-                        CpuRenderError::Drawing(SceneError::UnresolvedExternalTexture(texture)),
-                    )?;
-                    (
-                        rect,
-                        tint,
-                        clip,
-                        Source::ExternalTexture(snapshot, sampling, alpha),
-                        turn,
-                    )
-                }
-                // Strokes are drawn by `draw_stroke`; anything else was refused.
-                _ => return Err(CpuRenderError::Unsupported),
-            };
+                    Source::Image(snapshot, sampling, alpha),
+                    turn,
+                )
+            }
+            // Vectors, shapes, shadows and layers have operations of their
+            // own; anything else was refused.
+            _ => return Err(CpuRenderError::Unsupported),
+        };
         if color.alpha() == 0.0 {
             return Ok(());
         }
@@ -466,26 +431,12 @@ impl Frame {
                 let source_color = match &source {
                     Source::Mask(mask, contrast_k) => {
                         let raw = sample_mask(mask, su, sv);
-                        let coverage = pert_ui_scene::MaskBlend::apply_contrast(raw, *contrast_k);
+                        let coverage = MaskBlend::apply_contrast(raw, *contrast_k);
                         tint.map(|channel| channel * coverage)
                     }
-                    Source::Image(image, sampling) => {
-                        let texel = sample_image(image, *sampling, su, sv);
-                        [
-                            texel[0] * tint[0],
-                            texel[1] * tint[1],
-                            texel[2] * tint[2],
-                            texel[3] * tint[3],
-                        ]
-                    }
-                    Source::ExternalTexture(snapshot, sampling, alpha) => {
-                        let texel = sample_external_texture(snapshot, *sampling, *alpha, su, sv);
-                        [
-                            texel[0] * tint[0],
-                            texel[1] * tint[1],
-                            texel[2] * tint[2],
-                            texel[3] * tint[3],
-                        ]
+                    Source::Image(image, sampling, alpha) => {
+                        let texel = sample_image(image, *sampling, *alpha, su, sv);
+                        std::array::from_fn(|channel| texel[channel] * tint[channel])
                     }
                 };
                 self.blend_at(column, row, source_color);
@@ -514,7 +465,6 @@ impl Frame {
         }
         if span[1] >= band[1] && span[3] <= band[3] {
             shadow.for_each_row(|y, x_start, coverages| {
-                let row = y as usize;
                 let x0 = x_start as usize;
                 let x1 = x0 + coverages.len();
                 let c_start = x0.max(self.origin[0]);
@@ -523,42 +473,23 @@ impl Frame {
                     return;
                 }
                 let coverages = &coverages[c_start - x0..c_end - x0];
-                let start = ((row - self.origin[1]) * self.width + (c_start - self.origin[0])) * 4;
+                let start = self.offset(c_start, y as usize);
                 let pixels = &mut self.pixels[start..start + coverages.len() * 4];
                 for (pixel, &cov) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(coverages) {
                     if cov <= 0.0 {
                         continue;
                     }
                     let source = color.map(|channel| channel * cov);
-                    if source[3] <= 0.0 && source[..3].iter().all(|channel| *channel <= 0.0) {
-                        continue;
+                    if !adds_nothing(source) {
+                        *pixel = blended_repeatedly(*pixel, source, &mut memo);
                     }
-                    let stored = *pixel;
-                    let result = match memo {
-                        Some(Blend {
-                            stored: before,
-                            source: with,
-                            result,
-                        }) if before == stored && with == source => result,
-                        _ => {
-                            let result = blended(stored, source);
-                            memo = Some(Blend {
-                                stored,
-                                source,
-                                result,
-                            });
-                            result
-                        }
-                    };
-                    *pixel = result;
                 }
             });
         } else {
             for y in cy0..cy1 {
-                let row = y as usize;
-                let in_solid_row = solid.is_some_and(|[_, sy0, _, sy1]| y >= sy0 && y < sy1);
+                let solid = solid_columns(solid, y);
                 for x in cx0..cx1 {
-                    if in_solid_row && solid.is_some_and(|[sx0, _, sx1, _]| x >= sx0 && x < sx1) {
+                    if solid.contains(&x) {
                         continue;
                     }
                     let cov = shadow.coverage(x, y);
@@ -566,45 +497,50 @@ impl Frame {
                         continue;
                     }
                     let source = color.map(|channel| channel * cov);
-                    self.blend_at(x as usize, row, source);
+                    self.blend_at(x as usize, y as usize, source);
                 }
             }
         }
     }
 
-    /// Source-over of linear premultiplied `source` onto frame pixel `(x, y)`
-    /// if inside this frame/band.
-    pub(crate) fn blend_at(&mut self, x: usize, y: usize, source: [f32; 4]) {
-        if x < self.origin[0]
-            || x >= self.origin[0] + self.width
-            || y < self.origin[1]
-            || y >= self.origin[1] + self.height
-        {
-            return;
-        }
-        self.blend(
-            (y - self.origin[1]) * self.width + (x - self.origin[0]),
-            source,
-        );
+    /// Where frame pixel `(x, y)`, which lies in this frame or band, starts in
+    /// its bytes.
+    pub(crate) fn offset(&self, x: usize, y: usize) -> usize {
+        let [left, top] = self.origin;
+        debug_assert!((left..left + self.width).contains(&x));
+        debug_assert!((top..top + self.height).contains(&y));
+        ((y - top) * self.width + (x - left)) * 4
     }
 
-    /// Source-over of linear premultiplied `source` onto one stored pixel.
-    fn blend(&mut self, pixel: usize, source: [f32; 4]) {
-        if source[3] <= 0.0 && source[..3].iter().all(|channel| *channel <= 0.0) {
+    /// Source-over of linear premultiplied `source` onto frame pixel `(x, y)`,
+    /// which lies in this frame or band.
+    pub(crate) fn blend_at(&mut self, x: usize, y: usize, source: [f32; 4]) {
+        if adds_nothing(source) {
             return;
         }
-        let stored = &mut self.pixels[pixel * 4..pixel * 4 + 4];
+        let start = self.offset(x, y);
+        let stored = &mut self.pixels[start..start + 4];
         let result = blended([stored[0], stored[1], stored[2], stored[3]], source);
         stored.copy_from_slice(&result);
     }
 }
 
-// Keep the fast whole-stroke walk when no layer band cuts the stroke.
+/// The columns of row `y` inside `solid_box`; empty when the row misses it.
+fn solid_columns(solid_box: Option<[u32; 4]>, y: u32) -> std::ops::Range<u32> {
+    match solid_box {
+        Some([left, top, right, bottom]) if (top..bottom).contains(&y) => left..right,
+        _ => 0..0,
+    }
+}
+
+/// Calls `visit` with each covered pixel of `stroke` inside `clipped`, the part
+/// of its span to draw, and its coverage.
 pub(crate) fn stroke_pixels(
     stroke: &PreparedStroke,
     clipped: [u32; 4],
     mut visit: impl FnMut(u32, u32, f32),
 ) {
+    // Keep the fast whole-stroke walk when no layer band cuts the stroke.
     if clipped == stroke.span() {
         return stroke.for_each_covered(visit);
     }

@@ -42,6 +42,10 @@ fn srgb_to_linear(byte: u8) -> f32 {
     }
 }
 
+fn graphics(error: impl std::fmt::Display) -> RenderError {
+    RenderError::Graphics(error.to_string())
+}
+
 // A smoke frame that was not presented did not prepare its scene either.
 fn presented(frame: Frame) -> Result<(), RenderError> {
     match frame {
@@ -53,6 +57,115 @@ fn presented(frame: Frame) -> Result<(), RenderError> {
 }
 
 impl Renderer {
+    /// Every read-back check of the smoke run, whose window shows `scene`.
+    fn verify_frames(&mut self, window: &Window, scene: &DisplayList) -> Result<(), RenderError> {
+        self.prepare_readback(scene.clone())?;
+        self.verify_center_pixel(Color::ACCENT)?;
+        self.verify_translucent_capture()?;
+        self.verify_vertex_reuse()?;
+        self.verify_mixed_scene()?;
+        self.verify_split_grip_symmetry()?;
+        self.verify_segmented_control()?;
+        self.verify_images()?;
+        self.verify_geometry()?;
+        self.verify_quarter_turns()?;
+        self.verify_view_transform()?;
+        self.verify_background()?;
+        self.verify_cut_corner(window)?;
+        self.verify_oversized_mask()?;
+        presented(self.render(scene.clone(), || window.pre_present_notify())?)?;
+        self.prepare_readback(scene.clone())?;
+        self.verify_center_pixel(Color::ACCENT)
+    }
+
+    /// The clear color, without geometry covering the sample pixel.
+    fn verify_background(&mut self) -> Result<(), RenderError> {
+        let mut background = crate::noto_runtime();
+        background
+            .theme()
+            .set_mode(pert_ui_runtime::ThemeMode::Light)
+            .map_err(graphics)?;
+        let light = background.paint().map_err(graphics)?;
+        let expected = light.background();
+        self.prepare_readback(light)?;
+        self.verify_center_pixel(expected)
+    }
+
+    fn verify_cut_corner(&mut self, window: &Window) -> Result<(), RenderError> {
+        struct CutTab;
+        impl Component for CutTab {
+            fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+                painter.fill_shape(
+                    Rect::new(0.0, 0.0, 8.0, 8.0)?,
+                    pert_ui_runtime::Shape::cut_top_right(4.into()),
+                    Color::ACCENT,
+                )
+            }
+        }
+        let mut shapes = crate::noto_runtime();
+        shapes
+            .set_viewport(
+                // The readback attachment's own extent: a
+                // shape's lengths follow the scale, so it
+                // is checked unstretched.
+                Viewport::new(8.0, 8.0, 1.0).map_err(graphics)?,
+            )
+            .map_err(graphics)?;
+        shapes
+            .mount_tree(Element::new("cut-tab", CutTab))
+            .map_err(graphics)?;
+        shapes.flush(std::time::Duration::ZERO).map_err(graphics)?;
+        let cut = shapes.paint().map_err(graphics)?;
+        presented(self.render(cut.clone(), || window.pre_present_notify())?)?;
+        self.prepare_readback(cut)?;
+        self.verify_pixel(7, 0, Color::BACKGROUND)?;
+        self.verify_pixel(0, 0, Color::ACCENT)?;
+        self.verify_pixel(7, 7, Color::ACCENT)
+    }
+
+    /// A mask beyond the device's texture dimension is refused as a limit.
+    fn verify_oversized_mask(&mut self) -> Result<(), RenderError> {
+        struct Oversized(u32);
+        impl Component for Oversized {
+            fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+                painter.draw_mask(
+                    &pert_ui_runtime::MaskImage::new(self.0, 1, vec![255; self.0 as usize])?,
+                    Rect::new(0.0, 0.0, 64.0, 64.0)?,
+                    Color::ACCENT,
+                );
+                Ok(())
+            }
+        }
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::new(64.0, 64.0, 1.0).map_err(graphics)?)
+            .map_err(graphics)?;
+        ui.mount_tree(Element::new(
+            "bad",
+            Oversized(self.device.limits().max_texture_dimension_2d + 1),
+        ))
+        .map_err(graphics)?;
+        ui.flush(std::time::Duration::ZERO).map_err(graphics)?;
+        let bad = ui.paint().map_err(graphics)?;
+        if !matches!(
+            self.render(bad, || {}),
+            Err(RenderError::Limit(LimitError::ResourceExtent {
+                kind: ResourceKind::Mask,
+                ..
+            }))
+        ) {
+            return Err(RenderError::Graphics(
+                "oversized resource was not reported as a mask limit".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn verify_vertex_reuse(&mut self) -> Result<(), RenderError> {
         struct Rectangles(usize, Color);
         impl pert_ui_runtime::Component for Rectangles {
@@ -81,19 +194,12 @@ impl Renderer {
         ] {
             let before = self.scene_renderer.vertices.clone();
             let mut ui = crate::noto_runtime();
-            ui.set_viewport(
-                pert_ui_runtime::Viewport::new(64.0, 64.0, 1.0)
-                    .map_err(|e| RenderError::Graphics(e.to_string()))?,
-            )
-            .map_err(|e| RenderError::Graphics(e.to_string()))?;
+            ui.set_viewport(pert_ui_runtime::Viewport::new(64.0, 64.0, 1.0).map_err(graphics)?)
+                .map_err(graphics)?;
             ui.mount_tree(Element::new("rectangles", Rectangles(count, color)))
-                .map_err(|e| RenderError::Graphics(e.to_string()))?;
-            ui.flush(std::time::Duration::ZERO)
-                .map_err(|e| RenderError::Graphics(e.to_string()))?;
-            self.prepare_readback(
-                ui.paint()
-                    .map_err(|e| RenderError::Graphics(e.to_string()))?,
-            )?;
+                .map_err(graphics)?;
+            ui.flush(std::time::Duration::ZERO).map_err(graphics)?;
+            self.prepare_readback(ui.paint().map_err(graphics)?)?;
             if (before != self.scene_renderer.vertices) != grows {
                 return Err(RenderError::Graphics(
                     "smoke: unexpected vertex buffer allocation".into(),
@@ -200,7 +306,7 @@ impl Renderer {
             Ok(())
         })();
         self.resize(old)?;
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     fn verify_mixed_scene(&mut self) -> Result<(), RenderError> {
@@ -301,7 +407,7 @@ impl Renderer {
             );
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     // Diagnostic only: a persistent attachment and an opaque scene background
@@ -672,7 +778,7 @@ impl Renderer {
             );
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     pub(super) fn submit_probe_pass(
@@ -931,15 +1037,12 @@ impl Renderer {
                 submission_index: None,
                 timeout: Some(std::time::Duration::from_secs(5)),
             })
-            .map_err(|error| RenderError::Graphics(error.to_string()))?;
+            .map_err(graphics)?;
         receive
             .recv_timeout(std::time::Duration::from_secs(5))
-            .map_err(|error| RenderError::Graphics(error.to_string()))?
-            .map_err(|error| RenderError::Graphics(error.to_string()))?;
-        let mapped = buffer
-            .slice(..)
-            .get_mapped_range()
-            .map_err(|error| RenderError::Graphics(error.to_string()))?;
+            .map_err(graphics)?
+            .map_err(graphics)?;
+        let mapped = buffer.slice(..).get_mapped_range().map_err(graphics)?;
         let pixels = mapped.to_vec();
         drop(mapped);
         buffer.unmap();
@@ -1005,7 +1108,7 @@ impl Renderer {
             }
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     fn verify_segmented_control(&mut self) -> Result<(), RenderError> {
@@ -1057,7 +1160,7 @@ impl Renderer {
             }
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     // Premultiplied sRGB pixels must reach the surface unchanged when opaque,
@@ -1134,7 +1237,7 @@ impl Renderer {
             self.verify_pixel(6, 6, over(64.0 / 255.0, background)?)?;
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     // Vector paths reach the adapter as coverage masks; a filled path and a stroked
@@ -1177,7 +1280,7 @@ impl Renderer {
             self.verify_pixel(7, 3, background)?;
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     // A quarter turn samples the upright coverage through permuted source
@@ -1226,7 +1329,7 @@ impl Renderer {
             self.verify_pixel(6, 1, background)?;
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     // A view transform combined with a fractional native scale: a fill and a
@@ -1292,7 +1395,7 @@ impl Renderer {
             self.verify_pixel(6, 2, background)?;
             Ok(())
         })();
-        result.map_err(|error| RenderError::Graphics(error.to_string()))
+        result.map_err(graphics)
     }
 
     // Native smoke only: render the retained scene into a tiny GPU attachment and
@@ -1401,15 +1504,12 @@ impl Renderer {
                 submission_index: None,
                 timeout: Some(Duration::from_secs(5)),
             })
-            .map_err(|e| RenderError::Graphics(e.to_string()))?;
+            .map_err(graphics)?;
         receive
             .recv_timeout(Duration::from_secs(5))
-            .map_err(|e| RenderError::Graphics(e.to_string()))?
-            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-        let bytes = buffer
-            .slice(..)
-            .get_mapped_range()
-            .map_err(|e| RenderError::Graphics(e.to_string()))?;
+            .map_err(graphics)?
+            .map_err(graphics)?;
+        let bytes = buffer.slice(..).get_mapped_range().map_err(graphics)?;
         let rgb = match self.config.format {
             wgpu::TextureFormat::Bgra8UnormSrgb => [bytes[2], bytes[1], bytes[0]],
             wgpu::TextureFormat::Rgba8UnormSrgb => [bytes[0], bytes[1], bytes[2]],
@@ -1463,7 +1563,7 @@ impl ApplicationHandler<Notice> for Harness {
                                 winit::dpi::Size::Logical(winit::dpi::LogicalSize::new(64.0, 64.0))
                             }),
                     )
-                    .map_err(|e| RenderError::Graphics(e.to_string()))?,
+                    .map_err(graphics)?,
             );
             let size = window.inner_size();
             let proxy = self.proxy.clone();
@@ -1494,125 +1594,7 @@ impl ApplicationHandler<Notice> for Harness {
             }
             match renderer.render(self.scene.clone(), || window.pre_present_notify()) {
                 Ok(Frame::Presented) => {
-                    self.error = (|| {
-                        renderer.prepare_readback(self.scene.clone())?;
-                        renderer.verify_center_pixel(Color::ACCENT)?;
-                        renderer.verify_translucent_capture()?;
-                        renderer.verify_vertex_reuse()?;
-                        renderer.verify_mixed_scene()?;
-                        renderer.verify_split_grip_symmetry()?;
-                        renderer.verify_segmented_control()?;
-                        renderer.verify_images()?;
-                        renderer.verify_geometry()?;
-                        renderer.verify_quarter_turns()?;
-                        renderer.verify_view_transform()?;
-                        // Verify the clear color without geometry covering the sample pixel.
-                        let mut background = crate::noto_runtime();
-                        background
-                            .theme()
-                            .set_mode(pert_ui_runtime::ThemeMode::Light)
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        let light = background
-                            .paint()
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        let expected = light.background();
-                        renderer.prepare_readback(light)?;
-                        renderer.verify_center_pixel(expected)?;
-                        struct CutTab;
-                        impl Component for CutTab {
-                            fn update(
-                                &mut self,
-                                _: &mut UpdateContext,
-                            ) -> Result<(), RuntimeError> {
-                                Ok(())
-                            }
-                            fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-                                painter.fill_shape(
-                                    Rect::new(0.0, 0.0, 8.0, 8.0)?,
-                                    pert_ui_runtime::Shape::cut_top_right(4.into()),
-                                    Color::ACCENT,
-                                )
-                            }
-                        }
-                        let mut shapes = crate::noto_runtime();
-                        shapes
-                            .set_viewport(
-                                // The readback attachment's own extent: a
-                                // shape's lengths follow the scale, so it
-                                // is checked unstretched.
-                                Viewport::new(8.0, 8.0, 1.0)
-                                    .map_err(|e| RenderError::Graphics(e.to_string()))?,
-                            )
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        shapes
-                            .mount_tree(Element::new("cut-tab", CutTab))
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        shapes
-                            .flush(std::time::Duration::ZERO)
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        let cut = shapes
-                            .paint()
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        presented(renderer.render(cut.clone(), || window.pre_present_notify())?)?;
-                        renderer.prepare_readback(cut)?;
-                        renderer.verify_pixel(7, 0, Color::BACKGROUND)?;
-                        renderer.verify_pixel(0, 0, Color::ACCENT)?;
-                        renderer.verify_pixel(7, 7, Color::ACCENT)?;
-                        struct Oversized(u32);
-                        impl Component for Oversized {
-                            fn update(
-                                &mut self,
-                                _: &mut UpdateContext,
-                            ) -> Result<(), RuntimeError> {
-                                Ok(())
-                            }
-                            fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-                                painter.draw_mask(
-                                    &pert_ui_runtime::MaskImage::new(
-                                        self.0,
-                                        1,
-                                        vec![255; self.0 as usize],
-                                    )?,
-                                    Rect::new(0.0, 0.0, 64.0, 64.0)?,
-                                    Color::ACCENT,
-                                );
-                                Ok(())
-                            }
-                        }
-                        let mut ui = crate::noto_runtime();
-                        ui.set_viewport(
-                            Viewport::new(64.0, 64.0, 1.0)
-                                .map_err(|e| RenderError::Graphics(e.to_string()))?,
-                        )
-                        .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        ui.mount_tree(Element::new(
-                            "bad",
-                            Oversized(renderer.device.limits().max_texture_dimension_2d + 1),
-                        ))
-                        .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        ui.flush(std::time::Duration::ZERO)
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        let bad = ui
-                            .paint()
-                            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-                        if !matches!(
-                            renderer.render(bad, || {}),
-                            Err(RenderError::Limit(LimitError::ResourceExtent {
-                                kind: ResourceKind::Mask,
-                                ..
-                            }))
-                        ) {
-                            return Err(RenderError::Graphics(
-                                "oversized resource was not reported as a mask limit".into(),
-                            ));
-                        }
-                        presented(
-                            renderer.render(self.scene.clone(), || window.pre_present_notify())?,
-                        )?;
-                        renderer.prepare_readback(self.scene.clone())?;
-                        renderer.verify_center_pixel(Color::ACCENT)
-                    })()
-                    .err();
+                    self.error = renderer.verify_frames(window, &self.scene).err();
                     event_loop.exit();
                 }
                 Ok(_) if self.attempts < 3 => {
@@ -1667,6 +1649,79 @@ pub(crate) fn native_test_event_loop() -> Result<EventLoop<Notice>, Box<dyn std:
     };
     Ok(event_loop?)
 }
+// What a probe does with its renderer once the window asks for a frame.
+type Measure = fn(&mut Renderer, &Window) -> Result<(), Box<dyn std::error::Error>>;
+
+struct Probe {
+    title: &'static str,
+    extent: PhysicalExtent,
+    measure: Measure,
+    window: Option<Arc<Window>>,
+    renderer: Option<Renderer>,
+    error: Option<Box<dyn std::error::Error>>,
+    proxy: EventLoopProxy<Notice>,
+}
+impl ApplicationHandler<Notice> for Probe {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let size = winit::dpi::PhysicalSize::new(self.extent.width(), self.extent.height());
+            let attributes = Window::default_attributes()
+                .with_title(self.title)
+                .with_inner_size(size);
+            let window = Arc::new(event_loop.create_window(attributes)?);
+            let proxy = self.proxy.clone();
+            self.renderer = Some(Renderer::new(window.clone(), self.extent, move |notice| {
+                let _ = proxy.send_event(notice);
+            })?);
+            window.request_redraw();
+            self.window = Some(window);
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.error = Some(error);
+            event_loop.exit();
+        }
+    }
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if matches!(event, WindowEvent::RedrawRequested)
+            && let (Some(renderer), Some(window)) = (&mut self.renderer, &self.window)
+        {
+            if let Err(error) = (self.measure)(renderer, window) {
+                self.error = Some(error);
+            }
+            event_loop.exit();
+        }
+    }
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Notice) {
+        let (Notice::Error(message) | Notice::Lost(message)) = event;
+        self.error = Some(RenderError::Graphics(message).into());
+        event_loop.exit();
+    }
+}
+
+/// Runs `measure` once in a window of `extent` with a renderer of its own.
+pub(super) fn run_probe(
+    title: &'static str,
+    extent: PhysicalExtent,
+    measure: Measure,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let event_loop = native_test_event_loop()?;
+    let mut probe = Probe {
+        title,
+        extent,
+        measure,
+        window: None,
+        renderer: None,
+        error: None,
+        proxy: event_loop.create_proxy(),
+    };
+    event_loop.run_app(&mut probe)?;
+    match probe.error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
 /// Presents a scene on a real surface and verifies read-back pixels.
 pub(super) fn pixel_readback() -> Result<(), Box<dyn std::error::Error>> {
     let mut runtime = crate::noto_runtime();

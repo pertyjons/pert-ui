@@ -8,7 +8,11 @@
 //! of a kind live in [`Shared`], format-specific render pipelines live in
 //! [`TexturePipelines`], and per-target strong bindings live in
 //! [`BoundTextures`].
-use super::{compat, geometry::MaskVariant, wgpu};
+use super::{
+    compat,
+    geometry::{GRADIENT_QUAD_ATTRIBUTES, MaskVariant, VERTEX_BYTES},
+    wgpu,
+};
 use crate::{LimitError, RenderError, ResourceKind};
 use pert_ui_scene::{ExternalTextureAlpha, MaskBlend, MaskImage, RasterImage};
 use std::{
@@ -416,7 +420,7 @@ impl TexturePipelines {
                     entry_point: Some(vertex),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 32,
+                        array_stride: VERTEX_BYTES as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x4,2=>Float32x2],
                     })],
@@ -476,9 +480,9 @@ impl TexturePipelines {
                         entry_point: Some("vertex"),
                         compilation_options: Default::default(),
                         buffers: &[Some(wgpu::VertexBufferLayout {
-                            array_stride: 32,
+                            array_stride: VERTEX_BYTES as u64,
                             step_mode: wgpu::VertexStepMode::Vertex,
-                            attributes: &super::geometry::GRADIENT_QUAD_ATTRIBUTES,
+                            attributes: &GRADIENT_QUAD_ATTRIBUTES,
                         })],
                     },
                     fragment: Some(wgpu::FragmentState {

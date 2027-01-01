@@ -19,12 +19,39 @@ pub(crate) fn encoded([red, green, blue, alpha]: [f32; 4]) -> [u8; 4] {
     ]
 }
 
+/// Whether blending `source` changes no stored pixel.
+pub(crate) fn adds_nothing(source: [f32; 4]) -> bool {
+    source.iter().all(|channel| *channel <= 0.0)
+}
+
 /// The last blend's stored bytes, source and result.
 #[derive(Clone, Copy)]
 pub(crate) struct Blend {
-    pub(crate) stored: [u8; 4],
-    pub(crate) source: [f32; 4],
-    pub(crate) result: [u8; 4],
+    stored: [u8; 4],
+    source: [f32; 4],
+    result: [u8; 4],
+}
+
+/// [`blended`], reusing `memo`'s result while the stored bytes and the source
+/// repeat, as they do across a uniform background.
+pub(crate) fn blended_repeatedly(
+    stored: [u8; 4],
+    source: [f32; 4],
+    memo: &mut Option<Blend>,
+) -> [u8; 4] {
+    if let Some(last) = *memo
+        && last.stored == stored
+        && last.source == source
+    {
+        return last.result;
+    }
+    let result = blended(stored, source);
+    *memo = Some(Blend {
+        stored,
+        source,
+        result,
+    });
+    result
 }
 
 /// Source-over of linear premultiplied `source` onto stored sRGB-encoded

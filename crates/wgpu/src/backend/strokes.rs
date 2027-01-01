@@ -14,19 +14,24 @@
 //! A segment record is four 16-byte groups, 64 bytes, little-endian as WGSL
 //! lays host-shared values out (the `Segment` struct of `strokes.wgsl`):
 //! `a`, `b`; `d`, `n`; the end `m`, the end `k`, the start `k`; the start
-//! `m`, the flags and the stroke's index in the frame, both `u32`. A stroke record is two groups: the half width, the thin-stroke
-//! factor and the place of the span's origin in its page; and two over the
-//! page's width and height.
+//! `m`, the flags and the stroke's index in the frame, both `u32`. A stroke
+//! record is two groups: the half width, the thin-stroke factor and the place
+//! of the span's origin in its page; and two over the page's width and height.
 use super::{
     compat,
-    geometry::{GRADIENT_QUAD_ATTRIBUTES, push_gradient_quad, push_quad},
+    geometry::{
+        GRADIENT_QUAD_ATTRIBUTES, VERTEX_BYTES, count, push_color_quad, push_gradient_quad,
+        quad_corners,
+    },
     layers,
     retained::upload_retained_buffer,
     wgpu,
 };
 use crate::RenderError;
-use pert_ui_scene::{FrameMapping, Point, PreparedStroke, Rect, StrokeSegment, VectorGeometry};
-use pert_ui_scene::{LimitError, ResourceKind};
+use pert_ui_scene::{
+    FrameMapping, LimitError, Paint, Point, PreparedStroke, RecordedPaint, Rect, ResourceKind,
+    StrokeSegment, VectorGeometry,
+};
 
 /// The size of one segment record in the storage buffer.
 pub(super) const SEGMENT_BYTES: usize = 64;
@@ -56,7 +61,7 @@ pub(crate) struct Encoded {
     h: f32,
     thin: f32,
     // Solid linear color or scene-local gradient index.
-    paint: pert_ui_scene::RecordedPaint,
+    paint: RecordedPaint,
     // Whether a segment has a miter, whose wedge is drawn apart.
     miters: bool,
     // The segment records, each with a stroke index of zero.
@@ -71,13 +76,13 @@ pub(super) fn encode(
     vector: &VectorGeometry,
     origin: Point,
     scale: f32,
-    paint: pert_ui_scene::RecordedPaint,
+    paint: RecordedPaint,
     clip: Option<Rect>,
     mapping: &FrameMapping,
 ) -> Result<Option<Encoded>, RenderError> {
     // A transparent solid stroke is skipped before its scale is checked, as the
     // rasterizer skips one.
-    if matches!(paint, pert_ui_scene::Paint::Solid(color) if color.alpha() == 0.0) {
+    if matches!(paint, Paint::Solid(color) if color.alpha() == 0.0) {
         return Ok(None);
     }
     let Some(stroke) = PreparedStroke::new(vector, origin, scale, clip, mapping)? else {
@@ -199,7 +204,7 @@ impl Frame {
     }
 
     /// Places `stroke` in a page, appends its records, and appends to
-    /// `vertices` the quads of its runs for a frame of `mapping`. Returns the
+    /// `vertices` the quads of its runs in the attachment of `target`. Returns the
     /// page they read and whether the stroke uses a gradient paint.
     pub(super) fn push(
         &mut self,
@@ -236,7 +241,7 @@ impl Frame {
         self.shelf = self.shelf.max(size[1]);
 
         let index = u32::try_from(self.places.len()).map_err(|_| LimitError::VertexCount)?;
-        let first = self.segments.len() / SEGMENT_BYTES;
+        let start = self.segments.len();
         let bytes = (self.segments.len() + stroke.segments.len()) as u64;
         if bytes > record_budget {
             return Err(LimitError::StrokeRecords {
@@ -247,15 +252,10 @@ impl Frame {
         }
         self.segments.extend_from_slice(&stroke.segments);
         // Each record's last value is its stroke's index, as bits.
-        for record in self.segments[first * SEGMENT_BYTES..]
-            .as_chunks_mut::<SEGMENT_BYTES>()
-            .0
-        {
+        for record in self.segments[start..].as_chunks_mut::<SEGMENT_BYTES>().0 {
             record[SEGMENT_BYTES - 4..].copy_from_slice(&index.to_le_bytes());
         }
-        let last = self.segments.len() / SEGMENT_BYTES;
-        let range = u32::try_from(first).map_err(|_| LimitError::VertexCount)?
-            ..u32::try_from(last).map_err(|_| LimitError::VertexCount)?;
+        let segments = count(start, SEGMENT_BYTES)?..count(self.segments.len(), SEGMENT_BYTES)?;
         for value in [
             stroke.h,
             stroke.thin,
@@ -272,7 +272,7 @@ impl Frame {
             page: self.page,
             at,
             size,
-            segments: range,
+            segments,
             miters: stroke.miters,
         });
 
@@ -283,28 +283,18 @@ impl Frame {
             (f64::from(at[1]) - f64::from(y0) - f64::from(target.shift[1])) as f32,
         ];
         let is_gradient = match stroke.paint {
-            pert_ui_scene::Paint::Solid(color) => {
-                let ([red, green, blue, alpha], [u, v]) = (color.channels(), offset);
+            Paint::Solid(color) => {
                 for run in &stroke.runs {
-                    let [l, t, r, b] = target.ndc_u32(*run);
-                    push_quad(
-                        vertices,
-                        [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
-                            .map(|[x, y]| [x, y, red, green, blue, alpha, u, v]),
-                    );
+                    push_color_quad(vertices, target.ndc_u32(*run), color.channels(), offset);
                 }
                 false
             }
-            pert_ui_scene::Paint::Gradient(id) => {
+            Paint::Gradient(id) => {
                 let index = u32::try_from(id.index()).map_err(|_| LimitError::VertexCount)?;
                 let [u, v] = offset;
                 for run in &stroke.runs {
-                    let [l, t, r, b] = target.ndc_u32(*run);
-                    push_gradient_quad(
-                        vertices,
-                        index,
-                        [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]].map(|[x, y]| [x, y, u, v]),
-                    );
+                    let corners = quad_corners(target.ndc_u32(*run));
+                    push_gradient_quad(vertices, index, corners.map(|[x, y]| [x, y, u, v]));
                 }
                 true
             }
@@ -433,7 +423,7 @@ impl Pipelines {
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 32,
+                    array_stride: VERTEX_BYTES as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2],
                 })],
@@ -480,7 +470,7 @@ impl Pipelines {
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 32,
+                    array_stride: VERTEX_BYTES as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &GRADIENT_QUAD_ATTRIBUTES,
                 })],
@@ -568,7 +558,6 @@ impl Atlas {
             self.drawn = None;
             return;
         }
-        let limit = record_budget;
         let replaced = [
             (
                 &mut self.segments,
@@ -592,7 +581,7 @@ impl Atlas {
                 wgpu::BufferUsages::STORAGE,
                 before,
                 after,
-                limit,
+                record_budget,
             )
             .0
         });

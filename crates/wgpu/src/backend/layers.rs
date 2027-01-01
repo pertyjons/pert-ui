@@ -1,9 +1,16 @@
 //! Depth-stratified, content-tight, non-PoT sRGB layer atlases and composite
 //! pipeline for [`DrawCommand::PushLayer`] / [`DrawCommand::PopLayer`].
-use super::{compat, geometry::pack_corner_kinds, wgpu};
+use super::{
+    compat,
+    geometry::{pack_corner_kinds, record_bytes},
+    pipelines::Records,
+    wgpu,
+};
 use crate::RenderError;
-use pert_ui_scene::{DisplayList, DrawCommand, LimitError};
-use pert_ui_scene::{FrameMapping, Opacity, PreparedLayer, PreparedShape, ShapeParameters};
+use pert_ui_scene::{
+    DisplayList, DrawCommand, FrameMapping, LimitError, Opacity, PreparedLayer, PreparedShape,
+    ShapeParameters,
+};
 
 /// Size of one `LayerRecord` in bytes (6 × `vec4`, matching `layer_composite.wgsl`).
 pub(super) const RECORD_BYTES: usize = 96;
@@ -36,16 +43,18 @@ impl TargetPlacement {
 
     #[cfg(test)]
     pub(super) fn root(mapping: Option<&FrameMapping>) -> Self {
-        match mapping {
-            Some(m) => Self {
-                page_size: [m.frame_width(), m.frame_height()],
-                shift: [0, 0],
-            },
-            None => Self {
-                page_size: [0, 0],
-                shift: [0, 0],
-            },
+        Self {
+            page_size: mapping.map_or([0, 0], |m| [m.frame_width(), m.frame_height()]),
+            shift: [0, 0],
         }
+    }
+
+    /// The first corner of a frame `span` in attachment pixels.
+    pub(super) fn origin_of(self, [x0, y0, _, _]: [u32; 4]) -> [f32; 2] {
+        [
+            (i64::from(x0) + i64::from(self.shift[0])) as f32,
+            (i64::from(y0) + i64::from(self.shift[1])) as f32,
+        ]
     }
 
     pub(super) fn ndc_u32(self, [x0, y0, x1, y1]: [u32; 4]) -> [f32; 4] {
@@ -65,9 +74,9 @@ impl TargetPlacement {
         self,
         [left, top, right, bottom]: [f64; 4],
         logical: [f64; 2],
-        frame: Option<[u32; 2]>,
+        frame: [u32; 2],
     ) -> [f32; 4] {
-        if self.shift == [0, 0] && frame.is_none_or(|f| f == self.page_size) {
+        if self.shift == [0, 0] && frame == self.page_size {
             return [
                 (2.0 * left / logical[0] - 1.0) as f32,
                 (1.0 - 2.0 * top / logical[1]) as f32,
@@ -75,7 +84,7 @@ impl TargetPlacement {
                 (1.0 - 2.0 * bottom / logical[1]) as f32,
             ];
         }
-        let [fw, fh] = frame.unwrap_or(self.page_size).map(f64::from);
+        let [fw, fh] = frame.map(f64::from);
         let [pw, ph] = self.page_size.map(f64::from);
         let [sx, sy] = self.shift.map(f64::from);
         let fx = fw / logical[0];
@@ -157,6 +166,155 @@ fn round_up_64(value: u32, cap: u32) -> u32 {
     value.div_ceil(64).saturating_mul(64).min(cap).max(value)
 }
 
+/// A visible layer and, once packed, its place in an atlas page.
+struct RawLayer {
+    parent_pass_id: usize,
+    depth: u32,
+    span: [u32; 4],
+    clip: Option<PreparedShape>,
+    opacity: Opacity,
+    page_id: usize,
+    atlas_origin: [u32; 2],
+}
+
+impl RawLayer {
+    fn size(&self) -> [u32; 2] {
+        let [x0, y0, x1, y1] = self.span;
+        [x1 - x0, y1 - y0]
+    }
+}
+
+/// A page being filled, one shelf of layers below the other.
+struct OpenPage {
+    used: [u32; 2],
+    // The next free corner on the current shelf and that shelf's height.
+    shelf_x: u32,
+    shelf_y: u32,
+    shelf_h: u32,
+}
+
+impl OpenPage {
+    fn starting_with([width, height]: [u32; 2]) -> Self {
+        Self {
+            used: [width, height],
+            shelf_x: width,
+            shelf_y: 0,
+            shelf_h: height,
+        }
+    }
+
+    /// Places a layer no larger than `cap`, the page's largest size, on the
+    /// current shelf or a new one and returns its corner; `None` when the page
+    /// has no room for it.
+    fn place(&mut self, [width, height]: [u32; 2], cap: [u32; 2]) -> Option<[u32; 2]> {
+        if self.shelf_x + width > cap[0] || self.shelf_y + height > cap[1] {
+            let below = self.shelf_y + self.shelf_h;
+            if below + height > cap[1] {
+                return None;
+            }
+            self.shelf_x = 0;
+            self.shelf_y = below;
+            self.shelf_h = 0;
+        }
+        let origin = [self.shelf_x, self.shelf_y];
+        self.shelf_x += width;
+        self.shelf_h = self.shelf_h.max(height);
+        self.used[0] = self.used[0].max(self.shelf_x);
+        self.used[1] = self.used[1].max(self.shelf_y + self.shelf_h);
+        Some(origin)
+    }
+}
+
+/// Packs the layers of each depth into 64-pixel-aligned pages no larger than
+/// the frame or `max_texture_dim`, and checks their bytes against
+/// [`LAYER_BUDGET`].
+fn pack_pages(
+    layers: &mut [RawLayer],
+    max_depth: u32,
+    frame: [u32; 2],
+    max_texture_dim: u32,
+) -> Result<Vec<PageSpec>, LimitError> {
+    let cap = frame.map(|side| side.min(max_texture_dim));
+    let mut pages: Vec<PageSpec> = Vec::new();
+    for depth in 1..=max_depth {
+        let mut at_depth: Vec<&mut RawLayer> = layers
+            .iter_mut()
+            .filter(|layer| layer.depth == depth)
+            .collect();
+        // Tallest first reduces shelf waste.
+        at_depth.sort_by_key(|layer| std::cmp::Reverse(layer.size()[1]));
+        let first_page = pages.len();
+        let mut open_pages: Vec<OpenPage> = Vec::new();
+        for layer in at_depth {
+            let size = layer.size();
+            if size[0] > cap[0] || size[1] > cap[1] {
+                return Err(LimitError::SurfaceExtent {
+                    width: size[0],
+                    height: size[1],
+                    max: max_texture_dim,
+                });
+            }
+            let placed = open_pages
+                .iter_mut()
+                .enumerate()
+                .find_map(|(page, open)| Some((page, open.place(size, cap)?)));
+            let (page, origin) = placed.unwrap_or_else(|| {
+                open_pages.push(OpenPage::starting_with(size));
+                (open_pages.len() - 1, [0, 0])
+            });
+            layer.page_id = first_page + page;
+            layer.atlas_origin = origin;
+        }
+        pages.extend(open_pages.into_iter().map(|page| PageSpec {
+            depth,
+            width: round_up_64(page.used[0], cap[0]),
+            height: round_up_64(page.used[1], cap[1]),
+        }));
+    }
+    let bytes = pages.iter().fold(0u64, |bytes, page| {
+        bytes.saturating_add(
+            u64::from(page.width)
+                .saturating_mul(u64::from(page.height))
+                .saturating_mul(4),
+        )
+    });
+    if bytes > LAYER_BUDGET {
+        return Err(LimitError::LayerBudget {
+            bytes,
+            max: LAYER_BUDGET,
+        });
+    }
+    Ok(pages)
+}
+
+/// The record that composites `layer`, drawn at `child`, into `parent`'s
+/// attachment, in whose coordinates it is.
+fn composite_record(
+    layer: &RawLayer,
+    parent: TargetPlacement,
+    child: TargetPlacement,
+) -> Result<[u8; RECORD_BYTES], RenderError> {
+    let mut groups = [[0.0f32; 4]; 5];
+    let mut kinds = 0;
+    groups[0] = parent.ndc_u32(layer.span);
+    groups[1][2] = layer.opacity.get();
+    groups[2][0] = (i64::from(child.shift[0]) - i64::from(parent.shift[0])) as f32;
+    groups[2][1] = (i64::from(child.shift[1]) - i64::from(parent.shift[1])) as f32;
+    if let Some(clip) = &layer.clip {
+        let ShapeParameters::Rect { outer, .. } = clip.parameters() else {
+            return Err(RenderError::UnsupportedGraphics(
+                "non-rectangular layer clip".into(),
+            ));
+        };
+        let [x, y] = parent.origin_of(clip.span());
+        groups[1] = [x, y, layer.opacity.get(), 1.0];
+        groups[3] = outer.edges();
+        groups[4] = outer.corners().map(|corner| corner.size());
+        kinds = pack_corner_kinds(&outer)?;
+    }
+    Ok(record_bytes(&groups, [kinds, 0, 0, 0]))
+}
+
 /// Validates layer commands, prepares shaped clips, packs depth-stratified
 /// non-PoT atlas pages, checks `LAYER_BUDGET`, and produces per-command
 /// target placements.
@@ -166,7 +324,7 @@ pub(super) fn plan(
     root_target: TargetPlacement,
     max_texture_dim: u32,
 ) -> Result<Plan, RenderError> {
-    let root_gradient_shift = [root_target.shift[0] as f32, root_target.shift[1] as f32];
+    let mut gradient_shifts = vec![root_target.shift.map(|shift| shift as f32)];
     let has_any = scene
         .commands()
         .iter()
@@ -177,18 +335,8 @@ pub(super) fn plan(
             max_depth: 0,
             layers: Vec::new(),
             command_targets: Vec::new(),
-            gradient_shifts: vec![root_gradient_shift],
+            gradient_shifts,
         });
-    }
-
-    struct RawLayer {
-        parent_pass_id: usize,
-        depth: u32,
-        span: [u32; 4],
-        clip: Option<PreparedShape>,
-        opacity: Opacity,
-        page_id: usize,
-        atlas_origin: [u32; 2],
     }
 
     // Pass `0` is the root and pass `n` draws `raw_layers[n - 1]`; a layer that
@@ -218,197 +366,34 @@ pub(super) fn plan(
         .map(|layer| layer.depth)
         .max()
         .unwrap_or(0);
-    let (frame_w, frame_h) = mapping.map_or((0, 0), |mapping| {
-        (mapping.frame_width(), mapping.frame_height())
-    });
+    let frame = mapping.map_or([0, 0], |m| [m.frame_width(), m.frame_height()]);
+    let pages = pack_pages(&mut raw_layers, max_depth, frame, max_texture_dim)?;
 
-    // Shelf-pack visible layers per depth into 64-px-aligned non-PoT pages
-    // capped at `frame_w × frame_h` (and `max_texture_dim`).
-    let page_cap_w = frame_w.min(max_texture_dim);
-    let page_cap_h = frame_h.min(max_texture_dim);
-    let mut pages: Vec<PageSpec> = Vec::new();
-    for depth in 1..=max_depth {
-        let mut indices: Vec<usize> = raw_layers
-            .iter()
-            .enumerate()
-            .filter_map(|(i, l)| (l.depth == depth).then_some(i))
-            .collect();
-        if indices.is_empty() {
-            continue;
-        }
-        // Tallest first reduces shelf waste.
-        indices.sort_by_key(|&i| std::cmp::Reverse(raw_layers[i].span[3] - raw_layers[i].span[1]));
-
-        struct OpenPage {
-            used_w: u32,
-            used_h: u32,
-            shelf_x: u32,
-            shelf_y: u32,
-            shelf_h: u32,
-            page_id: usize,
-        }
-        let mut open_pages: Vec<OpenPage> = Vec::new();
-        for idx in indices {
-            let [x0, y0, x1, y1] = raw_layers[idx].span;
-            let w = x1 - x0;
-            let h = y1 - y0;
-            if w > page_cap_w || h > page_cap_h {
-                return Err(LimitError::SurfaceExtent {
-                    width: w,
-                    height: h,
-                    max: max_texture_dim,
-                }
-                .into());
-            }
-            let mut placed = None;
-            for page in &mut open_pages {
-                if page.shelf_x + w <= page_cap_w && page.shelf_y + h <= page_cap_h {
-                    let origin = [page.shelf_x, page.shelf_y];
-                    page.shelf_x += w;
-                    page.shelf_h = page.shelf_h.max(h);
-                    page.used_w = page.used_w.max(page.shelf_x);
-                    page.used_h = page.used_h.max(page.shelf_y + page.shelf_h);
-                    placed = Some((page.page_id, origin));
-                    break;
-                }
-                let next_y = page.shelf_y + page.shelf_h;
-                if w <= page_cap_w && next_y + h <= page_cap_h {
-                    let origin = [0, next_y];
-                    page.shelf_y = next_y;
-                    page.shelf_x = w;
-                    page.shelf_h = h;
-                    page.used_w = page.used_w.max(w);
-                    page.used_h = page.used_h.max(next_y + h);
-                    placed = Some((page.page_id, origin));
-                    break;
-                }
-            }
-            let (page_id, origin) = match placed {
-                Some(p) => p,
-                None => {
-                    let page_id = pages.len();
-                    pages.push(PageSpec {
-                        depth,
-                        width: 0,
-                        height: 0,
-                    });
-                    open_pages.push(OpenPage {
-                        used_w: w,
-                        used_h: h,
-                        shelf_x: w,
-                        shelf_y: 0,
-                        shelf_h: h,
-                        page_id,
-                    });
-                    (page_id, [0, 0])
-                }
-            };
-            raw_layers[idx].page_id = page_id;
-            raw_layers[idx].atlas_origin = origin;
-        }
-        for page in open_pages {
-            pages[page.page_id].width = round_up_64(page.used_w, page_cap_w);
-            pages[page.page_id].height = round_up_64(page.used_h, page_cap_h);
-        }
-    }
-
-    let total_bytes: u64 = pages.iter().fold(0u64, |acc, p| {
-        acc.saturating_add(
-            u64::from(p.width)
-                .saturating_mul(u64::from(p.height))
-                .saturating_mul(4),
-        )
-    });
-    if total_bytes > LAYER_BUDGET {
-        return Err(LimitError::LayerBudget {
-            bytes: total_bytes,
-            max: LAYER_BUDGET,
-        }
-        .into());
-    }
-
-    // Compute per-pass `TargetPlacement` and gradient dynamic offsets.
-    let mut pass_placements = Vec::with_capacity(raw_layers.len() + 1);
-    pass_placements.push(root_target);
-    let mut gradient_shifts = Vec::with_capacity(raw_layers.len() + 1);
-    gradient_shifts.push(root_gradient_shift);
-    for layer in &raw_layers {
-        let page = pages[layer.page_id];
-        let shift = [
-            layer.atlas_origin[0] as i32 - layer.span[0] as i32,
-            layer.atlas_origin[1] as i32 - layer.span[1] as i32,
-        ];
-        pass_placements.push(TargetPlacement {
-            page_size: [page.width, page.height],
-            shift,
-        });
-        gradient_shifts.push([shift[0] as f32, shift[1] as f32]);
-    }
-
-    // Build `PlannedLayer` records (rebased to parent attachment coordinates).
+    // Each pass's placement; a layer's parent comes before it.
+    let mut placements = Vec::with_capacity(raw_layers.len() + 1);
+    placements.push(root_target);
     let mut layers = Vec::with_capacity(raw_layers.len());
-    for (idx, layer) in raw_layers.iter().enumerate() {
-        let parent_target = pass_placements[layer.parent_pass_id];
-        let child_target = pass_placements[idx + 1];
-        let ndc = parent_target.ndc_u32(layer.span);
-        let atlas_shift = [
-            (i64::from(child_target.shift[0]) - i64::from(parent_target.shift[0])) as f32,
-            (i64::from(child_target.shift[1]) - i64::from(parent_target.shift[1])) as f32,
-            0.0,
-            0.0,
-        ];
-        let (origin_xy, has_clip, edges, corners, kind_bits) = match &layer.clip {
-            Some(shape) => {
-                let [sx0, sy0, _, _] = shape.span();
-                let ShapeParameters::Rect { outer, .. } = shape.parameters() else {
-                    return Err(RenderError::UnsupportedGraphics(
-                        "non-rectangular layer clip".into(),
-                    ));
-                };
-                (
-                    [
-                        (i64::from(sx0) + i64::from(parent_target.shift[0])) as f32,
-                        (i64::from(sy0) + i64::from(parent_target.shift[1])) as f32,
-                    ],
-                    1.0f32,
-                    outer.edges(),
-                    outer.corners().map(|c| c.size()),
-                    pack_corner_kinds(&outer)?,
-                )
-            }
-            None => ([0.0, 0.0], 0.0f32, [0.0; 4], [0.0; 4], 0u32),
+    for (index, layer) in raw_layers.iter().enumerate() {
+        let page = pages[layer.page_id];
+        let [x, y] = layer.atlas_origin;
+        let placement = TargetPlacement {
+            page_size: [page.width, page.height],
+            shift: [
+                x as i32 - layer.span[0] as i32,
+                y as i32 - layer.span[1] as i32,
+            ],
         };
-        let groups: [[f32; 4]; 5] = [
-            ndc,
-            [origin_xy[0], origin_xy[1], layer.opacity.get(), has_clip],
-            atlas_shift,
-            edges,
-            corners,
-        ];
-        let flags = [kind_bits, 0u32, 0, 0];
-        let mut record = [0u8; RECORD_BYTES];
-        let (f_bytes, u_bytes) = record.split_at_mut(RECORD_BYTES - 16);
-        for (dst, val) in f_bytes
-            .as_chunks_mut()
-            .0
-            .iter_mut()
-            .zip(groups.as_flattened())
-        {
-            *dst = val.to_le_bytes();
-        }
-        for (dst, val) in u_bytes.as_chunks_mut().0.iter_mut().zip(flags) {
-            *dst = val.to_le_bytes();
-        }
-        let w = layer.span[2] - layer.span[0];
-        let h = layer.span[3] - layer.span[1];
+        let [width, height] = layer.size();
         layers.push(PlannedLayer {
             parent_pass_id: layer.parent_pass_id,
             depth: layer.depth,
             page_id: layer.page_id,
-            scissor: [layer.atlas_origin[0], layer.atlas_origin[1], w, h],
-            gradient_slot: (idx + 1) as u32,
-            record,
+            scissor: [x, y, width, height],
+            gradient_slot: (index + 1) as u32,
+            record: composite_record(layer, placements[layer.parent_pass_id], placement)?,
         });
+        placements.push(placement);
+        gradient_shifts.push(placement.shift.map(|shift| shift as f32));
     }
 
     // Without a frame nothing draws, layers or not.
@@ -432,7 +417,7 @@ pub(super) fn plan(
             _ => match open.last().copied().unwrap_or(root) {
                 Some(pass_id) => CommandTarget::Draw {
                     pass_id,
-                    placement: pass_placements[pass_id],
+                    placement: placements[pass_id],
                 },
                 None => CommandTarget::Skip,
             },
@@ -452,14 +437,15 @@ pub(super) fn plan(
 #[derive(Clone)]
 pub(crate) struct Pipeline {
     pub(super) pipeline: wgpu::RenderPipeline,
-    records_layout: wgpu::BindGroupLayout,
+    pub(super) records: Records,
     page_layout: wgpu::BindGroupLayout,
 }
 
 impl Pipeline {
     pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        let label = "pert-ui layer composite";
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("pert-ui layer composite"),
+            label: Some(label),
             source: wgpu::ShaderSource::Wgsl(
                 concat!(
                     include_str!("../shaders/sdf.wgsl"),
@@ -469,19 +455,7 @@ impl Pipeline {
                 .into(),
             ),
         });
-        let records_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pert-ui layer records"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
+        let records = Records::new(device, "pert-ui layer records");
         let page_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pert-ui layer atlas page"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -495,59 +469,19 @@ impl Pipeline {
                 count: None,
             }],
         });
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("pert-ui layer composite"),
-            bind_group_layouts: &[Some(&records_layout), Some(&page_layout)],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("pert-ui layer composite"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fragment"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = records.pipeline(
+            device,
+            format,
+            label,
+            &shader,
+            "fragment",
+            Some(&page_layout),
+        );
         Self {
             pipeline,
-            records_layout,
+            records,
             page_layout,
         }
-    }
-
-    pub(super) fn bind_records(
-        &self,
-        device: &wgpu::Device,
-        buffer: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pert-ui layer records"),
-            layout: &self.records_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buffer.as_entire_binding(),
-            }],
-        })
     }
 
     pub(super) fn bind_page(
@@ -592,39 +526,35 @@ impl Atlas {
     ) {
         self.specs.clear();
         self.specs.extend_from_slice(specs);
-        if specs.is_empty() {
-            self.pages.clear();
-            return;
-        }
         self.pages.truncate(specs.len());
         for (i, spec) in specs.iter().enumerate() {
             let reuse = self.pages.get(i).is_some_and(|p| {
                 p.format == format && p.width == spec.width && p.height == spec.height
             });
-            if !reuse {
-                let texture = compat::create_texture_2d(
-                    device,
-                    "pert-ui layer atlas page",
-                    spec.width,
-                    spec.height,
-                    format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                );
-                let view = texture.create_view(&Default::default());
-                let binding = pipeline.bind_page(device, &view);
-                let entry = PageTexture {
-                    _texture: texture,
-                    view,
-                    binding,
-                    width: spec.width,
-                    height: spec.height,
-                    format,
-                };
-                if i < self.pages.len() {
-                    self.pages[i] = entry;
-                } else {
-                    self.pages.push(entry);
-                }
+            if reuse {
+                continue;
+            }
+            let texture = compat::create_texture_2d(
+                device,
+                "pert-ui layer atlas page",
+                spec.width,
+                spec.height,
+                format,
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            );
+            let view = texture.create_view(&Default::default());
+            let binding = pipeline.bind_page(device, &view);
+            let page = PageTexture {
+                _texture: texture,
+                view,
+                binding,
+                width: spec.width,
+                height: spec.height,
+                format,
+            };
+            match self.pages.get_mut(i) {
+                Some(slot) => *slot = page,
+                None => self.pages.push(page),
             }
         }
     }

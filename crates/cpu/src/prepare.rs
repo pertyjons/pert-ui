@@ -3,7 +3,7 @@
 use crate::{CpuRenderError, blend::premultiplied, gradients::ShapePaint};
 use pert_ui_scene::{
     DisplayList, DrawCommand, FrameMapping, ImageSampling, PreparedLayer, PreparedShadow,
-    PreparedShape, PreparedStroke,
+    PreparedShape, PreparedStroke, ShadowCaster,
 };
 
 /// A shape ready to draw with its premultiplied fill and border paints, or
@@ -12,7 +12,7 @@ pub(crate) type Shape = Option<(PreparedShape, ShapePaint, ShapePaint)>;
 
 /// A shadow ready to draw with its premultiplied linear color, or `None` for
 /// one that draws nothing.
-type ShadowOp = Option<(PreparedShadow, [f32; 4])>;
+pub(crate) type ShadowOp = Option<(PreparedShadow, [f32; 4])>;
 
 /// A stroke ready to draw with its paint, or `None` for one that draws nothing.
 pub(crate) type Stroke = Option<(PreparedStroke, ShapePaint)>;
@@ -75,35 +75,34 @@ pub(crate) fn check(
             clip,
             ..
         } => {
-            match *caster {
-                pert_ui_scene::ShadowCaster::Shape { rect, shape, .. }
-                | pert_ui_scene::ShadowCaster::InnerShape { rect, shape, .. } => {
-                    if color.alpha() == 0.0 {
-                        return Ok(Checked::Shadow(None));
-                    }
-                    let prepare =
-                        if matches!(caster, pert_ui_scene::ShadowCaster::InnerShape { .. }) {
-                            PreparedShadow::inner
-                        } else {
-                            PreparedShadow::new
-                        };
-                    let prepared = prepare(rect, shape, *shadow, *clip, mapping)?;
-                    return Ok(Checked::Shadow(
-                        prepared.map(|prepared| (prepared, premultiplied(*color))),
-                    ));
+            let prepared = match *caster {
+                ShadowCaster::Shape { .. } | ShadowCaster::InnerShape { .. }
+                    if color.alpha() == 0.0 =>
+                {
+                    None
+                }
+                ShadowCaster::Shape { rect, shape, .. } => {
+                    PreparedShadow::new(rect, shape, *shadow, *clip, mapping)?
+                }
+                ShadowCaster::InnerShape { rect, shape, .. } => {
+                    PreparedShadow::inner(rect, shape, *shadow, *clip, mapping)?
                 }
                 // Lowered to masks with the vectors; here only checked.
-                pert_ui_scene::ShadowCaster::Mask { mask, .. } => {
+                ShadowCaster::Mask { mask, .. } => {
                     scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
+                    return Ok(Checked::Other);
                 }
-                pert_ui_scene::ShadowCaster::Vector { vector, .. } => {
+                ShadowCaster::Vector { vector, .. } => {
                     scene
                         .vector(vector)
                         .ok_or(CpuRenderError::InvalidReference)?;
+                    return Ok(Checked::Other);
                 }
                 _ => return Err(CpuRenderError::Unsupported),
-            }
-            Ok(())
+            };
+            return Ok(Checked::Shadow(
+                prepared.map(|prepared| (prepared, premultiplied(*color))),
+            ));
         }
         DrawCommand::DrawMask {
             mask, paint, blend, ..
