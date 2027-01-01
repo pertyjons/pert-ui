@@ -1106,17 +1106,16 @@ impl<S: 'static> App<S> {
 
 impl AppError {
     pub(crate) fn from_renderer(error: crate::platform::presenter::RenderError) -> Self {
+        use crate::platform::presenter::RenderError;
         match error {
-            crate::platform::presenter::RenderError::UnsupportedGraphics(message) => {
-                Self::UnsupportedGraphics(message)
-            }
+            RenderError::UnsupportedGraphics(message) => Self::UnsupportedGraphics(message),
             // Content the vector rasterizer refuses, such as geometry over its
             // limits, is the component's failure, not the GPU's.
-            crate::platform::presenter::RenderError::Drawing(error) => Self::from(error),
-            crate::platform::presenter::RenderError::Shape(error) => Self::Shape(error),
-            crate::platform::presenter::RenderError::Limit(limit) => Self::Limit(limit),
-            crate::platform::presenter::RenderError::Graphics(message) => Self::Graphics(message),
-            crate::platform::presenter::RenderError::Surface(message) => Self::Surface(message),
+            RenderError::Drawing(error) => Self::from(error),
+            RenderError::Shape(error) => Self::Shape(error),
+            RenderError::Limit(limit) => Self::Limit(limit),
+            RenderError::Graphics(message) => Self::Graphics(message),
+            RenderError::Surface(message) => Self::Surface(message),
             // Unconfigured and future variants.
             error => Self::Graphics(error.to_string()),
         }

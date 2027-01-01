@@ -66,34 +66,26 @@ impl WebPresenter {
             RendererPreference::Auto => browser_has_webgpu(),
             RendererPreference::Cpu => false,
         };
-        if try_webgpu {
-            match init_webgpu(canvas.clone(), extent).await {
-                Ok((renderer, device_lost)) => {
-                    return Ok((
-                        Self::WebGpu {
-                            renderer,
-                            device_lost,
-                        },
-                        canvas,
-                    ));
-                }
-                Err(webgpu_error) => {
-                    if preference == RendererPreference::WebGpu {
-                        return Err(webgpu_error);
-                    }
-                    console::warn_1(&JsValue::from_str(&format!(
-                        "pert-ui-web: WebGPU unavailable ({webgpu_error}); falling back to CPU rendering"
-                    )));
-                    // WebGPU may have locked the canvas context type; swap in a fresh
-                    // clone before requesting a 2D context for the CPU fallback.
-                    let fresh = replace_canvas(&canvas).unwrap_or(canvas);
-                    let cpu = init_cpu(&fresh)?;
-                    return Ok((cpu, fresh));
-                }
+        if !try_webgpu {
+            let cpu = init_cpu(&canvas)?;
+            return Ok((cpu, canvas));
+        }
+        match init_webgpu(canvas.clone(), extent).await {
+            Ok((renderer, device_lost)) => {
+                let presenter = Self::WebGpu {
+                    renderer,
+                    device_lost,
+                };
+                Ok((presenter, canvas))
+            }
+            Err(error) if preference == RendererPreference::WebGpu => Err(error),
+            Err(error) => {
+                console::warn_1(&JsValue::from_str(&format!(
+                    "pert-ui-web: WebGPU unavailable ({error}); falling back to CPU rendering"
+                )));
+                init_cpu_on_fresh_canvas(&canvas)
             }
         }
-        let cpu = init_cpu(&canvas)?;
-        Ok((cpu, canvas))
     }
 
     /// Replaces a lost WebGPU presenter with a fresh CPU Canvas 2D presenter
@@ -102,8 +94,7 @@ impl WebPresenter {
         &mut self,
         canvas: &HtmlCanvasElement,
     ) -> Result<HtmlCanvasElement, WebAppError> {
-        let fresh = replace_canvas(canvas).unwrap_or_else(|| canvas.clone());
-        let cpu = init_cpu(&fresh)?;
+        let (cpu, fresh) = init_cpu_on_fresh_canvas(canvas)?;
         *self = cpu;
         Ok(fresh)
     }
@@ -232,6 +223,16 @@ fn init_cpu(canvas: &HtmlCanvasElement) -> Result<WebPresenter, WebAppError> {
         renderer: Box::new(CpuRenderer::new()),
         context,
     })
+}
+
+/// Starts CPU rendering where WebGPU was tried: it may have locked the canvas
+/// context type, so a fresh clone takes the canvas's place first.
+fn init_cpu_on_fresh_canvas(
+    canvas: &HtmlCanvasElement,
+) -> Result<(WebPresenter, HtmlCanvasElement), WebAppError> {
+    let fresh = replace_canvas(canvas).unwrap_or_else(|| canvas.clone());
+    let cpu = init_cpu(&fresh)?;
+    Ok((cpu, fresh))
 }
 
 /// Replaces `canvas` in its parent node with a shallow clone so a new rendering

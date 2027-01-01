@@ -7,10 +7,7 @@ use std::{cell::Cell, rc::Rc};
 use support::{find, press};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(600.0, 500.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(600.0, 500.0)
 }
 
 /// The open list: its bounds, scroll offset and largest scroll offset.

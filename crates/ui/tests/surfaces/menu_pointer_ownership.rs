@@ -14,10 +14,7 @@ use support::{find, press, settle};
 type Log = Rc<RefCell<Vec<String>>>;
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(600.0, 400.0)
 }
 
 /// A host-reported pointer event at `at`, then a settle, which runs any

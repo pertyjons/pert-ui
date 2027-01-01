@@ -6,10 +6,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 200.0)
 }
 
 #[test]
@@ -1023,10 +1020,7 @@ fn a_rejected_slider_commit_shows_its_error() {
 }
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 
 #[test]

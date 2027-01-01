@@ -40,10 +40,7 @@ impl TreeItems for Rows {
     }
 }
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 240.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 240.0)
 }
 fn property(ui: &Runtime, key: &str, property: &str) -> InspectValue {
     ui.inspect()

@@ -5,10 +5,7 @@ use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use support::{settle, widget};
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(800.0, 600.0)
 }
 fn leaf() -> Element {
     Element::new("body", Label::new("Window content"))

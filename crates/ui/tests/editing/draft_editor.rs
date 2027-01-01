@@ -1,7 +1,7 @@
 //! `DraftEditor` contracts through the public facade: a consumer-written row
 //! owns the session, commits and cancels by bubbled keys, steps through the
 //! payload and saves on focus loss.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc};
@@ -948,18 +948,6 @@ fn the_callbacks_may_call_the_controller() -> TestResult {
     f.ui.text_input("6")?;
     assert_eq!(f.draft.text(), "6");
     Ok(())
-}
-
-#[derive(Clone, Default)]
-struct MemoryClipboard(Rc<RefCell<String>>);
-impl Clipboard for MemoryClipboard {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        text.clone_into(&mut self.0.borrow_mut());
-        Ok(())
-    }
 }
 
 #[test]

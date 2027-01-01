@@ -8,10 +8,7 @@ use std::{
 };
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 fn send(ui: &mut Runtime, code: KeyCode, action: KeyAction) {
     ui.command_key_input(CommandKeyInput::new(code, action, CommandKey::Named(code)))

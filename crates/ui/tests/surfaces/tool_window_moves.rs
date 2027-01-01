@@ -2,62 +2,11 @@
 //! groups through the panel's options menu and by dragging stripe buttons,
 //! reordering within a stripe, overlay mode, their permissions, change
 //! reports, re-description and workspace persistence.
+use super::tool_window_helpers::*;
 use crate::support;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
-
-fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
-}
-
-fn flush(ui: &mut Runtime) {
-    ui.flush(ui.now()).unwrap();
-}
-
-fn button(key: &str) -> Element {
-    Element::new(key, Button::new(key, |_| Ok(())))
-}
-
-fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
-    ui.find_descendant(root, key)
-        .unwrap()
-        .unwrap_or_else(|| panic!("{key} is not mounted"))
-}
-
-fn shown(ui: &Runtime, key: &str) -> bool {
-    ui.inspect()
-        .components
-        .iter()
-        .any(|component| component.key == key && component.visible)
-}
-
-fn property(ui: &Runtime, key: &str, name: &str) -> InspectValue {
-    ui.inspect()
-        .components
-        .into_iter()
-        .find(|component| component.key == key)
-        .unwrap_or_else(|| panic!("no component keyed {key}"))
-        .details
-        .properties
-        .remove(name)
-        .unwrap_or_else(|| panic!("{key} has no {name}"))
-}
-
-fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
-    ui.bounds(&find(ui, root, key)).unwrap().unwrap()
-}
-
-fn press(ui: &mut Runtime, code: KeyCode) {
-    ui.key_input(code, KeyAction::Press).unwrap();
-    ui.key_input(code, KeyAction::Release).unwrap();
-    flush(ui);
-}
 
 fn click(ui: &mut Runtime, x: f32, y: f32) {
     support::click_at(ui, Point::new(x, y).unwrap());
@@ -67,12 +16,6 @@ fn click(ui: &mut Runtime, x: f32, y: f32) {
 fn drag(ui: &mut Runtime, from: (f32, f32), to: (f32, f32)) {
     let point = |(x, y)| Point::new(x, y).unwrap();
     support::drag_between(ui, point(from), point(to));
-}
-
-fn window(key: &str, edge: ToolEdge) -> ToolWindow {
-    ToolWindow::new(key, format!("{key} title"), button(&format!("{key}-body")))
-        .icon(Icon::Folder)
-        .edge(edge)
 }
 
 /// Left and right stripes, panels at the bottom; `files` and `search` on
@@ -86,25 +29,6 @@ fn layout() -> ToolWindowLayout {
         .window(window("search", ToolEdge::Left))
         .window(window("outline", ToolEdge::Right))
         .window(window("log", ToolEdge::Bottom))
-}
-
-fn logged(layout: ToolWindowLayout, log: &Log) -> ToolWindowLayout {
-    let log = log.clone();
-    layout.on_change(move |_, change| {
-        log.borrow_mut().push(change.clone());
-        Ok(())
-    })
-}
-
-/// The bounds of a layout's own child, not a nested layout's.
-fn child_rect(ui: &Runtime, layout: &WidgetId, key: &str) -> Rect {
-    let child = ui
-        .children(layout)
-        .unwrap()
-        .into_iter()
-        .find(|child| ui.key(child).unwrap() == key)
-        .unwrap_or_else(|| panic!("{key} is not a child"));
-    ui.bounds(&child).unwrap().unwrap()
 }
 
 /// The center of the `index`-th button of a vertical stripe of square
@@ -157,15 +81,6 @@ fn open_moves(ui: &mut Runtime) -> Vec<(String, bool)> {
     let lists = menu_lists(ui);
     assert_eq!(lists.len(), 2, "the submenu is open: {lists:?}");
     lists.into_iter().nth(1).unwrap()
-}
-
-/// Opens a panel's options menu from the keyboard.
-fn open_options(ui: &mut Runtime, root: &WidgetId, panel: &str) {
-    let options = find(ui, &find(ui, root, panel), "options");
-    let trigger = find(ui, &options, "button");
-    ui.focus(&trigger).unwrap();
-    flush(ui);
-    press(ui, KeyCode::Enter);
 }
 
 /// Chooses an item of the open menu by name with arrow keys and Enter,

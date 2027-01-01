@@ -1,5 +1,5 @@
 //! Inline numeric presentation and editing through the public facade.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use support::{frame, key};
@@ -386,19 +386,9 @@ fn hidden_inline_editors_cancel_and_stop_caret_work() {
 #[test]
 fn read_only_inline_value_allows_selection_copy_and_preserves_explicit_style() {
     use std::{cell::RefCell, rc::Rc};
-    struct ClipboardText(Rc<RefCell<String>>);
-    impl Clipboard for ClipboardText {
-        fn read_text(&mut self) -> Result<String, ClipboardError> {
-            Ok(self.0.borrow().clone())
-        }
-        fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-            *self.0.borrow_mut() = text.into();
-            Ok(())
-        }
-    }
     let copied = Rc::new(RefCell::new(String::new()));
     let mut ui = crate::support::noto_runtime();
-    ui.set_clipboard(ClipboardText(copied.clone())).unwrap();
+    ui.set_clipboard(MemoryClipboard(copied.clone())).unwrap();
     let value = ui.signal(123_i64);
     let id = mount(
         &mut ui,
@@ -683,17 +673,6 @@ fn inline_slider_pointer_endpoints_match_the_painted_track() {
 /// before application key commands, and text commands act on the draft.
 #[test]
 fn inline_rows_in_text_mode_route_plain_keys_and_text_commands_to_the_draft() {
-    #[derive(Clone, Default)]
-    struct Memory(std::rc::Rc<std::cell::RefCell<String>>);
-    impl Clipboard for Memory {
-        fn read_text(&mut self) -> Result<String, ClipboardError> {
-            Ok(self.0.borrow().clone())
-        }
-        fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-            *self.0.borrow_mut() = text.to_owned();
-            Ok(())
-        }
-    }
     fn type_five(ui: &mut Runtime) -> KeyDispatch {
         let mut input = CommandKeyInput::new(
             KeyCode::Digit5,
@@ -736,7 +715,7 @@ fn inline_rows_in_text_mode_route_plain_keys_and_text_commands_to_the_draft() {
         },
     )
     .unwrap();
-    let clipboard = Memory::default();
+    let clipboard = MemoryClipboard::default();
     ui.set_clipboard(clipboard.clone()).unwrap();
     let controls = [
         (

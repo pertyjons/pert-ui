@@ -1,6 +1,7 @@
 //! Tool window layouts: optional edges and stripes, expansion with retained
 //! state and size, focus, reveals (also nested), permissions from locked to
 //! open, change origins, keyed identity and workspace persistence.
+use super::tool_window_helpers::*;
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
@@ -8,62 +9,8 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
-}
-
-fn flush(ui: &mut Runtime) {
-    let now = ui.now();
-    ui.flush(now).unwrap();
-}
-
-fn button(key: &str) -> Element {
-    Element::new(key, Button::new(key, |_| Ok(())))
-}
-
-fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
-    ui.find_descendant(root, key)
-        .unwrap()
-        .unwrap_or_else(|| panic!("{key} is not mounted"))
-}
-
-fn shown(ui: &Runtime, key: &str) -> bool {
-    ui.inspect()
-        .components
-        .iter()
-        .any(|component| component.key == key && component.visible)
-}
-
-fn details(ui: &Runtime, key: &str) -> ComponentDetails {
-    ui.inspect()
-        .components
-        .into_iter()
-        .find(|component| component.key == key)
-        .unwrap_or_else(|| panic!("no component keyed {key}"))
-        .details
-}
-
-fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
-    ui.bounds(&find(ui, root, key)).unwrap().unwrap()
-}
-
-fn press(ui: &mut Runtime, code: KeyCode) {
-    ui.key_input(code, KeyAction::Press).unwrap();
-    ui.key_input(code, KeyAction::Release).unwrap();
-    flush(ui);
-}
-
 fn click(ui: &mut Runtime, x: f32, y: f32) {
     support::click_at(ui, Point::new(x, y).unwrap());
-}
-
-fn window(key: &str, edge: ToolEdge) -> ToolWindow {
-    ToolWindow::new(key, format!("{key} title"), button(&format!("{key}-body")))
-        .icon(Icon::Folder)
-        .edge(edge)
 }
 
 /// A layout with a stripe on the left holding `files` and `search`, and a

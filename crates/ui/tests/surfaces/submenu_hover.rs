@@ -10,10 +10,7 @@ use std::time::Duration;
 use support::{find, press, settle};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(600.0, 400.0)
 }
 #[track_caller]
 fn move_to(ui: &mut Runtime, at: (f32, f32)) {

@@ -9,10 +9,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(800.0, 600.0)
 }
 fn at(x: f32, y: f32) -> Point {
     Point::new(x, y).unwrap()

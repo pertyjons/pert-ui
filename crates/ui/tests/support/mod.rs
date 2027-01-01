@@ -13,10 +13,11 @@
 pub mod font;
 
 use pert_ui::{
-    Color, DisplayList, DrawCommand, FontData, FontSource, InputOutcome, KeyAction, KeyCode, Paint,
-    Point, PointerKind, Rect, Runtime, Semantics, ShapeGeometry, ShownTaskReceipt, TaskReceipt,
-    TaskStatus, WidgetId, testing::Driver,
+    Clipboard, ClipboardError, Color, DisplayList, DrawCommand, FontData, FontSource, InputOutcome,
+    KeyAction, KeyCode, Paint, Point, PointerKind, Rect, Runtime, Semantics, ShapeGeometry,
+    ShownTaskReceipt, TaskReceipt, TaskStatus, Viewport, WidgetId, testing::Driver,
 };
+use std::{cell::RefCell, rc::Rc};
 
 /// Explicit bundled Noto Sans / Noto Sans Mono source for deterministic
 /// reference tests and pixel captures.
@@ -31,6 +32,32 @@ pub fn noto_fonts() -> FontSource {
 /// A fresh runtime explicitly pinned to [`noto_fonts`].
 pub fn noto_runtime() -> Runtime {
     Runtime::with_fonts(noto_fonts())
+}
+
+/// [`noto_runtime`] with a viewport of `width` by `height` at scale 1.
+///
+/// # Panics
+/// When the viewport has no usable size.
+#[track_caller]
+pub fn sized_runtime(width: f32, height: f32) -> Runtime {
+    let ui = noto_runtime();
+    ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+/// A clipboard in memory. A clone shares its text, so a test keeps one to read
+/// what was copied and to set what is pasted.
+#[derive(Clone, Default)]
+pub struct MemoryClipboard(pub Rc<RefCell<String>>);
+impl Clipboard for MemoryClipboard {
+    fn read_text(&mut self) -> Result<String, ClipboardError> {
+        Ok(self.0.borrow().clone())
+    }
+    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
+        text.clone_into(&mut self.0.borrow_mut());
+        Ok(())
+    }
 }
 
 /// The middle of a laid-out component, in window coordinates.

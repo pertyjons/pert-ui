@@ -93,10 +93,7 @@ fn opener(editor: Element, focus_first: bool) -> Element {
 }
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(320.0, 200.0)
 }
 
 #[test]

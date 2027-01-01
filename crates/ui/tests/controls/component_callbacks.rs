@@ -5,10 +5,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use support::{key, settle};
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(500.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(500.0, 400.0)
 }
 fn boolean(kind: usize, value: Signal<bool>, log: Rc<RefCell<Vec<bool>>>, fail: bool) -> Element {
     let handler = move |_: &mut EventContext, value| {

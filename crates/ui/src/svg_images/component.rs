@@ -1,5 +1,5 @@
 //! The [`Svg`] component, re-exported at the crate root.
-use super::{Output, SvgError, image_from, mask_from, parse, render};
+use super::{Output, SvgError, image_from, mask_from, own_size, parse, render};
 use pert_ui_runtime::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, InspectValue,
     LayoutError, MaskImage, MeasureContext, Painter, RasterImage, Rect, RuntimeError, SemanticRole,
@@ -105,9 +105,7 @@ impl Svg {
     /// [`SvgError::InvalidSize`] for one that declares no usable size.
     pub fn new(source: &[u8]) -> Result<Self, SvgError> {
         let tree = parse(source)?;
-        let size = tree.size();
-        let intrinsic =
-            Size::new(size.width(), size.height()).map_err(|_| SvgError::InvalidSize)?;
+        let intrinsic = own_size(&tree)?;
         Ok(Self {
             tree,
             key: content_key(source),

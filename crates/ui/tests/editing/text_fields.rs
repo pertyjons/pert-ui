@@ -1,5 +1,5 @@
 //! Public consumer contracts for local editors and native text extension points.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -74,17 +74,6 @@ fn click(ui: &mut Runtime, x: f32, y: f32, time: u64) {
     ui.flush(Duration::from_millis(time)).unwrap();
     support::click_at(ui, Point::new(x, y).unwrap());
     frame(ui);
-}
-#[derive(Clone, Default)]
-struct MemoryClipboard(Rc<RefCell<String>>);
-impl Clipboard for MemoryClipboard {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        *self.0.borrow_mut() = text.to_owned();
-        Ok(())
-    }
 }
 
 #[test]

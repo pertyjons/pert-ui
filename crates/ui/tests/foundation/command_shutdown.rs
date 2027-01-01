@@ -2,10 +2,7 @@
 use pert_ui::*;
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 
 #[test]

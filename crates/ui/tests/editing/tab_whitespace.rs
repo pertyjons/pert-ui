@@ -11,23 +11,10 @@
 //! are `text_fields::pasted_control_characters_become_line_breaks_or_are_dropped`;
 //! a typed tab in a single-line field becoming a space is
 //! `text_fields::text_binding_multiline_defaults_enter_and_undo`.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc};
 use support::frame;
-
-#[derive(Clone, Default)]
-struct MemoryClipboard(Rc<RefCell<String>>);
-impl Clipboard for MemoryClipboard {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        *self.0.borrow_mut() = text.to_owned();
-        Ok(())
-    }
-}
 
 fn area(text: &str) -> (Runtime, WidgetId, Signal<String>) {
     let mut ui = crate::support::noto_runtime();

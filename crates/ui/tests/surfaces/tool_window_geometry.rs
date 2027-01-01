@@ -1,44 +1,11 @@
 //! The controller's geometry calls, extents, floating frames and the group
 //! split, and the edges a description makes available without declaring
 //! them.
+use super::tool_window_helpers::*;
 use crate::support;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
-
-fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
-}
-
-fn flush(ui: &mut Runtime) {
-    let now = ui.now();
-    ui.flush(now).unwrap();
-}
-
-fn button(key: &str) -> Element {
-    Element::new(key, Button::new(key, |_| Ok(())))
-}
-
-fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
-    ui.find_descendant(root, key)
-        .unwrap()
-        .unwrap_or_else(|| panic!("{key} is not mounted"))
-}
-
-fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
-    ui.bounds(&find(ui, root, key)).unwrap().unwrap()
-}
-
-fn window(key: &str, edge: ToolEdge) -> ToolWindow {
-    ToolWindow::new(key, format!("{key} title"), button(&format!("{key}-body")))
-        .icon(Icon::Folder)
-        .edge(edge)
-}
 
 /// `files` in the left start group, `notes` in the left end group and
 /// `outline` on the right; no edge is declared.
@@ -53,16 +20,10 @@ fn mounted(layout: ToolWindowLayout) -> (Runtime, WidgetId, ToolWindowController
     let mut ui = ui();
     let log = Log::default();
     let controller = ToolWindowController::new();
-    let sink = log.clone();
     let root = ui
         .mount_tree(Element::new(
             "frame",
-            layout
-                .on_change(move |_, change| {
-                    sink.borrow_mut().push(change.clone());
-                    Ok(())
-                })
-                .controller(&controller),
+            logged(layout, &log).controller(&controller),
         ))
         .unwrap();
     flush(&mut ui);

@@ -332,10 +332,7 @@ fn floating_window_restore_observes_authoritative_status_before_flush() {
 }
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 400.0)
 }
 
 #[test]

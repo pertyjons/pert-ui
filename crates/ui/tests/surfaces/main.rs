@@ -42,6 +42,7 @@ mod tool_stripe;
 mod tool_window_boundaries;
 mod tool_window_consistency;
 mod tool_window_geometry;
+mod tool_window_helpers;
 mod tool_window_maximize;
 mod tool_window_modes;
 mod tool_window_moves;

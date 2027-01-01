@@ -6,7 +6,7 @@ use crate::{
     dom::{apply_canvas_buffer_size, log_error, measure_canvas, performance_now},
     events::{apply_focus_move, attach_listeners},
     renderer::PresentOutcome,
-    session::SessionState,
+    session::{SessionState, open_session},
 };
 use pert_ui::host::{
     DEFAULT_SETTLE_FLUSHES, DisplayList, DrawError, HostIntegration, PresentationAction,
@@ -37,12 +37,9 @@ impl Drop for DprWatcher {
 }
 
 pub(crate) fn arm_dpr_watcher<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
-    let Ok(mut session) = state.try_borrow_mut() else {
+    let Some(mut session) = open_session(state) else {
         return;
     };
-    if session.shutdown {
-        return;
-    }
     session.dpr_watcher = None;
     let dpr = session.window.device_pixel_ratio();
     if !dpr.is_finite() || dpr <= 0.0 {
@@ -73,12 +70,9 @@ pub(crate) fn arm_dpr_watcher<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) 
 
 pub(crate) fn handle_resize<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
         let Ok((viewport, extent)) = measure_canvas(
             &session.window,
             &session.canvas,
@@ -109,58 +103,62 @@ fn recover_with_cpu_fallback<S: 'static>(
     state: &Rc<RefCell<SessionState<S>>>,
     scene: DisplayList,
 ) -> bool {
-    let Ok(mut session) = state.try_borrow_mut() else {
+    let Some(mut session) = open_session(state) else {
         return false;
     };
-    if session.shutdown || session.preference == RendererPreference::WebGpu {
+    if session.preference == RendererPreference::WebGpu {
         return false;
     }
     let old_canvas = session.canvas.clone();
-    match session.presenter.fallback_to_cpu(&old_canvas) {
-        Ok(fresh_canvas) => {
-            console::warn_1(&JsValue::from_str(
-                "pert-ui-web: WebGPU device lost; recovered by falling back to CPU rendering",
-            ));
-            // The old canvas takes the pointer's remaining events with it.
-            session.end_gesture();
-            if let Err(error) = session.runtime.cancel_input() {
-                log_error("cancel_input", &error);
-            }
-            let extent = scene.viewport().frame_extent();
-            apply_canvas_buffer_size(&fresh_canvas, extent);
-            let _ = fresh_canvas.set_attribute("tabindex", "0");
-            session.canvas = fresh_canvas.clone();
-            session.active_renderer.set(ActiveRenderer::Cpu);
-            let ime_input = session.ime.element().cloned();
-            let window = session.window.clone();
-            let captured = session.pointer_captured.clone();
-            if let Ok(listeners) =
-                attach_listeners(&fresh_canvas, ime_input.as_ref(), &window, &captured, state)
-            {
-                session.listeners = listeners;
-            }
-            session.pending_scene = Some(scene);
-            true
-        }
+    let fresh_canvas = match session.presenter.fallback_to_cpu(&old_canvas) {
+        Ok(canvas) => canvas,
         Err(error) => {
             log_error("cpu fallback after device loss", &error);
-            false
+            return false;
         }
+    };
+    console::warn_1(&JsValue::from_str(
+        "pert-ui-web: WebGPU device lost; recovered by falling back to CPU rendering",
+    ));
+    // The old canvas takes the pointer's remaining events with it.
+    session.end_gesture();
+    if let Err(error) = session.runtime.cancel_input() {
+        log_error("cancel_input", &error);
     }
+    let extent = scene.viewport().frame_extent();
+    apply_canvas_buffer_size(&fresh_canvas, extent);
+    let _ = fresh_canvas.set_attribute("tabindex", "0");
+    session.canvas = fresh_canvas.clone();
+    session.active_renderer.set(ActiveRenderer::Cpu);
+    let ime_input = session.ime.element().cloned();
+    let window = session.window.clone();
+    let captured = session.pointer_captured.clone();
+    if let Ok(listeners) =
+        attach_listeners(&fresh_canvas, ime_input.as_ref(), &window, &captured, state)
+    {
+        session.listeners = listeners;
+    }
+    session.pending_scene = Some(scene);
+    true
+}
+
+/// What a frame step leaves to do once it has released the session.
+enum AfterFrame {
+    /// Nothing but to schedule the next step.
+    Schedule,
+    /// Report the presented frame to the slot's callback.
+    Report(Rc<RefCell<Option<StatsCallback>>>, FrameStats),
+    /// Present the pending scene in the next frame.
+    Retry,
+    /// Present the scene with the CPU renderer instead.
+    FallBack(DisplayList),
 }
 
 pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
-    let mut emitted_stats: Option<(Rc<RefCell<Option<StatsCallback>>>, FrameStats)> = None;
-    let mut retry_next_frame = false;
-    let mut lost_scene: Option<DisplayList> = None;
-
-    let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+    let (focus_target, after) = {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
         if !session.visible {
             service_hidden(&mut session);
             drop(session);
@@ -210,71 +208,84 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         session.sync_cursor();
         let focus_target = session.sync_ime();
 
-        if let Some(scene) = scene {
-            let extent = scene.viewport().frame_extent();
-            let scale = scene.viewport().scale();
-            let render_start = performance_now(&session.window);
-            match session.presenter.present(scene.clone()) {
-                Ok(PresentOutcome::Presented) => {
-                    let render_end = performance_now(&session.window);
-                    let stats = FrameStats {
-                        renderer: session.presenter.kind(),
-                        frame_ms: (render_end - frame_start).max(0.0),
-                        render_ms: (render_end - render_start).max(0.0),
-                        width: extent.width(),
-                        height: extent.height(),
-                        scale,
-                    };
-                    emitted_stats = Some((session.on_stats.clone(), stats));
-                }
-                Ok(PresentOutcome::Retry) => {
-                    session.pending_scene = Some(scene);
-                    retry_next_frame = true;
-                }
-                Ok(PresentOutcome::Recreate) => {
-                    let canvas = session.canvas.clone();
-                    if let Err(error) = session.presenter.recreate(canvas) {
-                        log_error("presenter.recreate", &error);
-                        lost_scene = Some(scene);
-                    } else {
-                        session.pending_scene = Some(scene);
-                        retry_next_frame = true;
-                    }
-                }
-                Ok(PresentOutcome::DeviceLost) => {
-                    lost_scene = Some(scene);
-                }
-                Ok(PresentOutcome::Occluded) => {}
-                Err(error) => log_error("present", &error),
-            }
-        }
-        focus_target
+        let after = match scene {
+            Some(scene) => present_scene(&mut session, scene, frame_start),
+            None => AfterFrame::Schedule,
+        };
+        (focus_target, after)
     };
 
     // Before a fallback replaces the canvas this may focus.
     apply_focus_move(state, focus_target);
 
-    if let Some(scene) = lost_scene
-        && recover_with_cpu_fallback(state, scene)
-    {
-        // The new renderer may draw shorter sides.
-        handle_resize(state);
-        retry_next_frame = true;
+    match after {
+        AfterFrame::Schedule => {}
+        AfterFrame::Report(callback_slot, stats) => {
+            // Invoke user stats callback AFTER releasing the `SessionState` borrow to
+            // prevent RefCell re-entrancy panics if the callback queries `WebSession`.
+            if let Ok(mut slot) = callback_slot.try_borrow_mut()
+                && let Some(callback) = slot.as_mut()
+            {
+                callback(stats);
+            }
+        }
+        AfterFrame::Retry => {
+            request_raf(state);
+            return;
+        }
+        AfterFrame::FallBack(scene) => {
+            if recover_with_cpu_fallback(state, scene) {
+                // The new renderer may draw shorter sides.
+                handle_resize(state);
+                request_raf(state);
+                return;
+            }
+        }
     }
+    schedule_if_needed(state);
+}
 
-    // Invoke user stats callback AFTER releasing the `SessionState` borrow to
-    // prevent RefCell re-entrancy panics if the callback queries `WebSession`.
-    if let Some((callback_slot, stats)) = emitted_stats
-        && let Ok(mut slot) = callback_slot.try_borrow_mut()
-        && let Some(callback) = slot.as_mut()
-    {
-        callback(stats);
-    }
-
-    if retry_next_frame {
-        request_raf(state);
-    } else {
-        schedule_if_needed(state);
+/// Presents `scene`, keeping it pending when the next frame is to try again.
+fn present_scene<S>(
+    session: &mut SessionState<S>,
+    scene: DisplayList,
+    frame_start: f64,
+) -> AfterFrame {
+    let extent = scene.viewport().frame_extent();
+    let scale = scene.viewport().scale();
+    let render_start = performance_now(&session.window);
+    match session.presenter.present(scene.clone()) {
+        Ok(PresentOutcome::Presented) => {
+            let render_end = performance_now(&session.window);
+            let stats = FrameStats {
+                renderer: session.presenter.kind(),
+                frame_ms: (render_end - frame_start).max(0.0),
+                render_ms: (render_end - render_start).max(0.0),
+                width: extent.width(),
+                height: extent.height(),
+                scale,
+            };
+            AfterFrame::Report(session.on_stats.clone(), stats)
+        }
+        Ok(PresentOutcome::Retry) => {
+            session.pending_scene = Some(scene);
+            AfterFrame::Retry
+        }
+        Ok(PresentOutcome::Recreate) => {
+            let canvas = session.canvas.clone();
+            if let Err(error) = session.presenter.recreate(canvas) {
+                log_error("presenter.recreate", &error);
+                return AfterFrame::FallBack(scene);
+            }
+            session.pending_scene = Some(scene);
+            AfterFrame::Retry
+        }
+        Ok(PresentOutcome::DeviceLost) => AfterFrame::FallBack(scene),
+        Ok(PresentOutcome::Occluded) => AfterFrame::Schedule,
+        Err(error) => {
+            log_error("present", &error);
+            AfterFrame::Schedule
+        }
     }
 }
 
@@ -374,10 +385,10 @@ fn handle_presentation_requests<S>(session: &mut SessionState<S>) -> bool {
 /// due yet or the page is hidden, where the browser runs no animation frames.
 pub(crate) fn schedule_if_needed<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let next = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown || end_if_closed(&mut session) {
+        if end_if_closed(&mut session) {
             return;
         }
         next_wake(&session, performance_now(&session.window))
@@ -451,10 +462,10 @@ fn hidden_target<S>(session: &SessionState<S>, now_ms: f64) -> Option<f64> {
 
 pub(crate) fn request_raf<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let retry = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown || !session.visible || session.raf_id.is_some() {
+        if !session.visible || session.raf_id.is_some() {
             return;
         }
         if let Some(retry) = session.frame_refused_until
@@ -497,10 +508,10 @@ pub(crate) fn request_raf<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
 /// Arms the timer for page time `target_ms`, or stops it when there is nothing
 /// to wait for.
 fn schedule_timeout<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, target_ms: Option<f64>) {
-    let Ok(mut session) = state.try_borrow_mut() else {
+    let Some(mut session) = open_session(state) else {
         return;
     };
-    if session.shutdown || session.raf_id.is_some() {
+    if session.raf_id.is_some() {
         return;
     }
     let Some(target_ms) = target_ms else {

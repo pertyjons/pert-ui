@@ -196,14 +196,11 @@ impl WebIme {
         if self.composing || self.interrupting {
             return Ok(());
         }
-        let value = match &self.input {
-            Some(input) => {
-                let text = input.value();
-                input.set_value("");
-                text
-            }
-            None => return Ok(()),
+        let Some(input) = &self.input else {
+            return Ok(());
         };
+        let value = input.value();
+        input.set_value("");
         let settled = self.settled_text.take();
         if composed || settled.is_some_and(|text| text == value) {
             return Ok(());
@@ -299,14 +296,15 @@ pub(crate) fn is_active_element(element: &web_sys::Element) -> bool {
 
 /// Whether no element beside `element` has DOM focus.
 fn nothing_active(element: &web_sys::Element) -> bool {
-    // A shadow root reports none while the page around it has focus.
-    active_element(element).is_none()
-        && element
+    let is_body = |active: web_sys::Element| active.tag_name().eq_ignore_ascii_case("body");
+    match active_element(element) {
+        Some(active) => is_body(active),
+        // A shadow root reports none while the page around it has focus.
+        None => element
             .owner_document()
             .and_then(|document| document.active_element())
-            .is_none_or(|active| active.tag_name().eq_ignore_ascii_case("body"))
-        || active_element(element)
-            .is_some_and(|active| active.tag_name().eq_ignore_ascii_case("body"))
+            .is_none_or(is_body),
+    }
 }
 
 /// The focused element of the document or shadow root `element` is in.

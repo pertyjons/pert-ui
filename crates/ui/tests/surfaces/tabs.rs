@@ -4,10 +4,7 @@ use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 fn ui(width: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, 120.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, 120.0)
 }
 fn tab(key: &str) -> Tab {
     Tab::new(

@@ -6,10 +6,7 @@ use pert_ui::*;
 use support::{find, press};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(600.0, 400.0)
 }
 fn click(ui: &mut Runtime, x: f32, y: f32) {
     support::pointer(ui, x, y, PointerKind::Move);

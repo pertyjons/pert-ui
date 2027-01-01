@@ -62,7 +62,7 @@ fn hiding_then_showing_a_window_restores_its_focused_widget() -> Result<(), AppE
     assert_eq!(state.restore_focus.as_ref(), Some(&field));
     state.apply_visibility(&mut runtime, true)?;
     runtime.flush(Duration::from_millis(1))?;
-    state.focus(&mut runtime, true)?;
+    state.return_focus(&mut runtime)?;
     assert_eq!(runtime.focused(), Some(field));
     Ok(())
 }
@@ -97,7 +97,7 @@ fn showing_an_inactive_window_leaves_its_dialog_without_focus() -> Result<(), Ap
         assert_eq!(controller.status().get()?, DialogStatus::Open);
         assert_eq!(runtime.focused(), name.clone().filter(|_| active));
         state.window_focused = true;
-        state.focus(&mut runtime, true)?;
+        state.return_focus(&mut runtime)?;
         assert_eq!(runtime.focused(), name);
     }
     Ok(())
@@ -163,7 +163,7 @@ fn a_resumed_dialog_whose_field_was_disabled_focuses_its_first_field() -> Result
     state.apply_visibility(&mut runtime, false)?;
     enabled.set(false)?;
     state.apply_visibility(&mut runtime, true)?;
-    state.focus(&mut runtime, true)?;
+    state.return_focus(&mut runtime)?;
     assert!(one.is_some());
     assert_eq!(runtime.focused(), one);
     Ok(())
@@ -563,14 +563,14 @@ fn reactivation_skips_a_widget_disabled_meanwhile() -> Result<(), AppError> {
     let label = find(&runtime, "label")??;
     let mut state = NativeState::new(runtime.primary_window());
     runtime.focus(&first)?;
-    state.focus(&mut runtime, false)?;
+    state.release_focus(&mut runtime)?;
     // Restoring settles the change first; no flush has seen it yet.
     enabled.set(false)?;
-    state.focus(&mut runtime, true)?;
+    state.return_focus(&mut runtime)?;
     assert_eq!(runtime.focused(), Some(second));
     runtime.focus(&label)?;
-    state.focus(&mut runtime, false)?;
-    state.focus(&mut runtime, true)?;
+    state.release_focus(&mut runtime)?;
+    state.return_focus(&mut runtime)?;
     assert_eq!(runtime.focused(), Some(label));
     Ok(())
 }

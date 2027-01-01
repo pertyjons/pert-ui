@@ -1,4 +1,5 @@
 //! Public font identity, rich-label layout, icon overrides and retained dependencies.
+use crate::support::MemoryClipboard;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{
@@ -8,10 +9,7 @@ use std::{
 };
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 480.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(800.0, 480.0)
 }
 fn draw(ui: &mut Runtime) -> DisplayList {
     ui.flush(Duration::ZERO).unwrap();
@@ -1344,24 +1342,10 @@ fn label_weight_and_format_ellipsis_icons_and_reconciliation() -> Result {
 #[test]
 fn selectable_text_weight_reconciles_selection_and_copy() -> Result {
     use pert_ui::testing::HostIntegration;
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
-    #[derive(Clone, Default)]
-    struct Memory(Rc<RefCell<String>>);
-    impl Clipboard for Memory {
-        fn read_text(&mut self) -> std::result::Result<String, ClipboardError> {
-            Ok(self.0.borrow().clone())
-        }
-        fn write_text(&mut self, text: &str) -> std::result::Result<(), ClipboardError> {
-            *self.0.borrow_mut() = text.to_owned();
-            Ok(())
-        }
-    }
 
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0)?)?;
-    let clipboard = Memory::default();
+    let clipboard = MemoryClipboard::default();
     ui.set_clipboard(clipboard.clone())?;
     let bold = ui.signal(false);
     let bold_read = bold.read_only();
@@ -1880,20 +1864,9 @@ fn decorations_and_slant_across_modes_scales_turns_shadows_and_palette() -> Resu
     // 4. Italic + decorations through Label ellipsis (with & without icon slots)
     // and SelectableText (selecting, copying, disjoint translucent selection).
     use pert_ui::testing::HostIntegration;
-    #[derive(Clone, Default)]
-    struct Memory(std::rc::Rc<std::cell::RefCell<String>>);
-    impl Clipboard for Memory {
-        fn read_text(&mut self) -> std::result::Result<String, ClipboardError> {
-            Ok(self.0.borrow().clone())
-        }
-        fn write_text(&mut self, text: &str) -> std::result::Result<(), ClipboardError> {
-            *self.0.borrow_mut() = text.to_owned();
-            Ok(())
-        }
-    }
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
-    let clipboard = Memory::default();
+    let clipboard = MemoryClipboard::default();
     ui.set_clipboard(clipboard.clone())?;
     let root = ui.mount_tree(Element::new(
         "root",

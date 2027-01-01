@@ -4,10 +4,7 @@ use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use support::find;
 fn ui(width: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, 80.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, 80.0)
 }
 fn leaf(key: &str) -> Element {
     Element::new(

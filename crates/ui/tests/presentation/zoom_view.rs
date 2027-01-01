@@ -22,10 +22,7 @@ fn view(factor: f32, x: f32, y: f32) -> ViewTransform {
 }
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 
 fn primary_key() -> KeyCode {
@@ -954,10 +951,7 @@ fn grid_opacity_scales_only_grid_lines_and_survives_view_changes()
 }
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 
 #[test]

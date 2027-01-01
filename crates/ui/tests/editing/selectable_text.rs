@@ -1,37 +1,26 @@
 //! Selectable display text: pointer and keyboard selection, copying, Escape,
 //! the clipboard menu, bound text, refusal, focus and semantics.
+use crate::support::MemoryClipboard;
 use crate::support::{self, frame, widget};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{rc::Rc, time::Duration};
 
 const TEXT: &str = "the quick brown fox";
-
-#[derive(Clone, Default)]
-struct Memory(Rc<RefCell<String>>);
-impl Clipboard for Memory {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        *self.0.borrow_mut() = text.to_owned();
-        Ok(())
-    }
-}
 
 struct Setup {
     ui: Runtime,
     root: WidgetId,
     text: WidgetId,
     value: Signal<String>,
-    copied: Memory,
+    copied: MemoryClipboard,
 }
 
 fn setup(initial: &str) -> Setup {
     let mut ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
-    let copied = Memory::default();
+    let copied = MemoryClipboard::default();
     ui.set_clipboard(copied.clone()).unwrap();
     let value = ui.signal(initial.to_owned());
     let root = ui
@@ -522,7 +511,7 @@ fn role_and_rich_sources_show_and_copy_their_plain_text() {
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
-    let copied = Memory::default();
+    let copied = MemoryClipboard::default();
     ui.set_clipboard(copied.clone()).unwrap();
     let rich = RichText::from("bold")
         .span(TextSpan::new(" and plain"))
@@ -943,7 +932,7 @@ fn a_width_change_keeps_the_selection_and_selected_glyphs_take_their_color() {
         .unwrap();
     frame(&mut ui);
     assert_eq!(selection(&ui, &text), "4..9");
-    let copied = Memory::default();
+    let copied = MemoryClipboard::default();
     ui.set_clipboard(copied.clone()).unwrap();
     ui.text_command(&text, TextCommand::Copy).unwrap();
     assert_eq!(*copied.0.borrow(), "quick");

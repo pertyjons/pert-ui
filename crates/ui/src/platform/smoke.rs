@@ -87,6 +87,13 @@ fn warn_if_session_locked() {
     }
 }
 
+/// Presses and releases `code`, without flushing.
+fn tap(ui: &mut crate::Runtime, code: crate::KeyCode) -> Result<(), RuntimeError> {
+    ui.key_input(code, KeyAction::Press)?;
+    ui.key_input(code, KeyAction::Release)?;
+    Ok(())
+}
+
 struct SmokeControls {
     root: crate::WidgetId,
     enabled: crate::Signal<bool>,
@@ -437,23 +444,9 @@ impl Runner {
                     let column = self.app.host.runtime.children(&controls.root)?[0].clone();
                     let children = self.app.host.runtime.children(&column)?;
                     self.app.host.runtime.focus(&children[0])?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::Space, crate::KeyAction::Press)?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::Space, crate::KeyAction::Release)?;
+                    tap(&mut self.app.host.runtime, crate::KeyCode::Space)?;
                     self.app.host.runtime.focus(&children[3])?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::ArrowRight, crate::KeyAction::Press)?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::ArrowRight, crate::KeyAction::Release)?;
+                    tap(&mut self.app.host.runtime, crate::KeyCode::ArrowRight)?;
                     if !controls.enabled.get()? || controls.parameter.snapshot().get()?.base <= 0.5
                     {
                         return Err(AppError::Graphics(
@@ -478,14 +471,7 @@ impl Runner {
                     if self.app.host.runtime.key(&focus)? != "popup-action" {
                         return Err(AppError::Graphics("smoke: popup was not focused".into()));
                     }
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::Escape, crate::KeyAction::Press)?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::Escape, crate::KeyAction::Release)?;
+                    tap(&mut self.app.host.runtime, crate::KeyCode::Escape)?;
                     if controls.open.get()? {
                         return Err(AppError::Graphics(
                             "smoke: Escape did not dismiss popup".into(),
@@ -565,14 +551,7 @@ impl Runner {
                     let children = self.app.host.runtime.children(root)?;
                     self.app.host.runtime.focus(&children[1])?;
                     self.app.host.runtime.text_input("Edited ")?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::Enter, crate::KeyAction::Press)?;
-                    self.app
-                        .host
-                        .runtime
-                        .key_input(crate::KeyCode::Enter, crate::KeyAction::Release)?;
+                    tap(&mut self.app.host.runtime, crate::KeyCode::Enter)?;
                 }
                 15 => {
                     let (_, _, notes) = smoke
@@ -681,8 +660,7 @@ impl Runner {
                             "smoke: integer draft saved prematurely".into(),
                         ));
                     }
-                    ui.key_input(crate::KeyCode::Enter, crate::KeyAction::Press)?;
-                    ui.key_input(crate::KeyCode::Enter, crate::KeyAction::Release)?;
+                    tap(ui, crate::KeyCode::Enter)?;
                     if integer.get()? != 420 {
                         return Err(AppError::Graphics(
                             "smoke: integer Enter did not save".into(),
@@ -690,11 +668,9 @@ impl Runner {
                     }
                     ui.focus(&children[1])?;
                     // Replace the fixed-precision resting text ("0.00").
-                    ui.key_input(crate::KeyCode::Home, crate::KeyAction::Press)?;
-                    ui.key_input(crate::KeyCode::Home, crate::KeyAction::Release)?;
+                    tap(ui, crate::KeyCode::Home)?;
                     ui.key_input(crate::KeyCode::ShiftLeft, crate::KeyAction::Press)?;
-                    ui.key_input(crate::KeyCode::End, crate::KeyAction::Press)?;
-                    ui.key_input(crate::KeyCode::End, crate::KeyAction::Release)?;
+                    tap(ui, crate::KeyCode::End)?;
                     ui.key_input(crate::KeyCode::ShiftLeft, crate::KeyAction::Release)?;
                     ui.text_input("1,5")?;
                 }
@@ -741,11 +717,9 @@ impl Runner {
                             "smoke: decimal wheel precision/draft contract failed".into(),
                         ));
                     }
-                    ui.key_input(crate::KeyCode::Escape, crate::KeyAction::Press)?;
-                    ui.key_input(crate::KeyCode::Escape, crate::KeyAction::Release)?;
+                    tap(ui, crate::KeyCode::Escape)?;
                     ui.text_input("9")?;
-                    ui.key_input(crate::KeyCode::Escape, crate::KeyAction::Press)?;
-                    ui.key_input(crate::KeyCode::Escape, crate::KeyAction::Release)?;
+                    tap(ui, crate::KeyCode::Escape)?;
                     ui.clear_focus();
                     if decimal.get()? != 1.5 {
                         return Err(AppError::Graphics(

@@ -1,5 +1,5 @@
 //! Inline toggles, choices, selects and editable labels through the public facade.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::time::Duration;
@@ -19,17 +19,6 @@ fn mount(ui: &mut Runtime, control: impl Component + 'static) -> WidgetId {
         .unwrap();
     frame(ui);
     ui.children(&root).unwrap()[0].clone()
-}
-#[derive(Clone, Default)]
-struct Memory(std::rc::Rc<std::cell::RefCell<String>>);
-impl Clipboard for Memory {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        *self.0.borrow_mut() = text.to_owned();
-        Ok(())
-    }
 }
 fn click(ui: &mut Runtime, point: Point) {
     support::click_at(ui, point);
@@ -682,7 +671,7 @@ fn inline_readout_reserves_width_and_allows_read_only_text_mode() {
     assert_eq!(position.get().unwrap(), "128:04:240");
     // Text commands act on the selected value as the chords do: copy works,
     // and nothing can be written.
-    let clipboard = Memory::default();
+    let clipboard = MemoryClipboard::default();
     ui.set_clipboard(clipboard.clone()).unwrap();
     assert_eq!(
         ui.text_command(&id, TextCommand::Copy).unwrap(),
@@ -925,7 +914,7 @@ fn a_command_after_a_write_does_not_reach_the_ended_draft() {
     let mut ui = crate::support::noto_runtime();
     let count = ui.signal(10_i64);
     let id = mount(&mut ui, InlineInteger::new(count.clone()).label("Voices"));
-    let clipboard = Memory::default();
+    let clipboard = MemoryClipboard::default();
     ui.set_clipboard(clipboard.clone()).unwrap();
     for command in [TextCommand::Copy, TextCommand::Cut] {
         ui.focus(&id).unwrap();

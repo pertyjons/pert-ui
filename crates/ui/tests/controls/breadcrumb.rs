@@ -17,10 +17,7 @@ const PATH: [(&str, &str); 5] = [
 ];
 
 fn ui(width: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, 200.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, 200.0)
 }
 
 fn breadcrumb(path: &[(&str, &str)], activated: &Activated) -> Breadcrumb {

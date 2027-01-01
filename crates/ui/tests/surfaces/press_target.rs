@@ -12,10 +12,7 @@ use pert_ui::{
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(480.0, 320.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(480.0, 320.0)
 }
 
 fn center(rect: Rect) -> Point {

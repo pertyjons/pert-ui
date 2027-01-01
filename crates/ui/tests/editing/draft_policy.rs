@@ -1,7 +1,7 @@
 //! The draft policy (contracts.md, "Draft policy"): what save attempts,
 //! refusals, application writes, revocation, hiding and text commands do to
 //! the drafts of the built-in editors, and how `on_modified` reports them.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -85,18 +85,6 @@ fn press(ui: &mut Runtime, code: KeyCode) {
     ui.key_input(code, KeyAction::Press).unwrap();
     ui.key_input(code, KeyAction::Release).unwrap();
     settle(ui);
-}
-
-#[derive(Clone, Default)]
-struct Memory(Rc<RefCell<String>>);
-impl Clipboard for Memory {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        text.clone_into(&mut self.0.borrow_mut());
-        Ok(())
-    }
 }
 
 /// New-behavior test 1. Named assertion: the revoked field still shows `42`
@@ -580,7 +568,7 @@ fn discard_draft_is_answered_by_the_owning_control() {
 fn on_modified_reports_the_added_types_drafts() {
     // IntegerInput, bound to a signal.
     let mut ui = crate::support::noto_runtime();
-    let memory = Memory::default();
+    let memory = MemoryClipboard::default();
     ui.set_clipboard(memory.clone()).unwrap();
     let value = ui.signal(7_i64);
     let enabled = ui.signal(true);

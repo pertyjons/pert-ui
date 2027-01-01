@@ -11,10 +11,7 @@ const PRESS: KeyAction = KeyAction::Press;
 const RELEASE: KeyAction = KeyAction::Release;
 
 fn runtime(width: f32, height: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, height)
 }
 fn scene(ui: &mut Runtime) -> DisplayList {
     ui.flush(Duration::ZERO).unwrap();

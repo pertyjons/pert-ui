@@ -1,76 +1,22 @@
 //! Boundaries inside a tool window edge: the split between its two groups,
 //! an overlay's border and resize handle, how they stack, and the split's
 //! persistence and change reports.
+use super::tool_window_helpers::*;
 use crate::support;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
 
 /// The logical pixels a tool window layout keeps for a panel.
 const PANEL_MINIMUM: f32 = 64.0;
 
-fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
-}
-
-fn flush(ui: &mut Runtime) {
-    let now = ui.now();
-    ui.flush(now).unwrap();
-}
-
-fn button(key: &str) -> Element {
-    Element::new(key, Button::new(key, |_| Ok(())))
-}
-
-fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
-    ui.find_descendant(root, key)
-        .unwrap()
-        .unwrap_or_else(|| panic!("{key} is not mounted"))
-}
-
-fn shown(ui: &Runtime, key: &str) -> bool {
-    ui.inspect()
-        .components
-        .iter()
-        .any(|component| component.key == key && component.visible)
-}
-
-fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
-    ui.bounds(&find(ui, root, key)).unwrap().unwrap()
-}
-
 fn property(ui: &Runtime, key: &str, name: &str) -> Option<InspectValue> {
-    ui.inspect()
-        .components
-        .into_iter()
-        .find(|component| component.key == key)
-        .unwrap_or_else(|| panic!("no component keyed {key}"))
-        .details
-        .properties
-        .get(name)
-        .cloned()
-}
-
-fn press(ui: &mut Runtime, code: KeyCode) {
-    ui.key_input(code, KeyAction::Press).unwrap();
-    ui.key_input(code, KeyAction::Release).unwrap();
-    flush(ui);
+    details(ui, key).properties.get(name).cloned()
 }
 
 fn drag(ui: &mut Runtime, from: (f32, f32), by: (f32, f32)) {
     let from = Point::new(from.0, from.1).unwrap();
     support::drag_between(ui, from, from.offset(by.0, by.1).unwrap());
-}
-
-fn window(key: &str, edge: ToolEdge) -> ToolWindow {
-    ToolWindow::new(key, format!("{key} title"), button(&format!("{key}-body")))
-        .icon(Icon::Folder)
-        .edge(edge)
 }
 
 /// A left stripe with `files` in the start group and `notes` in the end
@@ -82,14 +28,6 @@ fn layout() -> ToolWindowLayout {
         .window(window("files", ToolEdge::Left))
         .window(window("notes", ToolEdge::Left).group(StripeGroup::End))
         .window(window("outline", ToolEdge::Right))
-}
-
-fn logged(layout: ToolWindowLayout, log: &Log) -> ToolWindowLayout {
-    let log = log.clone();
-    layout.on_change(move |_, change| {
-        log.borrow_mut().push(change.clone());
-        Ok(())
-    })
 }
 
 /// Mounts `layout` with both left tool windows expanded.

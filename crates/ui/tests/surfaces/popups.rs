@@ -5,10 +5,7 @@ use pert_ui::*;
 use std::time::Duration;
 use support::{find, press};
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 fn point(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) -> InputOutcome {
     ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))

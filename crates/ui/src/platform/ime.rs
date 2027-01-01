@@ -28,23 +28,11 @@ impl NativeIme {
     }
 
     pub(super) fn note(&mut self, ui: &Runtime, event: &Ime) {
-        self.session.note(ui, &translate_ref(event));
+        self.session.note(ui, &translate(event.clone()));
     }
 
     pub(super) fn receive(&mut self, ui: &mut Runtime, event: Ime) -> Result<(), RuntimeError> {
         self.session.receive(ui, translate(event))
-    }
-}
-
-fn translate_ref(event: &Ime) -> NativeImeEvent {
-    match event {
-        Ime::Enabled => NativeImeEvent::Enabled,
-        Ime::Disabled => NativeImeEvent::Disabled,
-        Ime::Preedit(text, cursor) => NativeImeEvent::Preedit {
-            text: text.clone(),
-            cursor: cursor.map(|(start, end)| start..end),
-        },
-        Ime::Commit(text) => NativeImeEvent::Commit(text.clone()),
     }
 }
 

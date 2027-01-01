@@ -6,10 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 use support::{frame, widget};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(600.0, 400.0)
 }
 fn section(key: &str) -> Section {
     Section::new(

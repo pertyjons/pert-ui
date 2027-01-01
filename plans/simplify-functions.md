@@ -29,7 +29,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 4. Renderers | `cpu`, `wgpu` | done |
 | 5. Runtime tree | `runtime` — `runtime/` | done |
 | 6. Runtime services | `runtime` — everything else | done |
-| 7. Hosts | `ui`, `web` | open |
+| 7. Hosts | `ui`, `web` | done |
 | 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | done |
 | 9. Text | `widgets` — `text/` | open |
 | 10. Layout | `widgets` — `layout/` | open |
@@ -97,6 +97,15 @@ of a text and the sweep for overlapping components are functions of their own, a
 a submitted token was checked twice in a row. Most of what is gone was repeated setup
 in tests. Both reviewers approved. Codex found that the test for bitmap fonts
 would pass if the wrong face was the one kept, and it checks the face now.
+
+**7.** The native event loop's opening, suspending and detaching of windows are
+steps with names, and retrying a failed step, creating renderers and returning focus are
+each written once. A browser frame ends in one of the cases of an enum instead of three
+variables. 57 test files built the same runtime, 11 the same clipboard and six the same
+tool-window helpers. Every feature configuration of the facade passes, and the browser
+checks pass in Chrome and Firefox. Windows and macOS are only read, by the author and
+both reviewers; no `cfg` condition changed. Codex found that the text caret was
+read after the native input method was reset and not before; it is read before again.
 
 **8.** The slider's pointer handling, the select's two looks and the color
 picker's painting were one long function each and are split by what they answer or

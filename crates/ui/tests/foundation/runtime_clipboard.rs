@@ -1,25 +1,14 @@
 //! Clipboard text from the runtime: commands and application code copy and
 //! paste without a component and without moving focus.
+use crate::support::MemoryClipboard;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
-
-#[derive(Clone, Default)]
-struct Memory(Rc<RefCell<String>>);
-impl Clipboard for Memory {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        *self.0.borrow_mut() = text.to_owned();
-        Ok(())
-    }
-}
+use std::time::Duration;
 
 #[test]
 fn a_command_copies_without_moving_focus() {
     let mut ui = crate::support::noto_runtime();
-    let memory = Memory::default();
+    let memory = MemoryClipboard::default();
     ui.set_clipboard(memory.clone()).unwrap();
     let name = ui.signal("draft".to_owned());
     let root = ui
@@ -60,7 +49,7 @@ fn without_a_service_or_after_shutdown_the_clipboard_is_refused() {
         ui.clipboard_text(),
         Err(RuntimeError::Clipboard(ClipboardError::Unavailable))
     ));
-    ui.set_clipboard(Memory::default()).unwrap();
+    ui.set_clipboard(MemoryClipboard::default()).unwrap();
     ui.shutdown();
     assert_eq!(ui.set_clipboard_text("x"), Err(RuntimeError::Closed));
 }

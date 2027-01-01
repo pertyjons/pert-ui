@@ -3,10 +3,7 @@ use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 300.0)
 }
 
 fn label(text: &ReadSignal<String>) -> Element {

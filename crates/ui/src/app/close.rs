@@ -152,7 +152,7 @@ fn flush_visible(
 }
 
 /// Selects `window` again when it is still open.
-fn reselect(runtime: &mut Runtime, window: &NativeWindowId) -> Result<(), RuntimeError> {
+pub(super) fn reselect(runtime: &mut Runtime, window: &NativeWindowId) -> Result<(), RuntimeError> {
     if runtime.contains_window(window) {
         runtime.select_window(window)?;
     }

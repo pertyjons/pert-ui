@@ -34,10 +34,7 @@ fn size(ui: &Runtime, key: &str) -> [f32; 2] {
     [width, height]
 }
 fn runtime(width: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, 200.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, 200.0)
 }
 
 /// A long log line: words, so it can be cut anywhere.

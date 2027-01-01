@@ -38,10 +38,7 @@ fn semantic_name(ui: &Runtime, key: &str) -> Option<String> {
 }
 
 fn runtime() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(800.0, 600.0)
 }
 
 fn install(ui: &mut Runtime, replacements: &[(StringRole, &str)]) {

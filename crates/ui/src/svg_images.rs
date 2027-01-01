@@ -147,94 +147,104 @@ fn parse(source: &[u8]) -> Result<resvg::usvg::Tree, SvgError> {
 /// inside each other. The measure errs toward counting too much, never too
 /// little.
 fn textual_nesting_exceeds(text: &[u8], limit: usize) -> bool {
-    let skip_to = |from: usize, end: &[u8]| {
-        text[from..]
-            .windows(end.len())
-            .position(|window| window == end)
-            .map_or(text.len(), |at| from + at + end.len())
-    };
     let mut depth = 0usize;
     let mut index = 0;
     while index < text.len() {
-        if text[index] != b'<' {
-            index += 1;
-            continue;
-        }
         let rest = &text[index..];
-        if rest.starts_with(b"<!--") {
-            index = skip_to(index + 4, b"-->");
+        if rest[0] != b'<' {
+            index += 1;
+        } else if rest.starts_with(b"<!--") {
+            index = skip_past(text, index + 4, b"-->");
         } else if rest.starts_with(b"<![CDATA[") {
-            index = skip_to(index + 9, b"]]>");
+            index = skip_past(text, index + 9, b"]]>");
         } else if rest.starts_with(b"<?") {
-            index = skip_to(index + 2, b"?>");
+            index = skip_past(text, index + 2, b"?>");
         } else if rest.starts_with(b"</") {
             depth = depth.saturating_sub(1);
             index += 2;
         } else if rest.starts_with(b"<!DOCTYPE") {
             // Entities can nest inside each other where they are expanded, so
             // every start tag in a quoted value adds to the depth for good.
-            index += 9;
-            let (mut quote, mut subset) = (None, false);
-            while index < text.len() {
-                let byte = text[index];
-                match quote {
-                    Some(open) if byte == open => quote = None,
-                    Some(_) => {
-                        let next = text.get(index + 1).copied();
-                        if byte == b'<' && !matches!(next, Some(b'/' | b'!' | b'?') | None) {
-                            depth += 1;
-                            if depth > limit {
-                                return true;
-                            }
-                        }
-                    }
-                    None if byte == b'"' || byte == b'\'' => quote = Some(byte),
-                    None if text[index..].starts_with(b"<!--") => {
-                        index = skip_to(index + 4, b"-->");
-                        continue;
-                    }
-                    None if byte == b'[' => subset = true,
-                    None if byte == b']' => subset = false,
-                    None if byte == b'>' && !subset => break,
-                    None => {}
-                }
-                index += 1;
-            }
-            index += 1;
-        } else if rest.starts_with(b"<!") {
-            index += 2;
-        } else {
-            depth += 1;
+            let (end, quoted_tags) = doctype(text, index + 9);
+            depth += quoted_tags;
             if depth > limit {
                 return true;
             }
-            // Find the end of the start tag outside quoted attribute values,
-            // and whether it closes itself.
-            index += 1;
-            let mut quote = None;
-            while index < text.len() {
-                let byte = text[index];
-                match quote {
-                    Some(open) if byte == open => quote = None,
-                    Some(_) => {}
-                    None if byte == b'"' || byte == b'\'' => quote = Some(byte),
-                    None if byte == b'>' => {
-                        if text[index - 1] == b'/' {
-                            depth -= 1;
-                        }
-                        break;
-                    }
-                    None if byte == b'<' => break,
-                    None => {}
-                }
-                index += 1;
+            index = end;
+        } else if rest.starts_with(b"<!") {
+            index += 2;
+        } else {
+            if depth == limit {
+                return true;
             }
-            if text.get(index) == Some(&b'>') {
-                index += 1;
+            let (end, closes_itself) = start_tag(text, index + 1);
+            if !closes_itself {
+                depth += 1;
             }
+            index = end;
         }
     }
     false
+}
+
+/// The index after the next `end` in `text` at or after `from`, or the end of
+/// the text without one.
+fn skip_past(text: &[u8], from: usize, end: &[u8]) -> usize {
+    text[from..]
+        .windows(end.len())
+        .position(|window| window == end)
+        .map_or(text.len(), |at| from + at + end.len())
+}
+
+/// Scans the document type declaration whose content starts at `index`:
+/// where it ends, and how many start tags its quoted values hold.
+fn doctype(text: &[u8], mut index: usize) -> (usize, usize) {
+    let mut tags = 0;
+    let mut quote = None;
+    let mut subset = false;
+    while index < text.len() {
+        let byte = text[index];
+        match quote {
+            Some(open) if byte == open => quote = None,
+            Some(_) => {
+                let next = text.get(index + 1);
+                if byte == b'<' && !matches!(next, Some(b'/' | b'!' | b'?') | None) {
+                    tags += 1;
+                }
+            }
+            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
+            None if text[index..].starts_with(b"<!--") => {
+                index = skip_past(text, index + 4, b"-->");
+                continue;
+            }
+            None if byte == b'[' => subset = true,
+            None if byte == b']' => subset = false,
+            None if byte == b'>' && !subset => break,
+            None => {}
+        }
+        index += 1;
+    }
+    (index + 1, tags)
+}
+
+/// Scans the start tag whose name starts at `index`, outside its quoted
+/// attribute values: where it ends, and whether it closes itself. An unclosed
+/// tag ends at the next one.
+fn start_tag(text: &[u8], mut index: usize) -> (usize, bool) {
+    let mut quote = None;
+    while index < text.len() {
+        let byte = text[index];
+        match quote {
+            Some(open) if byte == open => quote = None,
+            Some(_) => {}
+            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
+            None if byte == b'>' => return (index + 1, text[index - 1] == b'/'),
+            None if byte == b'<' => break,
+            None => {}
+        }
+        index += 1;
+    }
+    (index, false)
 }
 
 /// The drawing's own size in logical pixels, from its `width`/`height` or its
@@ -244,7 +254,11 @@ fn textual_nesting_exceeds(text: &[u8], limit: usize) -> bool {
 /// [`SvgError::Parse`] for a source this build cannot read, and
 /// [`SvgError::InvalidSize`] for one that declares no usable size.
 pub fn intrinsic_size(source: &[u8]) -> Result<Size, SvgError> {
-    let size = parse(source)?.size();
+    own_size(&parse(source)?)
+}
+
+fn own_size(tree: &resvg::usvg::Tree) -> Result<Size, SvgError> {
+    let size = tree.size();
     Size::new(size.width(), size.height()).map_err(|_| SvgError::InvalidSize)
 }
 

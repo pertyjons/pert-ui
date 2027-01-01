@@ -4,10 +4,7 @@ use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 200.0)
 }
 fn send(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) -> Result<InputOutcome, RuntimeError> {
     ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))

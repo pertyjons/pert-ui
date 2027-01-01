@@ -1,4 +1,5 @@
 //! Scripted inline editing presented in a real native window.
+use super::tap;
 use crate::host::HostIntegration;
 use crate::*;
 use std::cell::Cell;
@@ -128,34 +129,29 @@ impl InlineSmoke {
         })
     }
     pub(super) fn step(&mut self, ui: &mut Runtime, stage: u8) -> Result<(), RuntimeError> {
-        fn key(ui: &mut Runtime, k: KeyCode) -> Result<(), RuntimeError> {
-            ui.key_input(k, KeyAction::Press)?;
-            ui.key_input(k, KeyAction::Release)?;
-            Ok(())
-        }
         match stage {
             29 => {
                 ui.focus(&self.fields[1])?;
-                key(ui, KeyCode::F2)?;
+                tap(ui, KeyCode::F2)?;
                 ui.text_input("42")?;
             }
             30 => {
                 assert!(ui.text_input_state().is_some());
-                key(ui, KeyCode::Enter)?;
+                tap(ui, KeyCode::Enter)?;
                 assert_eq!(self.integer.get()?, 42);
                 ui.focus(&self.fields[2])?;
-                key(ui, KeyCode::F2)?;
+                tap(ui, KeyCode::F2)?;
                 ui.text_input("250")?;
             }
             31 => {
-                key(ui, KeyCode::Enter)?;
+                tap(ui, KeyCode::Enter)?;
                 assert_eq!(self.decimal.get()?, 0.25);
                 ui.focus(&self.fields[0])?;
-                key(ui, KeyCode::F2)?;
+                tap(ui, KeyCode::F2)?;
                 ui.text_input("1.25")?;
             }
             32 => {
-                key(ui, KeyCode::Enter)?;
+                tap(ui, KeyCode::Enter)?;
                 assert_eq!(self.slider.snapshot().get()?.base, 1.25);
                 ui.set_visible(&self.root, false)?;
             }

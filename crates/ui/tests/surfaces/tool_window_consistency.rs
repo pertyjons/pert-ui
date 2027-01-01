@@ -1,36 +1,12 @@
 //! Tool window layouts keep their state and their presented parts in step:
 //! an application change made outside a flush, a workspace restore, a reveal
 //! and a redescription never leave a layout that cannot be laid out.
+use super::tool_window_helpers::*;
 use crate::support;
 use pert_ui::testing::Driver;
 use pert_ui::*;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-fn button(key: &str) -> Element {
-    Element::new(key, Button::new(key, |_| Ok(())))
-}
-
-fn window(key: &str, edge: ToolEdge) -> ToolWindow {
-    ToolWindow::new(key, format!("{key} title"), button(&format!("{key}-body")))
-        .icon(Icon::Folder)
-        .edge(edge)
-}
-
-fn shown(ui: &Runtime, key: &str) -> bool {
-    ui.inspect()
-        .components
-        .iter()
-        .any(|component| component.key == key && component.visible)
-}
-
-fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
-    let id = ui
-        .find_descendant(root, key)
-        .unwrap()
-        .unwrap_or_else(|| panic!("{key} is not mounted"));
-    ui.bounds(&id).unwrap().unwrap()
-}
 
 /// What makes the runtime lay out again between an application change and
 /// the next flush.

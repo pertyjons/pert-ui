@@ -643,10 +643,7 @@ fn split_grips_extend_equally_in_physical_pixels_beyond_both_line_edges() {
 }
 
 fn ui(width: f32, height: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, height)
 }
 
 fn details(ui: &Runtime, key: &str) -> ComponentDetails {

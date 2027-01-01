@@ -1,7 +1,7 @@
 //! `SearchField` contracts: the query is committed text, Escape clears before
 //! it reaches the owner, owner keys leave focus and caret alone, the clear
 //! button, and the debounce deadline.
-use crate::support;
+use crate::support::{self, MemoryClipboard};
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -613,18 +613,6 @@ fn disabled_redescription_discards_query_before_due_timer_or_focus_loss() {
     }
 }
 
-#[derive(Clone, Default)]
-struct Memory(Rc<RefCell<String>>);
-impl Clipboard for Memory {
-    fn read_text(&mut self) -> Result<String, ClipboardError> {
-        Ok(self.0.borrow().clone())
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        text.clone_into(&mut self.0.borrow_mut());
-        Ok(())
-    }
-}
-
 /// New-behavior test 10 (draft policy rule 8), focus loss. Named assertion:
 /// after editing is revoked and focus leaves, no query is pending and the
 /// field shows the bound query. Mutation checked: keeping the query pending
@@ -704,7 +692,7 @@ fn an_edit_without_focus_writes_the_query_at_once() {
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
-    let memory = Memory::default();
+    let memory = MemoryClipboard::default();
     "abc".clone_into(&mut memory.0.borrow_mut());
     ui.set_clipboard(memory).unwrap();
     let query = ui.signal(String::new());

@@ -6,7 +6,7 @@ use crate::{
     frame::{handle_resize, request_raf, schedule_if_needed},
     ime::{FocusMove, is_active_element},
     keyboard,
-    session::SessionState,
+    session::{SessionState, open_session},
 };
 use pert_ui::host::{
     CommandKey, CommandKeyInput, HostIntegration, KeyAction, KeyCode, Modifiers, Point,
@@ -61,6 +61,24 @@ where
     })
 }
 
+/// Adds a listener that calls `handler` with the session while it exists.
+fn listen<S: 'static, E>(
+    state: &Rc<RefCell<SessionState<S>>>,
+    target: &EventTarget,
+    event_type: &'static str,
+    handler: impl Fn(&Rc<RefCell<SessionState<S>>>, E) + 'static,
+) -> Result<ListenerGuard, WebAppError>
+where
+    E: wasm_bindgen::convert::FromWasmAbi + 'static,
+{
+    let weak = Rc::downgrade(state);
+    add_listener(target, event_type, move |event| {
+        if let Some(state) = weak.upgrade() {
+            handler(&state, event);
+        }
+    })
+}
+
 pub(crate) fn attach_listeners<S: 'static>(
     canvas: &HtmlCanvasElement,
     ime_input: Option<&web_sys::HtmlTextAreaElement>,
@@ -72,118 +90,75 @@ pub(crate) fn attach_listeners<S: 'static>(
     let window_target: EventTarget = window.clone().into();
     let mut guards = Vec::new();
 
-    // Pointer move
-    {
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<DomPointerEvent>(
-            &canvas_target,
-            "pointermove",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                on_pointer_move(&state, &event);
-            },
-        )?);
-    }
-
-    // Pointer down
-    {
-        let weak = Rc::downgrade(state);
+    guards.push(listen(
+        state,
+        &canvas_target,
+        "pointermove",
+        |state, event: DomPointerEvent| on_pointer_move(state, &event),
+    )?);
+    for (name, pressed) in [("pointerdown", true), ("pointerup", false)] {
         let canvas = canvas.clone();
-        guards.push(add_listener::<DomPointerEvent>(
+        guards.push(listen(
+            state,
             &canvas_target,
-            "pointerdown",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                on_pointer_button(&state, &canvas, &event, true);
+            name,
+            move |state, event: DomPointerEvent| {
+                on_pointer_button(state, &canvas, &event, pressed);
             },
         )?);
     }
-
-    // Pointer up
-    {
-        let weak = Rc::downgrade(state);
-        let canvas = canvas.clone();
-        guards.push(add_listener::<DomPointerEvent>(
-            &canvas_target,
-            "pointerup",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                on_pointer_button(&state, &canvas, &event, false);
-            },
-        )?);
-    }
-
-    // Pointer leave
-    {
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<DomPointerEvent>(
-            &canvas_target,
-            "pointerleave",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                if follows_pointer(&state, &event) {
-                    on_pointer_leave(&state);
-                }
-            },
-        )?);
-    }
+    guards.push(listen(
+        state,
+        &canvas_target,
+        "pointerleave",
+        |state, event: DomPointerEvent| {
+            if follows_pointer(state, &event) {
+                on_pointer_leave(state);
+            }
+        },
+    )?);
 
     // Pointer cancel aborts active gestures cleanly.
-    {
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<DomPointerEvent>(
-            &canvas_target,
-            "pointercancel",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                if follows_pointer(&state, &event) {
-                    cancel_session_input(&state);
-                }
-            },
-        )?);
-    }
+    guards.push(listen(
+        state,
+        &canvas_target,
+        "pointercancel",
+        |state, event: DomPointerEvent| {
+            if follows_pointer(state, &event) {
+                cancel_session_input(state);
+            }
+        },
+    )?);
 
     // Browsers emit `lostpointercapture` after every normal `pointerup`
     // release; only cancel runtime input on UNEXPECTED capture loss while a
     // drag/press is still active.
-    {
-        let weak = Rc::downgrade(state);
-        let captured = pointer_captured.clone();
-        guards.push(add_listener::<DomPointerEvent>(
-            &canvas_target,
-            "lostpointercapture",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                if follows_pointer(&state, &event) && captured.replace(false) {
-                    cancel_session_input(&state);
-                }
-            },
-        )?);
-    }
+    let captured = pointer_captured.clone();
+    guards.push(listen(
+        state,
+        &canvas_target,
+        "lostpointercapture",
+        move |state, event: DomPointerEvent| {
+            if follows_pointer(state, &event) && captured.replace(false) {
+                cancel_session_input(state);
+            }
+        },
+    )?);
 
     // Suppress browser context menu on right-click so pert-ui menus open.
-    {
-        guards.push(add_listener::<web_sys::MouseEvent>(
-            &canvas_target,
-            "contextmenu",
-            move |event| {
-                event.prevent_default();
-            },
-        )?);
-    }
+    guards.push(add_listener(
+        &canvas_target,
+        "contextmenu",
+        |event: web_sys::MouseEvent| event.prevent_default(),
+    )?);
 
     // Mouse wheel / trackpad scroll & Ctrl+wheel zoom
-    {
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<WheelEvent>(
-            &canvas_target,
-            "wheel",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                on_wheel(&state, &event);
-            },
-        )?);
-    }
+    guards.push(listen(
+        state,
+        &canvas_target,
+        "wheel",
+        |state, event: WheelEvent| on_wheel(state, &event),
+    )?);
 
     // Keyboard events on canvas AND on the hidden IME textarea so shortcuts and
     // navigation work regardless of which element currently holds DOM focus.
@@ -192,42 +167,28 @@ pub(crate) fn attach_listeners<S: 'static>(
         key_targets.push(input.clone().into());
     }
     for target in &key_targets {
-        let weak_down = Rc::downgrade(state);
-        guards.push(add_listener::<KeyboardEvent>(
-            target,
-            "keydown",
-            move |event| {
-                let Some(state) = weak_down.upgrade() else {
-                    return;
-                };
-                on_key(&state, &event, true);
-            },
-        )?);
-        let weak_up = Rc::downgrade(state);
-        guards.push(add_listener::<KeyboardEvent>(
-            target,
-            "keyup",
-            move |event| {
-                let Some(state) = weak_up.upgrade() else {
-                    return;
-                };
-                on_key(&state, &event, false);
-            },
-        )?);
+        for (name, pressed) in [("keydown", true), ("keyup", false)] {
+            guards.push(listen(
+                state,
+                target,
+                name,
+                move |state, event: KeyboardEvent| on_key(state, &event, pressed),
+            )?);
+        }
     }
 
     // External clipboard paste via browser `paste` event on window when focus
     // is inside the canvas or hidden IME textarea.
+    let canvas_node: web_sys::Node = canvas.clone().into();
+    let ime_node: Option<web_sys::Node> = ime_input.map(|input| input.clone().into());
     {
-        let weak = Rc::downgrade(state);
-        let canvas_node: web_sys::Node = canvas.clone().into();
-        let ime_node: Option<web_sys::Node> = ime_input.map(|el| el.clone().into());
-        guards.push(add_listener::<ClipboardEvent>(
+        let (canvas_node, ime_node) = (canvas_node.clone(), ime_node.clone());
+        guards.push(listen(
+            state,
             &window_target,
             "paste",
-            move |event| {
-                let Some(state) = weak.upgrade() else { return };
-                on_paste(&state, &canvas_node, ime_node.as_ref(), &event);
+            move |state, event: ClipboardEvent| {
+                on_paste(state, &canvas_node, ime_node.as_ref(), &event);
             },
         )?);
     }
@@ -235,162 +196,142 @@ pub(crate) fn attach_listeners<S: 'static>(
     // Hidden IME textarea composition and mobile fallback input listeners.
     if let Some(input) = ime_input {
         let ime_target: EventTarget = input.clone().into();
-        {
-            let weak = Rc::downgrade(state);
-            guards.push(add_listener::<CompositionEvent>(
-                &ime_target,
-                "compositionstart",
-                move |_event| {
-                    let Some(state) = weak.upgrade() else { return };
-                    on_composition_start(&state);
-                },
-            )?);
-        }
-        {
-            let weak = Rc::downgrade(state);
-            guards.push(add_listener::<CompositionEvent>(
-                &ime_target,
-                "compositionupdate",
-                move |event| {
-                    let Some(state) = weak.upgrade() else { return };
-                    on_composition_update(&state, &event.data().unwrap_or_default());
-                },
-            )?);
-        }
-        {
-            let weak = Rc::downgrade(state);
-            guards.push(add_listener::<CompositionEvent>(
-                &ime_target,
-                "compositionend",
-                move |event| {
-                    let Some(state) = weak.upgrade() else { return };
-                    on_composition_end(&state, &event.data().unwrap_or_default());
-                },
-            )?);
-        }
-        {
-            let weak = Rc::downgrade(state);
-            guards.push(add_listener::<InputEvent>(
-                &ime_target,
-                "input",
-                move |event| {
-                    let Some(state) = weak.upgrade() else { return };
-                    let composed = matches!(
-                        event.input_type().as_str(),
-                        "insertCompositionText" | "insertFromComposition"
-                    );
-                    on_ime_fallback_input(&state, composed);
-                },
-            )?);
-        }
+        guards.push(listen(
+            state,
+            &ime_target,
+            "compositionstart",
+            |state, _event: CompositionEvent| on_composition_start(state),
+        )?);
+        guards.push(listen(
+            state,
+            &ime_target,
+            "compositionupdate",
+            |state, event: CompositionEvent| {
+                on_composition_update(state, &event.data().unwrap_or_default());
+            },
+        )?);
+        guards.push(listen(
+            state,
+            &ime_target,
+            "compositionend",
+            |state, event: CompositionEvent| {
+                on_composition_end(state, &event.data().unwrap_or_default());
+            },
+        )?);
+        guards.push(listen(
+            state,
+            &ime_target,
+            "input",
+            |state, event: InputEvent| {
+                let composed = matches!(
+                    event.input_type().as_str(),
+                    "insertCompositionText" | "insertFromComposition"
+                );
+                on_ime_fallback_input(state, composed);
+            },
+        )?);
     }
 
     // Focus leaving both canvas and hidden IME textarea (or window blur) runs
     // the runtime's normal focus-loss path (`clear_focus`) so editors invoke
     // `focus_lost` and save drafts, while ignoring internal canvas <-> IME hops.
     // Focus coming back restores the widget that had it.
-    {
-        let weak = Rc::downgrade(state);
-        let canvas_node: web_sys::Node = canvas.clone().into();
-        let ime_node: Option<web_sys::Node> = ime_input.map(|el| el.clone().into());
-        for target in &key_targets {
-            for (name, handle) in [
-                (
-                    "blur",
-                    blur_session_focus::<S> as fn(&Rc<RefCell<SessionState<S>>>),
-                ),
-                ("focus", restore_session_focus::<S>),
-            ] {
-                let weak = weak.clone();
-                let canvas_node = canvas_node.clone();
-                let ime_node = ime_node.clone();
-                guards.push(add_listener::<FocusEvent>(target, name, move |event| {
-                    if let Some(related) = event.related_target()
-                        && let Ok(other_node) = related.dyn_into::<web_sys::Node>()
-                        && (other_node.is_same_node(Some(&canvas_node))
-                            || ime_node
-                                .as_ref()
-                                .is_some_and(|ime| other_node.is_same_node(Some(ime))))
-                    {
-                        return;
+    for target in &key_targets {
+        for (name, handle) in [
+            (
+                "blur",
+                blur_session_focus::<S> as fn(&Rc<RefCell<SessionState<S>>>),
+            ),
+            ("focus", restore_session_focus::<S>),
+        ] {
+            let (canvas_node, ime_node) = (canvas_node.clone(), ime_node.clone());
+            guards.push(listen(
+                state,
+                target,
+                name,
+                move |state, event: FocusEvent| {
+                    let within_session = event
+                        .related_target()
+                        .and_then(|related| related.dyn_into::<web_sys::Node>().ok())
+                        .is_some_and(|other| in_session(&other, &canvas_node, ime_node.as_ref()));
+                    if !within_session {
+                        handle(state);
                     }
-                    let Some(state) = weak.upgrade() else { return };
-                    handle(&state);
-                })?);
-            }
+                },
+            )?);
         }
     }
-    {
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<FocusEvent>(
-            &window_target,
-            "blur",
-            move |_event| {
-                let Some(state) = weak.upgrade() else { return };
-                blur_session_focus(&state);
-            },
-        )?);
-    }
+    guards.push(listen(
+        state,
+        &window_target,
+        "blur",
+        |state, _event: FocusEvent| blur_session_focus(state),
+    )?);
 
-    // Window resize
-    {
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<web_sys::Event>(
-            &window_target,
-            "resize",
-            move |_event| {
-                let Some(state) = weak.upgrade() else { return };
-                handle_resize(&state);
-            },
-        )?);
-    }
+    guards.push(listen(
+        state,
+        &window_target,
+        "resize",
+        |state, _event: web_sys::Event| handle_resize(state),
+    )?);
 
-    // Tab visibility changes pause and resume presentation work
     if let Some(document) = window.document() {
         let doc_target: EventTarget = document.clone().into();
-        let weak = Rc::downgrade(state);
-        guards.push(add_listener::<web_sys::Event>(
+        guards.push(listen(
+            state,
             &doc_target,
             "visibilitychange",
-            move |_event| {
-                let Some(state) = weak.upgrade() else { return };
-                let visible = !document.hidden();
-                let mut focused = false;
-                if let Ok(mut session) = state.try_borrow_mut()
-                    && !session.shutdown
-                {
-                    session.visible = visible;
-                    if !visible {
-                        // A hidden page gets no animation frame, and its timers
-                        // follow the application's work only.
-                        session.cancel_frame();
-                        session.cancel_timeout();
-                        session.release_focus();
-                    }
-                    if let Err(error) = session.runtime.set_window_visible(visible) {
-                        log_error("set_window_visible", &error);
-                    }
-                    // The page may have had its focus back before this.
-                    focused = visible
-                        && document.has_focus().unwrap_or(false)
-                        && (session.ime.has_dom_focus() || is_active_element(&session.canvas));
-                    if visible && !focused {
-                        session.runtime.forget_suspended_focus();
-                    }
-                }
-                if visible {
-                    if focused {
-                        restore_session_focus(&state);
-                    }
-                    request_raf(&state);
-                } else {
-                    schedule_if_needed(&state);
-                }
-            },
+            move |state, _event: web_sys::Event| on_visibility_change(state, &document),
         )?);
     }
 
     Ok(guards)
+}
+
+/// Whether `node` is one of the session's own two elements.
+fn in_session(
+    node: &web_sys::Node,
+    canvas_node: &web_sys::Node,
+    ime_node: Option<&web_sys::Node>,
+) -> bool {
+    node.is_same_node(Some(canvas_node)) || ime_node.is_some_and(|ime| node.is_same_node(Some(ime)))
+}
+
+/// Pauses and resumes presentation work with the page's visibility.
+fn on_visibility_change<S: 'static>(
+    state: &Rc<RefCell<SessionState<S>>>,
+    document: &web_sys::Document,
+) {
+    let visible = !document.hidden();
+    let mut focused = false;
+    if let Some(mut session) = open_session(state) {
+        session.visible = visible;
+        if !visible {
+            // A hidden page gets no animation frame, and its timers
+            // follow the application's work only.
+            session.cancel_frame();
+            session.cancel_timeout();
+            session.release_focus();
+        }
+        if let Err(error) = session.runtime.set_window_visible(visible) {
+            log_error("set_window_visible", &error);
+        }
+        // The page may have had its focus back before this.
+        focused = visible
+            && document.has_focus().unwrap_or(false)
+            && (session.ime.has_dom_focus() || is_active_element(&session.canvas));
+        if visible && !focused {
+            session.runtime.forget_suspended_focus();
+        }
+    }
+    if !visible {
+        schedule_if_needed(state);
+        return;
+    }
+    if focused {
+        restore_session_focus(state);
+    }
+    request_raf(state);
 }
 
 /// Makes the DOM focus change `reconcile` asked for. The caller must hold no
@@ -398,9 +339,8 @@ pub(crate) fn attach_listeners<S: 'static>(
 /// from within it.
 pub(crate) fn apply_focus_move<S: 'static>(
     state: &Rc<RefCell<SessionState<S>>>,
-    focus_move: FocusMove,
+    mut focus_move: FocusMove,
 ) {
-    let mut focus_move = focus_move;
     if let FocusMove::Interrupt(canvas, input) = &focus_move {
         // The canvas takes the focus, since a blur to outside the session
         // would end the runtime's own focus.
@@ -413,9 +353,7 @@ pub(crate) fn apply_focus_move<S: 'static>(
         if session.shutdown {
             return;
         }
-        let next = session.sync_ime();
-        drop(session);
-        focus_move = next;
+        focus_move = session.sync_ime();
     }
     if let FocusMove::Focus(element) = focus_move {
         let _ = element.focus();
@@ -424,16 +362,10 @@ pub(crate) fn apply_focus_move<S: 'static>(
 
 fn blur_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (blur)", &error);
-        }
+        session.flush_before("blur");
         session.release_focus();
         session.sync_cursor();
     }
@@ -443,12 +375,9 @@ fn blur_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
 /// Gives a widget back the focus it had when the page lost it.
 fn restore_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let focus_move = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state).filter(|session| session.visible) else {
             return;
         };
-        if session.shutdown || !session.visible {
-            return;
-        }
         if let Err(error) = session.restore_focus() {
             log_error("restore_focus", &error);
         }
@@ -460,12 +389,9 @@ fn restore_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
 
 fn cancel_session_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
         session.ime.reset();
         session.end_gesture();
         if let Err(error) = session.runtime.cancel_input() {
@@ -499,24 +425,13 @@ fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &Dom
         return;
     }
     let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (pointermove)", &error);
-        }
-        let is_mac = session.is_mac;
+        session.flush_before("pointermove");
         let mouse: &web_sys::MouseEvent = event.as_ref();
-        if let Err(error) = session
-            .runtime
-            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac))
-        {
-            log_error("native_modifiers", &error);
-        }
+        let mods = keyboard::pointer_modifiers(mouse, session.is_mac);
+        session.report_modifiers(mods);
         let Some(pos) = pointer_position(&session.canvas, mouse) else {
             return;
         };
@@ -616,24 +531,13 @@ fn on_pointer_button<S: 'static>(
         }
     }
     let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (pointerbutton)", &error);
-        }
-        let is_mac = session.is_mac;
+        session.flush_before("pointerbutton");
         let mouse: &web_sys::MouseEvent = event.as_ref();
-        if let Err(error) = session
-            .runtime
-            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac))
-        {
-            log_error("native_modifiers", &error);
-        }
+        let mods = keyboard::pointer_modifiers(mouse, session.is_mac);
+        session.report_modifiers(mods);
         let pos = pointer_position(&session.canvas, mouse).unwrap_or(session.last_pointer);
         session.last_pointer = pos;
         deliver_buttons(&mut session, event, pos);
@@ -646,16 +550,10 @@ fn on_pointer_button<S: 'static>(
 
 fn on_pointer_leave<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (pointerleave)", &error);
-        }
+        session.flush_before("pointerleave");
         let pos = session.last_pointer;
         if let Err(error) = session
             .runtime
@@ -671,24 +569,13 @@ fn on_pointer_leave<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
 fn on_wheel<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &WheelEvent) {
     event.prevent_default();
     {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (wheel)", &error);
-        }
-        let is_mac = session.is_mac;
+        session.flush_before("wheel");
         let mouse: &web_sys::MouseEvent = event.as_ref();
-        if let Err(error) = session
-            .runtime
-            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac))
-        {
-            log_error("native_modifiers", &error);
-        }
+        let mods = keyboard::pointer_modifiers(mouse, session.is_mac);
+        session.report_modifiers(mods);
         let pos = pointer_position(&session.canvas, mouse).unwrap_or(session.last_pointer);
         session.last_pointer = pos;
         let factor = match event.delta_mode() {
@@ -768,12 +655,9 @@ fn is_modifier(key: KeyCode) -> bool {
 
 fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEvent, pressed: bool) {
     let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
         let is_mac = session.is_mac;
         // Let the browser's `paste` event handle Primary+V so external system
         // clipboard contents are loaded into `WebClipboard` before dispatch.
@@ -788,22 +672,13 @@ fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEven
         if pressed && !session.ime.composing && keyboard::should_prevent_default(event, is_mac) {
             event.prevent_default();
         }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (key)", &error);
-        }
+        session.flush_before("key");
         let mods = keyboard::modifiers(event, is_mac);
-        if let Err(error) = session.runtime.native_modifiers(mods) {
-            log_error("native_modifiers", &error);
-        }
-        let action = if pressed {
-            if event.repeat() {
-                KeyAction::Repeat
-            } else {
-                KeyAction::Press
-            }
-        } else {
-            KeyAction::Release
+        session.report_modifiers(mods);
+        let action = match (pressed, event.repeat()) {
+            (true, false) => KeyAction::Press,
+            (true, true) => KeyAction::Repeat,
+            (false, _) => KeyAction::Release,
         };
         let input = keyboard::command_input(event, action, mods, session.ime.composing);
         release_unreported_keys(&mut session, input);
@@ -840,10 +715,7 @@ fn on_paste<S: 'static>(
     let active_in_session = web_sys::window()
         .and_then(|w| w.document())
         .and_then(|d| d.active_element())
-        .is_some_and(|active| {
-            active.is_same_node(Some(canvas_node))
-                || ime_node.is_some_and(|ime| active.is_same_node(Some(ime)))
-        });
+        .is_some_and(|active| in_session(&active, canvas_node, ime_node));
     if !active_in_session {
         return;
     }
@@ -859,19 +731,13 @@ fn on_paste<S: 'static>(
                 .filter(|text| !text.is_empty())
         });
     let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
         if let Some(text) = pasted {
             session.clipboard.set_from_paste(text);
         }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (paste)", &error);
-        }
+        session.flush_before("paste");
         // Synthesize `Primary+V` press+release so every focused widget
         // (TextField, TextArea, Document, Table, etc.) runs its own paste path.
         let prev_mods = session.runtime.keyboard().modifiers();
@@ -913,9 +779,7 @@ fn on_paste<S: 'static>(
 }
 
 fn on_composition_start<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
-    if let Ok(mut session) = state.try_borrow_mut()
-        && !session.shutdown
-    {
+    if let Some(mut session) = open_session(state) {
         let SessionState { runtime, ime, .. } = &mut *session;
         ime.composition_start(runtime);
     }
@@ -923,16 +787,10 @@ fn on_composition_start<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
 
 fn on_composition_update<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data: &str) {
     {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (compositionupdate)", &error);
-        }
+        session.flush_before("compositionupdate");
         let SessionState { runtime, ime, .. } = &mut *session;
         if let Err(error) = ime.composition_update(runtime, data) {
             log_error("ime.composition_update", &error);
@@ -943,16 +801,10 @@ fn on_composition_update<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data:
 
 fn on_composition_end<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data: &str) {
     let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (compositionend)", &error);
-        }
+        session.flush_before("compositionend");
         let SessionState { runtime, ime, .. } = &mut *session;
         if let Err(error) = ime.composition_end(runtime, data) {
             log_error("ime.composition_end", &error);
@@ -965,16 +817,10 @@ fn on_composition_end<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data: &s
 
 fn on_ime_fallback_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, composed: bool) {
     let focus_target = {
-        let Ok(mut session) = state.try_borrow_mut() else {
+        let Some(mut session) = open_session(state) else {
             return;
         };
-        if session.shutdown {
-            return;
-        }
-        let now = session.runtime_now();
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows (input)", &error);
-        }
+        session.flush_before("input");
         let SessionState { runtime, ime, .. } = &mut *session;
         if let Err(error) = ime.fallback_input(runtime, composed) {
             log_error("ime.fallback_input", &error);

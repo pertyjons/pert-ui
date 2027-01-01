@@ -24,37 +24,36 @@ pub(crate) fn is_macos_browser(window: &web_sys::Window) -> bool {
 /// `super_key`, keeping `Cmd` and `Ctrl` distinct while matching macOS
 /// shortcut expectations (`Cmd+C`, `Cmd+V`, `Cmd+K`, `Cmd+Z`).
 pub(crate) fn modifiers(event: &web_sys::KeyboardEvent, is_mac: bool) -> Modifiers {
-    Modifiers {
+    let pressed = Modifiers {
         shift: event.shift_key(),
-        control: if is_mac {
-            event.meta_key()
-        } else {
-            event.ctrl_key()
-        },
+        control: event.ctrl_key(),
         alt: event.alt_key(),
-        super_key: if is_mac {
-            event.ctrl_key()
-        } else {
-            event.meta_key()
-        },
-    }
+        super_key: event.meta_key(),
+    };
+    platform_modifiers(pressed, is_mac)
 }
 
-/// Extracts `pert-ui` modifier state from a DOM pointer or mouse event.
+/// Extracts `pert-ui` modifier state from a DOM pointer or mouse event, as
+/// [`modifiers`] does.
 pub(crate) fn pointer_modifiers(event: &web_sys::MouseEvent, is_mac: bool) -> Modifiers {
-    Modifiers {
+    let pressed = Modifiers {
         shift: event.shift_key(),
-        control: if is_mac {
-            event.meta_key()
-        } else {
-            event.ctrl_key()
-        },
+        control: event.ctrl_key(),
         alt: event.alt_key(),
-        super_key: if is_mac {
-            event.ctrl_key()
-        } else {
-            event.meta_key()
-        },
+        super_key: event.meta_key(),
+    };
+    platform_modifiers(pressed, is_mac)
+}
+
+/// The modifiers `pert-ui` sees for the keys `pressed`.
+fn platform_modifiers(pressed: Modifiers, is_mac: bool) -> Modifiers {
+    if !is_mac {
+        return pressed;
+    }
+    Modifiers {
+        control: pressed.super_key,
+        super_key: pressed.control,
+        ..pressed
     }
 }
 
@@ -172,55 +171,51 @@ pub(crate) fn translate_code(code: &str) -> KeyCode {
 
 /// Translates a DOM `KeyboardEvent.key` logical value into a [`CommandKey`].
 pub(crate) fn translate_logical(key: &str) -> Option<CommandKey> {
-    if let Some(named) = match key {
-        "Enter" => Some(KeyCode::Enter),
-        "Tab" => Some(KeyCode::Tab),
-        " " => Some(KeyCode::Space),
-        "Escape" => Some(KeyCode::Escape),
-        "Backspace" => Some(KeyCode::Backspace),
-        "Delete" => Some(KeyCode::Delete),
-        "Insert" => Some(KeyCode::Insert),
-        "ContextMenu" => Some(KeyCode::ContextMenu),
-        "ArrowLeft" => Some(KeyCode::ArrowLeft),
-        "ArrowRight" => Some(KeyCode::ArrowRight),
-        "ArrowUp" => Some(KeyCode::ArrowUp),
-        "ArrowDown" => Some(KeyCode::ArrowDown),
-        "Home" => Some(KeyCode::Home),
-        "End" => Some(KeyCode::End),
-        "PageUp" => Some(KeyCode::PageUp),
-        "PageDown" => Some(KeyCode::PageDown),
-        "F1" => Some(KeyCode::F1),
-        "F2" => Some(KeyCode::F2),
-        "F3" => Some(KeyCode::F3),
-        "F4" => Some(KeyCode::F4),
-        "F5" => Some(KeyCode::F5),
-        "F6" => Some(KeyCode::F6),
-        "F7" => Some(KeyCode::F7),
-        "F8" => Some(KeyCode::F8),
-        "F9" => Some(KeyCode::F9),
-        "F10" => Some(KeyCode::F10),
-        "F11" => Some(KeyCode::F11),
-        "F12" => Some(KeyCode::F12),
-        _ => None,
-    } {
-        return Some(CommandKey::Named(named));
-    }
+    let named = match key {
+        "Enter" => KeyCode::Enter,
+        "Tab" => KeyCode::Tab,
+        " " => KeyCode::Space,
+        "Escape" => KeyCode::Escape,
+        "Backspace" => KeyCode::Backspace,
+        "Delete" => KeyCode::Delete,
+        "Insert" => KeyCode::Insert,
+        "ContextMenu" => KeyCode::ContextMenu,
+        "ArrowLeft" => KeyCode::ArrowLeft,
+        "ArrowRight" => KeyCode::ArrowRight,
+        "ArrowUp" => KeyCode::ArrowUp,
+        "ArrowDown" => KeyCode::ArrowDown,
+        "Home" => KeyCode::Home,
+        "End" => KeyCode::End,
+        "PageUp" => KeyCode::PageUp,
+        "PageDown" => KeyCode::PageDown,
+        "F1" => KeyCode::F1,
+        "F2" => KeyCode::F2,
+        "F3" => KeyCode::F3,
+        "F4" => KeyCode::F4,
+        "F5" => KeyCode::F5,
+        "F6" => KeyCode::F6,
+        "F7" => KeyCode::F7,
+        "F8" => KeyCode::F8,
+        "F9" => KeyCode::F9,
+        "F10" => KeyCode::F10,
+        "F11" => KeyCode::F11,
+        "F12" => KeyCode::F12,
+        _ => return single_character(key).map(CommandKey::Character),
+    };
+    Some(CommandKey::Named(named))
+}
+
+/// The one character `key` consists of, if it is one.
+fn single_character(key: &str) -> Option<char> {
     let mut chars = key.chars();
-    if let (Some(ch), None) = (chars.next(), chars.next()) {
-        return Some(CommandKey::Character(ch));
-    }
-    None
+    let ch = chars.next()?;
+    chars.next().is_none().then_some(ch)
 }
 
 /// Printable text carried by a DOM `KeyboardEvent.key`, if any.
 fn printable_key_text(key: &str) -> Option<&str> {
-    let mut chars = key.chars();
-    let ch = chars.next()?;
-    if chars.next().is_none() && !ch.is_control() {
-        Some(key)
-    } else {
-        None
-    }
+    let ch = single_character(key)?;
+    (!ch.is_control()).then_some(key)
 }
 
 /// The character `ch`'s key types without Shift, which browsers do not report.
@@ -268,8 +263,7 @@ pub(crate) fn command_input(
 ) -> CommandKeyInput {
     let code = event.code();
     let key = event.key();
-    let text = printable_key_text(&key);
-    let has_text = text.is_some();
+    let has_text = printable_key_text(&key).is_some();
     let logical = translate_logical(&key);
     // Unshifted base character for common command shortcuts (e.g. Shift+Ctrl+P).
     let base = match logical {
@@ -303,9 +297,7 @@ pub(crate) fn admitted_text(
     if !dispatch.deliver_text || !pressed || ime_composing || event.is_composing() {
         return None;
     }
-    let key = event.key();
-    let text = printable_key_text(&key)?;
-    Some(text.to_owned())
+    printable_key_text(&event.key()).map(str::to_owned)
 }
 
 /// Whether the browser's default action should be suppressed for `event` so

@@ -16,8 +16,7 @@ fn find(ui: &Runtime, root: &WidgetId, key: &str) -> Result<WidgetId, RuntimeErr
         .ok_or(RuntimeError::Unmounted)
 }
 fn key(ui: &mut Runtime, key: KeyCode) -> Result<(), RuntimeError> {
-    ui.key_input(key, KeyAction::Press)?;
-    ui.key_input(key, KeyAction::Release)?;
+    super::tap(ui, key)?;
     ui.flush(ui.inspect().at)?;
     Ok(())
 }

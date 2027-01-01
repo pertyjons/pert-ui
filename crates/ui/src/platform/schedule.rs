@@ -23,13 +23,16 @@ impl ComponentRecovery {
     }
 
     /// Handles an application-service failure without cancelling a specific
-    /// window's input.
+    /// window's input. Only a component failure may be retried.
     pub(super) fn handle_service(
         &mut self,
         app: &mut crate::app::Running,
         error: AppError,
         now: Duration,
     ) -> Result<Duration, AppError> {
+        if !error.is_component_failure() {
+            return Err(error);
+        }
         let (action, error) = app.handle_error(error)?;
         if action == crate::ErrorAction::Retry
             && let Some(deadline) = self.retry(now)
@@ -135,7 +138,7 @@ fn presentation_deadline(
     earliest(runtime, retry)
 }
 
-fn earliest(first: Option<Duration>, second: Option<Duration>) -> Option<Duration> {
+pub(super) fn earliest(first: Option<Duration>, second: Option<Duration>) -> Option<Duration> {
     match (first, second) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
@@ -184,24 +187,8 @@ impl Runner {
         for window in self.parked.values_mut() {
             window.renderer = None;
         }
-        self.create_renderer()?;
-        let mut ids: Vec<_> = self.parked.keys().copied().collect();
-        for window in self.parked.values_mut() {
-            if let Some(native) = &window.window {
-                window.renderer = Some(
-                    self.current
-                        .renderer
-                        .as_ref()
-                        .ok_or_else(|| AppError::Graphics("missing recovery device".into()))?
-                        .new_surface(native.clone(), 0, 0)
-                        .map_err(AppError::from_renderer)?,
-                );
-            }
-        }
-        if let Some(window) = &self.current.window {
-            ids.push(window.id());
-        }
-        for id in ids {
+        self.create_renderers()?;
+        for id in self.native_ids() {
             if self.select_native(id)? {
                 self.current.device_recreated();
                 self.resize(self.current.size)?;
@@ -259,11 +246,7 @@ impl Runner {
         if event_loop.exiting() || self.error.is_some() {
             return None;
         }
-        let mut ids: Vec<_> = self.parked.keys().copied().collect();
-        if let Some(window) = &self.current.window {
-            ids.push(window.id());
-        }
-        for id in ids {
+        for id in self.native_ids() {
             if event_loop.exiting() || self.error.is_some() {
                 return None;
             }
@@ -282,10 +265,8 @@ impl Runner {
         }
         Some(next)
     }
-    pub(super) fn schedule_current(&mut self, event_loop: &ActiveEventLoop) -> Option<Duration> {
-        if event_loop.exiting() || self.error.is_some() {
-            return None;
-        }
+    /// Schedules the selected window and returns its next deadline.
+    fn schedule_current(&mut self, event_loop: &ActiveEventLoop) -> Option<Duration> {
         // Read on native event turns, never by adding a display-polling timer.
         // Unknown or unusable monitor rates keep the runtime's 60 Hz fallback.
         let rate = self
@@ -309,12 +290,7 @@ impl Runner {
                 }
             }
         }
-        if self.active() && self.current.component_recovery.waiting(now) {
-            next = earliest(next, self.current.component_recovery.retry_at);
-            if let Err(error) = self.app.host.runtime.service_inspection() {
-                return self.fail(event_loop, error.into());
-            }
-        } else if !self.active() {
+        if !self.active() {
             // An occluded, lost or zero-sized window flushes nothing; answer
             // inspection from the last flush so a request is not stranded,
             // and report its captures unavailable rather than leaving them.
@@ -322,6 +298,11 @@ impl Runner {
                 return self.fail(event_loop, error.into());
             }
             self.process_captures();
+        } else if self.current.component_recovery.waiting(now) {
+            next = earliest(next, self.current.component_recovery.retry_at);
+            if let Err(error) = self.app.host.runtime.service_inspection() {
+                return self.fail(event_loop, error.into());
+            }
         } else {
             if self.current.retry_at.is_some_and(|time| time <= now) {
                 self.current.retry_at = None;

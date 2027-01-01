@@ -12,11 +12,11 @@ use crate::{
     wake::WakeRegistration,
 };
 use pert_ui::host::{
-    CommandKeyInput, CursorIcon, DisplayList, HostIntegration, Point, Runtime, WidgetId,
+    CommandKeyInput, CursorIcon, DisplayList, HostIntegration, Modifiers, Point, Runtime, WidgetId,
 };
 use pert_ui::{FocusDirection, RuntimeError};
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, RefCell, RefMut},
     fmt,
     rc::Rc,
     time::Duration,
@@ -65,12 +65,7 @@ impl<S: 'static> WebSession<S> {
     /// re-entrantly while a frame or event is already executing.
     pub fn with_app<R>(&self, f: impl FnOnce(&mut Runtime, &mut S) -> R) -> Option<R> {
         let output = {
-            let Ok(mut session) = self.state.try_borrow_mut() else {
-                return None;
-            };
-            if session.shutdown {
-                return None;
-            }
+            let mut session = open_session(&self.state)?;
             let SessionState {
                 runtime, app_state, ..
             } = &mut *session;
@@ -195,6 +190,17 @@ pub(crate) struct SessionState<S> {
     pub(crate) wake: Option<WakeRegistration>,
 }
 
+/// Borrows the session for a step of its own, unless it has ended or is
+/// already at work.
+pub(crate) fn open_session<S>(
+    state: &RefCell<SessionState<S>>,
+) -> Option<RefMut<'_, SessionState<S>>> {
+    state
+        .try_borrow_mut()
+        .ok()
+        .filter(|session| !session.shutdown)
+}
+
 impl<S> SessionState<S> {
     /// Ends the session and returns the errors of its cleanup; empty when it
     /// already ended.
@@ -247,6 +253,21 @@ impl<S> SessionState<S> {
             return runtime;
         }
         elapsed
+    }
+
+    /// Brings the runtime up to date before it receives the browser's `event`.
+    pub(crate) fn flush_before(&mut self, event: &str) {
+        let now = self.runtime_now();
+        if let Err(error) = self.runtime.flush_windows(now) {
+            log_error(&format!("flush_windows ({event})"), &error);
+        }
+    }
+
+    /// Tells the runtime the modifiers a browser event carries.
+    pub(crate) fn report_modifiers(&mut self, modifiers: Modifiers) {
+        if let Err(error) = self.runtime.native_modifiers(modifiers) {
+            log_error("native_modifiers", &error);
+        }
     }
 
     /// Forgets the held buttons after the runtime's input was cancelled; what

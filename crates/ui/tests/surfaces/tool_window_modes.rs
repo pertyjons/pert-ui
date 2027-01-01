@@ -2,83 +2,19 @@
 //! own native windows, their permissions, change reports and workspace
 //! persistence. Native windows are driven headlessly: the test plays the
 //! host, taking the runtime's presentation requests and committing them.
+use super::tool_window_helpers::*;
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
-
-fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
-}
-
-fn flush(ui: &mut Runtime) {
-    ui.flush(ui.now()).unwrap();
-}
-
-fn button(key: &str) -> Element {
-    Element::new(key, Button::new(key, |_| Ok(())))
-}
-
-fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
-    ui.find_descendant(root, key)
-        .unwrap()
-        .unwrap_or_else(|| panic!("{key} is not mounted"))
-}
-
-fn shown(ui: &Runtime, key: &str) -> bool {
-    ui.inspect()
-        .components
-        .iter()
-        .any(|component| component.key == key && component.visible)
-}
-
-fn property(ui: &Runtime, key: &str, name: &str) -> InspectValue {
-    ui.inspect()
-        .components
-        .into_iter()
-        .find(|component| component.key == key)
-        .unwrap_or_else(|| panic!("no component keyed {key}"))
-        .details
-        .properties
-        .remove(name)
-        .unwrap_or_else(|| panic!("{key} has no {name}"))
-}
 
 fn text(ui: &Runtime, key: &str, name: &str) -> String {
     match property(ui, key, name) {
         InspectValue::Text(text) => text,
         other => panic!("{name} is {other:?}"),
     }
-}
-
-fn press(ui: &mut Runtime, code: KeyCode) {
-    ui.key_input(code, KeyAction::Press).unwrap();
-    ui.key_input(code, KeyAction::Release).unwrap();
-    flush(ui);
-}
-
-fn child_rect(ui: &Runtime, layout: &WidgetId, key: &str) -> Rect {
-    let child = ui
-        .children(layout)
-        .unwrap()
-        .into_iter()
-        .find(|child| ui.key(child).unwrap() == key)
-        .unwrap_or_else(|| panic!("{key} is not a child"));
-    ui.bounds(&child).unwrap().unwrap()
-}
-
-fn child(ui: &Runtime, layout: &WidgetId, key: &str) -> WidgetId {
-    ui.children(layout)
-        .unwrap()
-        .into_iter()
-        .find(|child| ui.key(child).unwrap() == key)
-        .unwrap_or_else(|| panic!("{key} is not a child"))
 }
 
 fn window(key: &str) -> ToolWindow {
@@ -91,14 +27,6 @@ fn layout() -> ToolWindowLayout {
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .window(window("files"))
         .window(window("search"))
-}
-
-fn logged(layout: ToolWindowLayout, log: &Log) -> ToolWindowLayout {
-    let log = log.clone();
-    layout.on_change(move |_, change| {
-        log.borrow_mut().push(change.clone());
-        Ok(())
-    })
 }
 
 /// The names of the visible menu's items and whether each is enabled.
@@ -117,14 +45,6 @@ fn menu_items(ui: &Runtime) -> Vec<(String, bool)> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-fn open_options(ui: &mut Runtime, root: &WidgetId, panel: &str) {
-    let options = find(ui, &find(ui, root, panel), "options");
-    let trigger = find(ui, &options, "button");
-    ui.focus(&trigger).unwrap();
-    flush(ui);
-    press(ui, KeyCode::Enter);
 }
 
 fn choose(ui: &mut Runtime, name: &str) {

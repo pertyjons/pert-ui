@@ -4,10 +4,7 @@ use pert_ui::*;
 use support::{frame, widget};
 
 fn ui(width: f32, height: f32) -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(width, height)
 }
 fn bounds(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
     ui.bounds(&widget(ui, root, key)).unwrap().unwrap()

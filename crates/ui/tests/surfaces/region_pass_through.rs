@@ -16,10 +16,7 @@ const DIVIDER: [f32; 2] = [204.0, 300.0];
 const CENTER: [f32; 2] = [500.0, 400.0];
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(800.0, 600.0)
 }
 fn at([x, y]: [f32; 2]) -> Point {
     Point::new(x, y).unwrap()

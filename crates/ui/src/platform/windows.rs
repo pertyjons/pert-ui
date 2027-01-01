@@ -29,19 +29,26 @@ impl Runner {
         Ok(true)
     }
     fn select_root(&mut self, root: &crate::NativeWindowId) -> Result<(), AppError> {
-        let native = if self.current.root == *root {
-            self.current.window.as_ref().map(|w| w.id())
-        } else {
-            self.parked
-                .iter()
-                .find(|(_, w)| w.root == *root)
-                .map(|(id, _)| *id)
-        }
-        .ok_or(RuntimeError::Unmounted)?;
+        let native = self
+            .native_window(root)
+            .ok_or(RuntimeError::Unmounted)?
+            .id();
         if !self.select_native(native)? {
             return Err(RuntimeError::Unmounted.into());
         }
         Ok(())
+    }
+    /// The native window that presents `root`, open in the runtime or not.
+    fn native_window(&self, root: &crate::NativeWindowId) -> Option<&Arc<Window>> {
+        self.states()
+            .find(|state| state.root == *root)
+            .and_then(|state| state.window.as_ref())
+    }
+    /// The native window of a root that is still open, for a request to act on.
+    fn open_window(&self, root: &crate::NativeWindowId) -> Result<&Arc<Window>, RuntimeError> {
+        self.native_window(root)
+            .filter(|_| self.app.host.runtime.contains_window(root))
+            .ok_or(RuntimeError::Unmounted)
     }
     pub(super) fn retire_windows(&mut self) -> Result<(), AppError> {
         if !self.app.host.runtime.contains_window(&self.current.root) {
@@ -54,57 +61,67 @@ impl Runner {
         );
         Ok(())
     }
+    /// Moves `view` into a native window of its own, created with its surface
+    /// before the runtime commits the move.
+    fn detach(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        view: &WidgetId,
+        options: &crate::NativeWindowOptions,
+    ) -> Result<crate::PresentationStatus, crate::WindowError> {
+        use crate::WindowError;
+        let source = self.app.host.runtime.window_of(view)?;
+        self.app.host.runtime.select_window(&source)?;
+        // A release may select a previously inactive tab before requesting
+        // native movement. Apply that retained visibility transition first.
+        self.app.host.runtime.flush(self.runtime_now())?;
+        let prepared = self
+            .app
+            .host
+            .runtime
+            .prepare_detach(view, options.clone())?;
+        let size = options.initial_size();
+        let window = Arc::new(
+            event_loop
+                .create_window(
+                    Window::default_attributes()
+                        .with_title(options.title())
+                        .with_inner_size(LogicalSize::new(size.width(), size.height())),
+                )
+                .map_err(|error| WindowError::Creation(error.to_string()))?,
+        );
+        let size = window.inner_size();
+        let renderer = self
+            .current
+            .renderer
+            .as_ref()
+            .ok_or_else(|| WindowError::Surface("GPU is suspended".into()))?
+            .new_surface(window.clone(), size.width, size.height)
+            .map_err(|error| WindowError::Surface(error.to_string()))?;
+        let viewport = Viewport::from_physical(
+            PhysicalExtent::new(size.width, size.height),
+            window.scale_factor(),
+        )?;
+        let root = self.app.host.runtime.commit_detach(prepared)?;
+        self.app.host.runtime.set_viewport(viewport)?;
+        let mut native = NativeState::new(root.clone());
+        native.size = size;
+        native.window = Some(window.clone());
+        native.renderer = Some(renderer);
+        native
+            .apply_visibility(&mut self.app.host.runtime, native.shown())
+            .map_err(|error| window_failure(&error))?;
+        self.parked.insert(window.id(), native);
+        Ok(crate::PresentationStatus::Presented(root))
+    }
     fn presentation_action(
         &mut self,
         event_loop: &ActiveEventLoop,
         action: &crate::PresentationAction,
     ) -> Result<crate::PresentationStatus, crate::WindowError> {
-        use crate::{PresentationAction, PresentationStatus, WindowError};
+        use crate::{PresentationAction, PresentationStatus};
         match action {
-            PresentationAction::Detach { view, options } => {
-                let source = self.app.host.runtime.window_of(view)?;
-                self.app.host.runtime.select_window(&source)?;
-                // A release may select a previously inactive tab before requesting
-                // native movement. Apply that retained visibility transition first.
-                self.app.host.runtime.flush(self.runtime_now())?;
-                let prepared = self
-                    .app
-                    .host
-                    .runtime
-                    .prepare_detach(view, options.clone())?;
-                let size = options.initial_size();
-                let window = Arc::new(
-                    event_loop
-                        .create_window(
-                            Window::default_attributes()
-                                .with_title(options.title())
-                                .with_inner_size(LogicalSize::new(size.width(), size.height())),
-                        )
-                        .map_err(|error| WindowError::Creation(error.to_string()))?,
-                );
-                let size = window.inner_size();
-                let renderer = self
-                    .current
-                    .renderer
-                    .as_ref()
-                    .ok_or_else(|| WindowError::Surface("GPU is suspended".into()))?
-                    .new_surface(window.clone(), size.width, size.height)
-                    .map_err(|error| WindowError::Surface(error.to_string()))?;
-                let scale = window.scale_factor();
-                let viewport =
-                    Viewport::from_physical(PhysicalExtent::new(size.width, size.height), scale)?;
-                let root = self.app.host.runtime.commit_detach(prepared)?;
-                self.app.host.runtime.set_viewport(viewport)?;
-                let mut native = NativeState::new(root.clone());
-                native.size = size;
-                native.window = Some(window.clone());
-                native.renderer = Some(renderer);
-                native
-                    .apply_visibility(&mut self.app.host.runtime, native.shown())
-                    .map_err(|error| window_failure(&error))?;
-                self.parked.insert(window.id(), native);
-                Ok(PresentationStatus::Presented(root))
-            }
+            PresentationAction::Detach { view, options } => self.detach(event_loop, view, options),
             PresentationAction::Redock(root) => {
                 self.app.host.runtime.redock(root)?;
                 Ok(PresentationStatus::Presented(
@@ -113,34 +130,11 @@ impl Runner {
             }
             PresentationAction::Close(_) => Err(RuntimeError::StalePresentation.into()),
             PresentationAction::Retitle { window, title } => {
-                let native = if self.current.root == *window {
-                    self.current.window.as_ref()
-                } else {
-                    self.parked
-                        .values()
-                        .find(|native| native.root == *window)
-                        .and_then(|native| native.window.as_ref())
-                }
-                .ok_or(RuntimeError::Unmounted)?;
-                if !self.app.host.runtime.contains_window(window) {
-                    return Err(RuntimeError::Unmounted.into());
-                }
-                native.set_title(title);
+                self.open_window(window)?.set_title(title);
                 Ok(PresentationStatus::Presented(window.clone()))
             }
             PresentationAction::Activate(root) => {
-                let native = if self.current.root == *root {
-                    self.current.window.as_ref()
-                } else {
-                    self.parked
-                        .values()
-                        .find(|native| native.root == *root)
-                        .and_then(|native| native.window.as_ref())
-                }
-                .ok_or(RuntimeError::Unmounted)?;
-                if !self.app.host.runtime.contains_window(root) {
-                    return Err(RuntimeError::Unmounted.into());
-                }
+                let native = self.open_window(root)?;
                 #[cfg(target_os = "linux")]
                 {
                     let _ = native;
@@ -216,27 +210,24 @@ pub(super) struct PendingClose {
     requests: Vec<crate::PresentationRequest>,
 }
 impl Runner {
+    /// Closes `window`, whose close was accepted: the main window ends the
+    /// application, a detached one only itself unless the runtime refuses.
     fn apply_close(
         &mut self,
         event_loop: &ActiveEventLoop,
         window: &crate::NativeWindowId,
-        accepted: bool,
     ) -> Result<crate::PresentationStatus, AppError> {
-        if !accepted {
-            return Ok(crate::PresentationStatus::CloseRejected);
-        }
         self.select_root(window)?;
         if *window == self.app.host.runtime.primary_window() {
             event_loop.exit();
-            Ok(crate::PresentationStatus::Closed)
-        } else {
-            if let Some(refusal) = self.app.host.runtime.detached_close_refusal() {
-                return Ok(crate::PresentationStatus::Failed(refusal.into()));
-            }
-            let status = self.app.host.runtime.close_detached_window()?;
-            self.retire_windows()?;
-            Ok(status)
+            return Ok(crate::PresentationStatus::Closed);
         }
+        if let Some(refusal) = self.app.host.runtime.detached_close_refusal() {
+            return Ok(crate::PresentationStatus::Failed(refusal.into()));
+        }
+        let status = self.app.host.runtime.close_detached_window()?;
+        self.retire_windows()?;
+        Ok(status)
     }
     pub(super) fn begin_close(
         &mut self,
@@ -271,6 +262,7 @@ impl Runner {
             }
             return Ok(());
         }
+        let requests: Vec<_> = request.into_iter().collect();
         // The close supersedes what an affected window recorded to focus on
         // reactivation, whatever the decision.
         let affected = crate::app::close::affected_roots(&self.app.host.runtime, &window);
@@ -281,10 +273,7 @@ impl Runner {
         let now = self.runtime_now();
         // Settling could retry a backing-off window's update before its
         // deadline, so while any window backs off nothing is flushed.
-        let settle = !backing_off(
-            std::iter::once(&self.current).chain(self.parked.values()),
-            now,
-        );
+        let settle = !backing_off(self.states(), now);
         let admission =
             crate::app::close::prepare_close(&mut self.app.host.runtime, &affected, settle, now)
                 .map_err(AppError::from)
@@ -294,44 +283,38 @@ impl Runner {
                 });
         let (released, admission) = match admission {
             Ok(admission) => admission,
-            Err(error) => {
-                return self.finish_close_requests(request.into_iter().collect(), Err(error));
-            }
+            Err(error) => return self.finish_close_requests(requests, Err(error)),
         };
-        let accepted = match admission {
-            crate::NativeCloseAction::Close => true,
+        match admission {
+            crate::NativeCloseAction::Close => {}
             crate::NativeCloseAction::KeepOpen => {
                 // The window stays open whether or not focus comes back; a
                 // failure to restore it goes to error recovery afterwards.
                 let restored =
                     crate::app::close::restore_focus(&mut self.app.host.runtime, released);
-                self.finish_close_requests(
-                    request.into_iter().collect(),
-                    Ok(crate::PresentationStatus::CloseRejected),
-                )?;
+                self.finish_close_requests(requests, Ok(crate::PresentationStatus::CloseRejected))?;
                 return restored.map_err(AppError::from);
             }
             crate::NativeCloseAction::Defer(decision) => {
                 if let Err(error) = self.app.host.runtime.read_signal(&decision) {
-                    return self
-                        .finish_close_requests(request.into_iter().collect(), Err(error.into()));
+                    return self.finish_close_requests(requests, Err(error.into()));
                 }
                 self.closing.push(PendingClose {
                     window,
                     decision,
-                    requests: request.into_iter().collect(),
+                    requests,
                 });
                 return Ok(());
             }
-        };
-        let result = self.apply_close(event_loop, &window, accepted);
+        }
+        let result = self.apply_close(event_loop, &window);
         let restored = if matches!(result, Ok(crate::PresentationStatus::Failed(_))) {
             // The window stays open, as after `KeepOpen`.
             crate::app::close::restore_focus(&mut self.app.host.runtime, released)
         } else {
             Ok(())
         };
-        self.finish_close_requests(request.into_iter().collect(), result)?;
+        self.finish_close_requests(requests, result)?;
         restored.map_err(AppError::from)
     }
     /// Completes `requests` with the outcome of a close, then reports a refused
@@ -384,9 +367,12 @@ impl Runner {
                 index += 1;
                 continue;
             };
-            let accepted = action == crate::WindowCloseAction::Close;
             let pending = self.closing.remove(index);
-            let result = self.apply_close(event_loop, &pending.window, accepted);
+            let result = if action == crate::WindowCloseAction::Close {
+                self.apply_close(event_loop, &pending.window)
+            } else {
+                Ok(crate::PresentationStatus::CloseRejected)
+            };
             self.finish_close_requests(pending.requests, result)?;
         }
         Ok(())

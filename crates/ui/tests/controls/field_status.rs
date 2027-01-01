@@ -6,10 +6,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use support::{colored, find};
 
 fn ui() -> Runtime {
-    let ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
-        .unwrap();
-    ui
+    crate::support::sized_runtime(400.0, 400.0)
 }
 fn draw(ui: &mut Runtime) -> DisplayList {
     ui.flush(Duration::ZERO).unwrap();

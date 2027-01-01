@@ -328,9 +328,7 @@ impl<S: 'static> HeadlessApp<S> {
             }
             Ok(action)
         });
-        if runtime.contains_window(&previous) {
-            runtime.select_window(&previous)?;
-        }
+        close::reselect(runtime, &previous)?;
         decided
     }
 

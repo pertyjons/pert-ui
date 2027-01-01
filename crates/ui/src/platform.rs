@@ -16,15 +16,14 @@ pub(super) fn noto_fonts() -> crate::FontSource {
 use crate::app::Running;
 use crate::host::HostIntegration;
 use crate::{App, AppError, KeyAction, PhysicalExtent, RuntimeError, Viewport, WidgetId};
-use presenter::Presenter;
-use presenter::{Frame, Notice};
+use presenter::{Frame, Notice, Presenter, RenderError};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::{LogicalSize, PhysicalSize},
+    dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::{ElementState, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     window::{Window, WindowId},
@@ -36,7 +35,9 @@ mod motion;
 pub(crate) mod presenter;
 mod schedule;
 mod windows;
-use schedule::{ComponentRecovery, DeviceRecovery, SurfaceRetries, reselect, settled_scene};
+use schedule::{
+    ComponentRecovery, DeviceRecovery, SurfaceRetries, earliest, reselect, settled_scene,
+};
 use windows::PendingClose;
 
 struct GpuEvent {
@@ -195,38 +196,37 @@ impl Runner {
         }
     }
     fn sync_ime(&mut self) {
-        let state = self.app.host.runtime.text_input_state();
-        if let Some(window) = &self.current.window {
-            if self.current.ime.reconcile(&self.app.host.runtime) {
-                self.current.ime_area = None;
-                window.set_ime_allowed(false);
-                window.set_ime_allowed(self.current.ime.wanted());
-            }
-            if let Some((_, state)) = state {
-                let [x, y, w, h] = state.caret.values();
-                let scale = self.app.host.runtime.viewport().scale();
-                if self.current.ime_area == Some((state.caret, scale)) {
-                    return;
-                }
-                self.current.ime_area = Some((state.caret, scale));
-                window.set_ime_cursor_area(
-                    winit::dpi::PhysicalPosition::new(f64::from(x) * scale, f64::from(y) * scale),
-                    winit::dpi::PhysicalSize::new(f64::from(w) * scale, f64::from(h) * scale),
-                );
-            }
+        let runtime = &self.app.host.runtime;
+        let Some(window) = &self.current.window else {
+            return;
+        };
+        let input = runtime.text_input_state();
+        if self.current.ime.reconcile(runtime) {
+            self.current.ime_area = None;
+            window.set_ime_allowed(false);
+            window.set_ime_allowed(self.current.ime.wanted());
         }
+        let Some((_, state)) = input else {
+            return;
+        };
+        let scale = runtime.viewport().scale();
+        if self.current.ime_area == Some((state.caret, scale)) {
+            return;
+        }
+        self.current.ime_area = Some((state.caret, scale));
+        let [x, y, w, h] = state.caret.values();
+        window.set_ime_cursor_area(
+            PhysicalPosition::new(f64::from(x) * scale, f64::from(y) * scale),
+            PhysicalSize::new(f64::from(w) * scale, f64::from(h) * scale),
+        );
     }
     fn native_key(&mut self, event: winit::event::KeyEvent) -> Result<(), AppError> {
-        let action = if event.state == ElementState::Pressed {
-            if event.repeat {
-                KeyAction::Repeat
-            } else {
-                KeyAction::Press
-            }
-        } else {
-            KeyAction::Release
-        };
         use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+        let action = match (event.state, event.repeat) {
+            (ElementState::Pressed, false) => KeyAction::Press,
+            (ElementState::Pressed, true) => KeyAction::Repeat,
+            (ElementState::Released, _) => KeyAction::Release,
+        };
         let text = event.text.as_deref();
         let dispatch = self
             .app
@@ -268,18 +268,17 @@ impl Runner {
         self.current.occluded = occluded;
         self.current.surface_blocked = false;
         self.sync_visibility()?;
-        if !occluded {
-            self.current.dirty = true;
+        if occluded {
+            // The hide above released focus.
+            return Ok(());
         }
-        if occluded || backing_off {
-            // A hide released focus above; a shown window restores it once
-            // the backoff ends, in its next redraw.
-            Ok(())
-        } else if self.current.window_focused && self.current.presentable() {
-            self.focus(true)
-        } else {
-            Ok(())
+        self.current.dirty = true;
+        // While backing off, focus returns once the backoff ends, in the
+        // window's next redraw.
+        if !backing_off && self.current.window_focused && self.active() {
+            self.return_focus()?;
         }
+        Ok(())
     }
     fn window_focused(&mut self, focused: bool, backing_off: bool) -> Result<(), AppError> {
         if self
@@ -336,93 +335,69 @@ impl Runner {
         self.current.motion.send(&mut self.app.host.runtime, kind)?;
         Ok(())
     }
-    fn fail(&mut self, event_loop: &ActiveEventLoop, mut error: AppError) -> Option<Duration> {
-        if error.is_component_failure() {
-            self.current.motion.discard();
-            let result =
-                self.current
-                    .component_recovery
-                    .handle(&mut self.app, error, self.start.elapsed());
-            self.sync_ime();
-            match result {
-                Ok(deadline) => {
-                    self.current.dirty = true;
-                    event_loop.set_control_flow(
-                        self.start
-                            .checked_add(deadline)
-                            .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
-                    );
-                    return Some(deadline);
-                }
-                Err(failure) => error = failure,
-            }
+    fn fail(&mut self, event_loop: &ActiveEventLoop, error: AppError) -> Option<Duration> {
+        if !error.is_component_failure() {
+            return self.retry_or_exit(event_loop, Err(error));
         }
-        if self.error.is_none() {
-            self.error = Some(error);
+        self.current.motion.discard();
+        let outcome =
+            self.current
+                .component_recovery
+                .handle(&mut self.app, error, self.start.elapsed());
+        self.sync_ime();
+        if outcome.is_ok() {
+            self.current.dirty = true;
         }
-        event_loop.exit();
-        None
+        self.retry_or_exit(event_loop, outcome)
     }
     /// Handles a failure from the leading command/window-lifecycle chain in
     /// `schedule_windows`, using its own backoff so a retryable failure waits
     /// out its delay rather than immediately re-running on the second pass of
     /// `about_to_wait`.
-    fn fail_commands(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        mut error: AppError,
-    ) -> Option<Duration> {
-        if error.is_component_failure() {
-            match self
-                .command_recovery
-                .handle_service(&mut self.app, error, self.start.elapsed())
-            {
-                Ok(deadline) => {
-                    event_loop.set_control_flow(
-                        self.start
-                            .checked_add(deadline)
-                            .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
-                    );
-                    return Some(deadline);
-                }
-                Err(failure) => error = failure,
-            }
-        }
-        if self.error.is_none() {
-            self.error = Some(error);
-        }
-        event_loop.exit();
-        None
+    fn fail_commands(&mut self, event_loop: &ActiveEventLoop, error: AppError) -> Option<Duration> {
+        let now = self.start.elapsed();
+        let outcome = self
+            .command_recovery
+            .handle_service(&mut self.app, error, now);
+        self.retry_or_exit(event_loop, outcome)
     }
     /// Handles a failure from application-wide service work (mailboxes,
     /// intervals, background tasks) using its own backoff independent of any
     /// window's `ComponentRecovery`.
-    fn fail_service(
+    fn fail_service(&mut self, event_loop: &ActiveEventLoop, error: AppError) -> Option<Duration> {
+        let now = self.start.elapsed();
+        let outcome = self
+            .service_recovery
+            .handle_service(&mut self.app, error, now);
+        self.retry_or_exit(event_loop, outcome)
+    }
+    /// Ends the handling of a failure: waits for the retry deadline recovery
+    /// gave, which it returns, or keeps the first terminal error and exits.
+    fn retry_or_exit(
         &mut self,
         event_loop: &ActiveEventLoop,
-        mut error: AppError,
+        outcome: Result<Duration, AppError>,
     ) -> Option<Duration> {
-        if error.is_component_failure() {
-            match self
-                .service_recovery
-                .handle_service(&mut self.app, error, self.start.elapsed())
-            {
-                Ok(deadline) => {
-                    event_loop.set_control_flow(
-                        self.start
-                            .checked_add(deadline)
-                            .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
-                    );
-                    return Some(deadline);
-                }
-                Err(failure) => error = failure,
+        match outcome {
+            Ok(deadline) => {
+                self.wait_until(event_loop, Some(deadline));
+                Some(deadline)
+            }
+            Err(error) => {
+                self.error.get_or_insert(error);
+                event_loop.exit();
+                None
             }
         }
-        if self.error.is_none() {
-            self.error = Some(error);
-        }
-        event_loop.exit();
-        None
+    }
+    /// Lets the event loop sleep until `deadline`, or until the next event
+    /// without one.
+    fn wait_until(&self, event_loop: &ActiveEventLoop, deadline: Option<Duration>) {
+        event_loop.set_control_flow(
+            deadline
+                .and_then(|time| self.start.checked_add(time))
+                .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
+        );
     }
     fn active(&self) -> bool {
         self.current.presentable()
@@ -437,10 +412,7 @@ impl Runner {
     /// Moves the pointer to a native physical position. Motion is coalesced
     /// and delivered before the next discrete input, on the next scheduling
     /// turn, or in the next redraw; it requests no presentation by itself.
-    fn cursor_moved(
-        &mut self,
-        position: winit::dpi::PhysicalPosition<f64>,
-    ) -> Result<(), AppError> {
+    fn cursor_moved(&mut self, position: PhysicalPosition<f64>) -> Result<(), AppError> {
         self.current.pointer_moved(&self.app.host.runtime, position);
         Ok(())
     }
@@ -456,6 +428,25 @@ impl Runner {
         }
         self.current.cursor = Some(icon);
         window.set_cursor(native_cursor(icon));
+    }
+    /// Creates the selected window's renderer and one for every parked window,
+    /// which share its GPU device or software context.
+    fn create_renderers(&mut self) -> Result<(), AppError> {
+        self.create_renderer()?;
+        for state in self.parked.values_mut() {
+            let Some(window) = &state.window else {
+                continue;
+            };
+            let renderer = self
+                .current
+                .renderer
+                .as_ref()
+                .ok_or_else(|| AppError::Graphics("no GPU device to share".into()))?
+                .new_surface(window.clone(), 0, 0)
+                .map_err(AppError::from_renderer)?;
+            state.renderer = Some(renderer);
+        }
+        Ok(())
     }
     fn create_renderer(&mut self) -> Result<(), AppError> {
         let Some(window) = self.current.window.clone() else {
@@ -533,7 +524,7 @@ impl Runner {
             return Ok(());
         }
         if self.current.window_focused && self.current.restore_focus.is_some() {
-            self.focus(true)?;
+            self.return_focus()?;
             // Its flush may have retired this window, whose motion then
             // belongs to no other.
             if self.reselect_current()?.is_none() {
@@ -600,34 +591,22 @@ impl Runner {
             return;
         }
         let now = self.start.elapsed();
-        let flushed = !self
-            .app
-            .host
-            .runtime
-            .next_deadline()
-            .is_some_and(|time| time <= now);
+        let presentable = self.active();
+        let runtime = &mut self.app.host.runtime;
+        let flushed = runtime.next_deadline().is_none_or(|time| time > now);
         for job in jobs {
             if job.window() != self.current.root.id() {
-                let known = self
-                    .app
-                    .host
-                    .runtime
+                let known = runtime
                     .native_windows()
                     .iter()
                     .any(|root| root.id() == job.window());
                 if !known {
-                    self.app
-                        .host
-                        .runtime
-                        .complete_capture(&job, Err(crate::CaptureError::UnknownTarget));
+                    runtime.complete_capture(&job, Err(crate::CaptureError::UnknownTarget));
                 }
                 continue;
             }
-            if !self.active() {
-                self.app
-                    .host
-                    .runtime
-                    .complete_capture(&job, Err(crate::CaptureError::SurfaceUnavailable));
+            if !presentable {
+                runtime.complete_capture(&job, Err(crate::CaptureError::SurfaceUnavailable));
                 continue;
             }
             if !flushed {
@@ -637,17 +616,17 @@ impl Runner {
             // Painting the capture takes the window's damage, so the window
             // keeps it for its next presentation; otherwise the screen would
             // go on showing the content from before the change.
-            self.current.dirty |= self.app.host.runtime.needs_paint();
-            let frame = match self.app.host.runtime.capture_scene(&job) {
-                Ok(scene) => match &mut self.current.renderer {
+            self.current.dirty |= runtime.needs_paint();
+            let renderer = &mut self.current.renderer;
+            let frame = runtime
+                .capture_scene(&job)
+                .and_then(|scene| match renderer {
                     Some(renderer) => renderer
                         .render_offscreen(scene)
                         .map_err(capture_render_error),
                     None => Err(crate::CaptureError::SurfaceUnavailable),
-                },
-                Err(error) => Err(error),
-            };
-            self.app.host.runtime.complete_capture(&job, frame);
+                });
+            runtime.complete_capture(&job, frame);
         }
     }
     /// Delivers queued pointer motion with `modifiers`, which a cancellation
@@ -658,65 +637,102 @@ impl Runner {
         self.current.motion.flush(runtime)?;
         Ok(())
     }
-    fn focus(&mut self, focused: bool) -> Result<(), AppError> {
-        self.current.focus(&mut self.app.host.runtime, focused)
+    fn return_focus(&mut self) -> Result<(), AppError> {
+        self.current.return_focus(&mut self.app.host.runtime)
+    }
+    /// The state of every native window, the selected one first.
+    fn states(&self) -> impl Iterator<Item = &NativeState> {
+        std::iter::once(&self.current).chain(self.parked.values())
+    }
+    /// The native windows to visit in turn: the parked ones, then the one
+    /// selected when the visit starts.
+    fn native_ids(&self) -> Vec<WindowId> {
+        self.parked
+            .keys()
+            .copied()
+            .chain(self.current.window.as_ref().map(|window| window.id()))
+            .collect()
+    }
+    /// Creates the application's first native window and its renderer.
+    fn open_main_window(&mut self, event_loop: &ActiveEventLoop) -> Result<(), AppError> {
+        let window = Arc::new(
+            event_loop
+                .create_window(main_window_attributes(
+                    &self.app.host.title,
+                    &self.app.host.window,
+                ))
+                .map_err(|e| AppError::Window(e.to_string()))?,
+        );
+        self.current.size = window.inner_size();
+        self.current.window = Some(window);
+        self.current.occluded = false;
+        self.current.surface_blocked = false;
+        self.current.exposed = false;
+        self.create_renderer()?;
+        self.resize(self.current.size)
+    }
+    /// Gives every native window a renderer again after a suspension.
+    fn resume_surfaces(&mut self) -> Result<(), AppError> {
+        self.create_renderers()?;
+        for id in self.native_ids() {
+            if self.select_native(id)? {
+                self.resize(self.current.size)?;
+            }
+        }
+        Ok(())
+    }
+    /// Releases one window's surface, which hides its content.
+    fn suspend_window(&mut self, id: WindowId) -> Result<(), AppError> {
+        if !self.select_native(id)? {
+            return Ok(());
+        }
+        self.current.window_focused = false;
+        self.current.renderer = None;
+        self.sync_visibility()?;
+        self.current.retry_at = None;
+        self.current.redraw_pending = false;
+        Ok(())
+    }
+    /// Brings the runtime up to date before it receives `event`: the motion
+    /// that came before it, the updates due and the held modifiers, each for
+    /// the events that depend on it. Returns whether the event is still to be
+    /// delivered.
+    fn settle_before(
+        &mut self,
+        event: &WindowEvent,
+        earlier_modifiers: HeldModifiers,
+    ) -> Result<bool, AppError> {
+        // Button, wheel and leave boundaries flush through `pointer`.
+        // Focus loss must release input before a failed pending update can exit.
+        if flushes_motion_first(event) {
+            self.flush_motion(earlier_modifiers)?;
+        }
+        if flushes_updates_first(event) {
+            // The flush before input may run callbacks that select another
+            // window or retire this one; the input belongs to this window or
+            // to none. A key release still reaches the runtime, whose
+            // pressed-key state is shared by every window, so the key does
+            // not stay pressed; a release no gesture owns commits nothing.
+            self.app.host.runtime.flush(self.runtime_now())?;
+            if self.reselect_current()?.is_none() && !is_key_release(event) {
+                return Ok(false);
+            }
+        }
+        if reads_modifiers(event) {
+            self.modifiers.restate(&mut self.app.host.runtime)?;
+        }
+        Ok(true)
     }
 }
 impl ApplicationHandler<UserEvent> for Runner {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.current.window.is_some() {
-            if self.current.renderer.is_none() {
-                let result = (|| {
-                    self.create_renderer()?;
-                    let mut ids: Vec<_> = self.parked.keys().copied().collect();
-                    for state in self.parked.values_mut() {
-                        if let Some(window) = &state.window {
-                            state.renderer = Some(
-                                self.current
-                                    .renderer
-                                    .as_ref()
-                                    .ok_or_else(|| {
-                                        AppError::Graphics("missing resumed GPU".into())
-                                    })?
-                                    .new_surface(window.clone(), 0, 0)
-                                    .map_err(AppError::from_renderer)?,
-                            );
-                        }
-                    }
-                    if let Some(window) = &self.current.window {
-                        ids.push(window.id());
-                    }
-                    for id in ids {
-                        if self.select_native(id)? {
-                            self.resize(self.current.size)?;
-                            self.current.dirty = true;
-                        }
-                    }
-                    Ok(())
-                })();
-                if let Err(error) = result {
-                    self.fail(event_loop, error);
-                }
-            }
-            return;
-        }
-        let result = (|| {
-            let window = Arc::new(
-                event_loop
-                    .create_window(main_window_attributes(
-                        &self.app.host.title,
-                        &self.app.host.window,
-                    ))
-                    .map_err(|e| AppError::Window(e.to_string()))?,
-            );
-            self.current.size = window.inner_size();
-            self.current.window = Some(window);
-            self.current.occluded = false;
-            self.current.surface_blocked = false;
-            self.current.exposed = false;
-            self.create_renderer()?;
-            self.resize(self.current.size)
-        })();
+        let result = if self.current.window.is_none() {
+            self.open_main_window(event_loop)
+        } else if self.current.renderer.is_none() {
+            self.resume_surfaces()
+        } else {
+            Ok(())
+        };
         if let Err(error) = result {
             self.fail(event_loop, error);
         }
@@ -724,23 +740,8 @@ impl ApplicationHandler<UserEvent> for Runner {
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
         // Desktop windows retain native identity; release every surface before
         // suspension and rebuild them on the next resume using one GPU context.
-        let mut ids: Vec<_> = self.parked.keys().copied().collect();
-        if let Some(window) = &self.current.window {
-            ids.push(window.id());
-        }
-        for id in ids {
-            let result = (|| {
-                if !self.select_native(id)? {
-                    return Ok(());
-                }
-                self.current.window_focused = false;
-                self.current.renderer = None;
-                self.sync_visibility()?;
-                self.current.retry_at = None;
-                self.current.redraw_pending = false;
-                Ok(())
-            })();
-            if let Err(error) = result {
+        for id in self.native_ids() {
+            if let Err(error) = self.suspend_window(id) {
                 self.fail(event_loop, error);
             }
         }
@@ -763,58 +764,15 @@ impl ApplicationHandler<UserEvent> for Runner {
             .current
             .component_recovery
             .waiting(self.start.elapsed());
-        if backing_off
-            && !matches!(
-                event,
-                WindowEvent::CloseRequested
-                    | WindowEvent::Resized(_)
-                    | WindowEvent::ScaleFactorChanged { .. }
-                    | WindowEvent::Occluded(_)
-                    | WindowEvent::Focused(_)
-                    | WindowEvent::RedrawRequested
-            )
-        {
+        if backing_off && !handled_while_backing_off(&event) {
             self.current
                 .note_undelivered(&self.app.host.runtime, &event);
             return;
         }
-        // Button, wheel and leave boundaries flush through `pointer` below.
-        // Focus loss must release input before a failed pending update can exit.
-        if flushes_motion_first(&event)
-            && !backing_off
-            && let Err(error) = self.flush_motion(earlier_modifiers)
-        {
-            self.current
-                .note_undelivered(&self.app.host.runtime, &event);
-            self.fail(event_loop, error);
-            return;
-        }
-        if matches!(
-            event,
-            WindowEvent::KeyboardInput { .. }
-                | WindowEvent::Ime(_)
-                | WindowEvent::MouseInput { .. }
-                | WindowEvent::MouseWheel { .. }
-                | WindowEvent::PinchGesture { .. }
-                | WindowEvent::Focused(true)
-        ) && !backing_off
-        {
-            // The flush before input may run callbacks that select another
-            // window or retire this one; the input belongs to this window or
-            // to none. A key release still reaches the runtime, whose
-            // pressed-key state is shared by every window, so the key does
-            // not stay pressed; a release no gesture owns commits nothing.
-            match self
-                .app
-                .host
-                .runtime
-                .flush(self.runtime_now())
-                .map_err(AppError::from)
-                .and_then(|_| self.reselect_current())
-            {
-                Ok(Some(_)) => {}
-                Ok(None) if is_key_release(&event) => {}
-                Ok(None) => return,
+        if !backing_off {
+            match self.settle_before(&event, earlier_modifiers) {
+                Ok(true) => {}
+                Ok(false) => return,
                 Err(error) => {
                     self.current
                         .note_undelivered(&self.app.host.runtime, &event);
@@ -822,13 +780,6 @@ impl ApplicationHandler<UserEvent> for Runner {
                     return;
                 }
             }
-        }
-        if reads_modifiers(&event)
-            && !backing_off
-            && let Err(error) = self.modifiers.restate(&mut self.app.host.runtime)
-        {
-            self.fail(event_loop, error.into());
-            return;
         }
         let result = match event {
             WindowEvent::CloseRequested => {
@@ -865,15 +816,12 @@ impl ApplicationHandler<UserEvent> for Runner {
         if event.generation != self.generation || self.current.renderer.is_none() {
             return;
         }
-        match event.notice {
-            Notice::Error(error) => {
-                let _ = self.fail(event_loop, AppError::Graphics(error));
-            }
-            Notice::Lost(error) => {
-                if let Err(error) = self.recover_device(error) {
-                    let _ = self.fail(event_loop, error);
-                }
-            }
+        let result = match event.notice {
+            Notice::Error(message) => Err(AppError::Graphics(message)),
+            Notice::Lost(message) => self.recover_device(message),
+        };
+        if let Err(error) = result {
+            self.fail(event_loop, error);
         }
     }
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
@@ -925,11 +873,10 @@ impl ApplicationHandler<UserEvent> for Runner {
         if event_loop.exiting() || self.error.is_some() {
             return;
         }
-        if let Some(deadline) = service_backoff {
-            next = Some(next.map_or(deadline, |n| n.min(deadline)));
-        } else if let Some(deadline) = self.app.host.runtime.service_deadline() {
-            next = Some(next.map_or(deadline, |n| n.min(deadline)));
-        }
+        next = earliest(
+            next,
+            service_backoff.or_else(|| self.app.host.runtime.service_deadline()),
+        );
         // Work the second pass flushed may itself have retired a root after
         // that pass retired windows; the next turn closes its native window.
         // While command recovery is waiting out its backoff, `schedule_windows`
@@ -937,11 +884,9 @@ impl ApplicationHandler<UserEvent> for Runner {
         // in `next`, so waking immediately would spin until the deadline.
         let now = self.start.elapsed();
         if !self.command_recovery.waiting(now) {
-            let retired = std::iter::once(&self.current)
-                .chain(self.parked.values())
-                .any(|window| {
-                    window.window.is_some() && !self.app.host.runtime.contains_window(&window.root)
-                });
+            let retired = self.states().any(|state| {
+                state.window.is_some() && !self.app.host.runtime.contains_window(&state.root)
+            });
             if retired
                 || self.app.host.runtime.has_presentation_requests()
                 || self.app.host.runtime.has_command_requests()
@@ -949,10 +894,7 @@ impl ApplicationHandler<UserEvent> for Runner {
                 next = Some(now);
             }
         }
-        event_loop.set_control_flow(
-            next.and_then(|time| self.start.checked_add(time))
-                .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
-        );
+        self.wait_until(event_loop, next);
     }
 }
 
@@ -961,7 +903,7 @@ fn is_key_release(event: &WindowEvent) -> bool {
     matches!(
         event,
         WindowEvent::KeyboardInput { event, .. }
-            if event.state == winit::event::ElementState::Released
+            if event.state == ElementState::Released
     )
 }
 
@@ -1004,28 +946,24 @@ fn main_window_attributes(
 }
 
 // Keep backend types private while retaining portable runtime/drawing causes.
-fn capture_render_error(error: crate::platform::presenter::RenderError) -> crate::CaptureError {
+fn capture_render_error(error: RenderError) -> crate::CaptureError {
     match error {
-        crate::platform::presenter::RenderError::Drawing(error) => error.into(),
-        crate::platform::presenter::RenderError::Unconfigured => {
-            crate::CaptureError::SurfaceUnavailable
+        RenderError::Drawing(error) => error.into(),
+        RenderError::Unconfigured => crate::CaptureError::SurfaceUnavailable,
+        RenderError::Limit(limit @ crate::LimitError::FrameSize { .. }) => {
+            crate::CaptureError::Limit(limit)
         }
-        crate::platform::presenter::RenderError::Limit(
-            limit @ crate::LimitError::FrameSize { .. },
-        ) => crate::CaptureError::Limit(limit),
-        crate::platform::presenter::RenderError::Shape(error) => crate::CaptureError::Shape(error),
+        RenderError::Shape(error) => crate::CaptureError::Shape(error),
         error => crate::CaptureError::Backend(error.to_string()),
     }
 }
 
 /// Separates a renderer resize's surface-extent limit, which the window
 /// survives unpresented, from its other failures, which end the application.
-fn surface_limit(
-    result: Result<(), crate::platform::presenter::RenderError>,
-) -> Result<Option<crate::LimitError>, AppError> {
+fn surface_limit(result: Result<(), RenderError>) -> Result<Option<crate::LimitError>, AppError> {
     match result {
         Ok(()) => Ok(None),
-        Err(crate::platform::presenter::RenderError::Limit(
+        Err(RenderError::Limit(
             limit @ (crate::LimitError::SurfaceExtent { .. } | crate::LimitError::FrameSize { .. }),
         )) => Ok(Some(limit)),
         Err(error) => Err(AppError::from_renderer(error)),
@@ -1142,21 +1080,24 @@ impl NativeState {
         focused: bool,
         backing_off: bool,
     ) -> Result<bool, AppError> {
-        if !focused && !self.window_focused {
+        if focused {
+            self.window_focused = true;
+            // A gain while the window cannot present changes nothing: a window
+            // the runtime sees as hidden released its focus when it hid and keeps
+            // the remembered target until its redraw restores it, and a window
+            // not yet on screen keeps the focus, timers and gestures set up while
+            // it was created.
+            if !backing_off && self.presentable() {
+                self.return_focus(runtime)?;
+            }
             return Ok(false);
         }
-        self.window_focused = focused;
-        if !focused {
-            self.focus(runtime, false)?;
-        } else if !backing_off && self.presentable() {
-            self.focus(runtime, true)?;
+        if !self.window_focused {
+            return Ok(false);
         }
-        // A gain while the window cannot present changes nothing: a window
-        // the runtime sees as hidden released its focus when it hid and keeps
-        // the remembered target until its redraw restores it, and a window
-        // not yet on screen keeps the focus, timers and gestures set up while
-        // it was created.
-        Ok(!focused && !backing_off)
+        self.window_focused = false;
+        self.release_focus(runtime)?;
+        Ok(!backing_off)
     }
     /// Applies `visible` to the runtime's selected window, which must be this
     /// one. A hide records and releases focus first, because the runtime
@@ -1170,7 +1111,7 @@ impl NativeState {
         // A repeated hide has no focus to release, and releasing would end what
         // is held in the active window.
         if !visible && !self.hidden {
-            self.focus(runtime, false)?;
+            self.release_focus(runtime)?;
         }
         runtime.set_window_visible(visible)?;
         if std::mem::replace(&mut self.hidden, !visible) && visible && !self.window_focused {
@@ -1181,11 +1122,7 @@ impl NativeState {
         Ok(())
     }
     /// Queues a pointer position the window system reported.
-    fn pointer_moved(
-        &mut self,
-        runtime: &crate::Runtime,
-        position: winit::dpi::PhysicalPosition<f64>,
-    ) {
+    fn pointer_moved(&mut self, runtime: &crate::Runtime, position: PhysicalPosition<f64>) {
         let scale = runtime.viewport().scale();
         if let Ok(point) =
             crate::Point::new((position.x / scale) as f32, (position.y / scale) as f32)
@@ -1209,50 +1146,45 @@ impl NativeState {
             _ => {}
         }
     }
-    /// Releases this window's focus, remembering the focused widget, or
-    /// restores the remembered widget; one that is no longer focusable here
-    /// passes focus to the next focusable widget instead, unless the flush
-    /// before it already focused another, such as in a resumed dialog.
-    fn focus(&mut self, runtime: &mut crate::Runtime, focused: bool) -> Result<(), AppError> {
-        if focused {
-            // Whether the widget can take focus is known only once the changes
-            // made while the window was inactive or hidden have settled.
-            if self.restore_focus.is_some() {
-                runtime.flush(runtime.now())?;
-                if reselect(runtime, &self.root)?.is_none() {
-                    return Ok(());
-                }
+    /// Releases this window's focus, remembering the focused widget.
+    fn release_focus(&mut self, runtime: &mut crate::Runtime) -> Result<(), AppError> {
+        self.motion.discard();
+        if let Some(id) = runtime.focused() {
+            self.restore_requires_focusable = runtime.can_focus(&id)?;
+            self.restore_focus = Some(id);
+        }
+        runtime.clear_focus();
+        Ok(())
+    }
+    /// Focuses the remembered widget again; one that is no longer focusable
+    /// here passes focus to the next focusable widget instead, unless the
+    /// flush before it already focused another, such as in a resumed dialog.
+    fn return_focus(&mut self, runtime: &mut crate::Runtime) -> Result<(), AppError> {
+        let Some(id) = self.restore_focus.clone() else {
+            return Ok(());
+        };
+        // Whether the widget can take focus is known only once the changes
+        // made while the window was inactive or hidden have settled.
+        runtime.flush(runtime.now())?;
+        if reselect(runtime, &self.root)?.is_none() {
+            return Ok(());
+        }
+        self.restore_focus = None;
+        // A widget disabled meanwhile takes no focus, which `Runtime::focus`
+        // would give it.
+        if runtime.window_of(&id).ok().as_ref() == Some(&self.root)
+            && (!self.restore_requires_focusable || runtime.can_focus(&id)?)
+        {
+            match runtime.focus(&id) {
+                Ok(()) => return Ok(()),
+                Err(
+                    RuntimeError::Hidden | RuntimeError::Unmounted | RuntimeError::ModalBlocked,
+                ) => {}
+                Err(error) => return Err(error.into()),
             }
-            if let Some(id) = self.restore_focus.take() {
-                // A widget disabled meanwhile takes no focus, which
-                // `Runtime::focus` would give it.
-                if runtime.window_of(&id).ok().as_ref() != Some(&self.root)
-                    || (self.restore_requires_focusable && !runtime.can_focus(&id)?)
-                {
-                    if runtime.focused().is_none() {
-                        runtime.focus_next(crate::FocusDirection::Forward)?;
-                    }
-                    return Ok(());
-                }
-                match runtime.focus(&id) {
-                    Ok(()) => (),
-                    Err(
-                        RuntimeError::Hidden | RuntimeError::Unmounted | RuntimeError::ModalBlocked,
-                    ) => {
-                        if runtime.focused().is_none() {
-                            runtime.focus_next(crate::FocusDirection::Forward)?;
-                        }
-                    }
-                    Err(error) => return Err(error.into()),
-                }
-            }
-        } else {
-            self.motion.discard();
-            if let Some(id) = runtime.focused() {
-                self.restore_requires_focusable = runtime.can_focus(&id)?;
-                self.restore_focus = Some(id);
-            }
-            runtime.clear_focus();
+        }
+        if runtime.focused().is_none() {
+            runtime.focus_next(crate::FocusDirection::Forward)?;
         }
         Ok(())
     }
@@ -1284,6 +1216,34 @@ impl HeldModifiers {
         self.0
             .map_or(Ok(()), |modifiers| runtime.native_modifiers(modifiers))
     }
+}
+
+/// Whether a window handles `event` while it waits to retry a component
+/// failure: what the window system tells about the window itself, not input.
+fn handled_while_backing_off(event: &WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::CloseRequested
+            | WindowEvent::Resized(_)
+            | WindowEvent::ScaleFactorChanged { .. }
+            | WindowEvent::Occluded(_)
+            | WindowEvent::Focused(_)
+            | WindowEvent::RedrawRequested
+    )
+}
+
+/// Whether pending updates are flushed before `event`, so that it reaches the
+/// content as it is now.
+fn flushes_updates_first(event: &WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::KeyboardInput { .. }
+            | WindowEvent::Ime(_)
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::PinchGesture { .. }
+            | WindowEvent::Focused(true)
+    )
 }
 
 /// Whether the runtime must know the held modifiers before `event`: it is a
