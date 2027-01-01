@@ -135,6 +135,8 @@ pub struct ChoiceOption {
 // The serde representation; the public type documents it.
 #[cfg(feature = "serde")]
 mod serde_impls {
+    use std::borrow::Cow;
+
     use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 
     use super::{ChoiceId, ChoiceOption};
@@ -155,11 +157,11 @@ mod serde_impls {
     #[serde(deny_unknown_fields)]
     struct OptionRepr<'a> {
         id: ChoiceId,
-        label: std::borrow::Cow<'a, str>,
+        label: Cow<'a, str>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        description: Option<std::borrow::Cow<'a, str>>,
+        description: Option<Cow<'a, str>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        group: Option<std::borrow::Cow<'a, str>>,
+        group: Option<Cow<'a, str>>,
     }
 
     /// A format without field names needs every field in its place.
@@ -185,9 +187,9 @@ mod serde_impls {
             }
             OptionRepr {
                 id: self.id.clone(),
-                label: std::borrow::Cow::Borrowed(&self.label),
-                description: self.description().map(std::borrow::Cow::Borrowed),
-                group: self.group().map(std::borrow::Cow::Borrowed),
+                label: Cow::Borrowed(&self.label),
+                description: self.description().map(Cow::Borrowed),
+                group: self.group().map(Cow::Borrowed),
             }
             .serialize(serializer)
         }

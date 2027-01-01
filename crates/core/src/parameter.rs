@@ -438,9 +438,13 @@ impl ParameterSpec<f32> {
     /// [`Self::validate`] refuses. Allocates.
     #[must_use]
     pub fn round(&self, value: f32) -> f32 {
+        if value == self.domain.minimum {
+            return self.domain.minimum;
+        }
+        if value == self.domain.maximum {
+            return self.domain.maximum;
+        }
         match self.domain.decimals {
-            _ if value == self.domain.minimum => self.domain.minimum,
-            _ if value == self.domain.maximum => self.domain.maximum,
             Some(decimals) if self.validate(&value).is_ok() => {
                 self.contain(decimals::round(decimals::written(value), decimals))
             }
@@ -484,18 +488,8 @@ impl ParameterSpec<f32> {
         if resolution.is_nan() || resolution <= 0.0 {
             return self.contain(value);
         }
-        let (first, last) = (self.domain.value(0.0), self.domain.value(1.0));
-        self.contain(decimals::for_pointer(value, |value| {
-            if resolution > 0.5 {
-                return last - first;
-            }
-            // Between two whole steps, so that both neighbors exist. A curved
-            // mapping puts one of them much farther away; the nearer counts.
-            let middle = self.domain.fraction(value.clamp(first, last));
-            let middle = middle.clamp(resolution, 1.0 - resolution);
-            let value = self.domain.value(middle);
-            let below = value - self.domain.value(middle - resolution);
-            below.min(self.domain.value(middle + resolution) - value)
+        self.contain(decimals::for_pointer(value, |near| {
+            self.domain.distance_to_neighbor(near, resolution)
         }))
     }
 
@@ -549,24 +543,28 @@ impl ParameterSpec<f32> {
                 decimals::for_step(step, target)
             }
         });
-        let arrived = |moved: &f32| if up { *moved > value } else { *moved < value };
-        let (rounded, next) = decimals.map_or((target, target), |decimals| {
-            (
-                decimals::round(target, decimals),
-                decimals::next(decimals::written(value), decimals, up),
-            )
+        let has_moved = |to: f32| if up { to > value } else { to < value };
+        let moved = self.contain(match decimals {
+            Some(decimals) => decimals::round(target, decimals),
+            None => target,
         });
+        if has_moved(moved) {
+            return Ok(moved);
+        }
+        // Too small a step to show with the decimals: the next value that has them.
+        if let Some(decimals) = decimals {
+            let next = self.contain(decimals::next(decimals::written(value), decimals, up));
+            if has_moved(next) {
+                return Ok(next);
+            }
+        }
         // Where `f32` is coarser than the decimals, the next one there is.
         let adjacent = if up {
             value.next_up()
         } else {
             value.next_down()
         };
-        Ok([rounded, next]
-            .map(|moved| self.contain(moved))
-            .into_iter()
-            .find(arrived)
-            .unwrap_or_else(|| self.contain(f64::from(adjacent))))
+        Ok(self.contain(f64::from(adjacent)))
     }
 
     /// The nearest `f32` to `value` inside the bounds.
@@ -638,11 +636,10 @@ impl ParameterSpec<i64> {
     /// Returns [`ParameterError::InvalidStep`] for an unaligned maximum and
     /// [`ParameterError::OffLattice`] for a default off the new lattice.
     pub fn with_step(mut self, step: NonZeroU64) -> Result<Self, ParameterError> {
-        let span = i128::from(self.domain.maximum) - i128::from(self.domain.minimum);
-        if span % i128::from(step.get()) != 0 {
+        self.domain.step = step;
+        if !self.domain.is_on_lattice(self.domain.maximum) {
             return Err(ParameterError::InvalidStep);
         }
-        self.domain.step = step;
         self.validate(&self.default)?;
         Ok(self)
     }

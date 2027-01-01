@@ -378,14 +378,10 @@ impl<T: ParameterValue> ParameterState<T> {
     /// values share their identity text).
     #[must_use]
     pub fn snapshot(&self) -> ParameterSnapshot<T> {
-        let preview = self
-            .active
-            .as_ref()
-            .and_then(|active| active.preview.clone());
+        let active = self.active.as_ref();
+        let preview = active.and_then(|active| active.preview.clone());
         ParameterSnapshot {
-            edit_source: self
-                .active
-                .as_ref()
+            edit_source: active
                 .and_then(|active| self.receipts.get(&active.serial))
                 .map(|receipt| receipt.source),
             base: self.base.clone(),

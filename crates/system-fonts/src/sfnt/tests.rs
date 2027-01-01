@@ -2,6 +2,13 @@ use super::*;
 use skrifa::raw::TableProvider;
 use std::io::Cursor;
 
+/// A limit that no font in these tests reaches.
+const MAX_BYTES: usize = 64 * 1024 * 1024;
+
+fn load(font: &[u8], index: u32, max_bytes: usize) -> FaceLoad {
+    load_face_from_reader(&mut Cursor::new(font), font.len() as u64, index, max_bytes).unwrap()
+}
+
 fn pack_ttc(faces: &[&[u8]]) -> Vec<u8> {
     let header_len = 12 + faces.len() * 4;
     let mut out = Vec::new();
@@ -12,7 +19,7 @@ fn pack_ttc(faces: &[&[u8]]) -> Vec<u8> {
     let mut pos = header_len;
     for face in faces {
         offsets.push(pos as u32);
-        pos += (face.len() + 3) & !3;
+        pos += face.len().next_multiple_of(4);
     }
     for off in &offsets {
         out.extend_from_slice(&off.to_be_bytes());
@@ -26,7 +33,7 @@ fn pack_ttc(faces: &[&[u8]]) -> Vec<u8> {
             let rel = u32::from_be_bytes(out[rec_off..rec_off + 4].try_into().unwrap());
             out[rec_off..rec_off + 4].copy_from_slice(&(rel + face_off).to_be_bytes());
         }
-        out.resize((out.len() + 3) & !3, 0);
+        out.resize(out.len().next_multiple_of(4), 0);
     }
     out
 }
@@ -60,11 +67,11 @@ fn append_table(font: &[u8], tag: [u8; 4], payload: &[u8]) -> Vec<u8> {
         out.extend_from_slice(&sfnt_checksum(data).to_be_bytes());
         out.extend_from_slice(&offset.to_be_bytes());
         out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        offset += (data.len() as u32 + 3) & !3;
+        offset += (data.len() as u32).next_multiple_of(4);
     }
     for (_, data) in &tables {
         out.extend_from_slice(data);
-        out.resize((out.len() + 3) & !3, 0);
+        out.resize(out.len().next_multiple_of(4), 0);
     }
     out
 }
@@ -74,10 +81,7 @@ fn extracts_ttc_faces_strips_dsig_and_sets_head_checksum_adjustment() {
     let with_dsig = append_table(pert_ui_noto::SANS, TAG_DSIG, &[1, 2, 3, 4, 5, 6, 7, 8]);
     let ttc = pack_ttc(&[&with_dsig, pert_ui_noto::SANS_MONO]);
     for (index, expected_glyph_char) in [(0u32, 'A'), (1u32, 'M')] {
-        let mut cursor = Cursor::new(&ttc);
-        let FaceLoad::Loaded(data) =
-            load_face_from_reader(&mut cursor, ttc.len() as u64, index, 64 * 1024 * 1024).unwrap()
-        else {
+        let FaceLoad::Loaded(data) = load(&ttc, index, MAX_BYTES) else {
             panic!("expected face {index} to extract cleanly");
         };
         let bytes = data.as_bytes();
@@ -120,11 +124,7 @@ fn rejects_bitmap_color_duplicate_tags_aliased_amplification_and_oversized() {
     // 1. Bitmap-color tables (`sbix`, `CBDT`, `CBLC`) are skipped before reading payload.
     for bad_tag in [TAG_SBIX, TAG_CBDT, TAG_CBLC] {
         let bad = append_table(pert_ui_noto::SANS, bad_tag, &[0u8; 32]);
-        let mut cursor = Cursor::new(&bad);
-        assert!(matches!(
-            load_face_from_reader(&mut cursor, bad.len() as u64, 0, 64 * 1024 * 1024).unwrap(),
-            FaceLoad::Skipped
-        ));
+        assert!(matches!(load(&bad, 0, MAX_BYTES), FaceLoad::Skipped));
     }
 
     // 2. Hostile aliased records pointing at one range whose sum exceeds cap are skipped.
@@ -146,20 +146,13 @@ fn rejects_bitmap_color_duplicate_tags_aliased_amplification_and_oversized() {
         hostile.extend_from_slice(&1000u32.to_be_bytes());
     }
     hostile.resize(1100, 0);
-    let mut cursor = Cursor::new(&hostile);
-    assert!(matches!(
-        load_face_from_reader(&mut cursor, hostile.len() as u64, 0, 2000).unwrap(),
-        FaceLoad::Skipped
-    ));
+    assert!(matches!(load(&hostile, 0, 2000), FaceLoad::Skipped));
 
-    // 3. Duplicate tags in a TTC face are rejected.
+    // 3. Duplicate tags in a TTC face are rejected, and nothing else is wrong with it.
+    assert!(matches!(load(&hostile, 0, 64 * 1024), FaceLoad::Loaded(_)));
     let mut dup = hostile.clone();
-    dup[16 + 12 + 16..16 + 12 + 20].copy_from_slice(&TAG_GLYF);
-    let mut cursor = Cursor::new(&dup);
-    assert!(matches!(
-        load_face_from_reader(&mut cursor, dup.len() as u64, 0, 64 * 1024).unwrap(),
-        FaceLoad::Skipped
-    ));
+    dup[16 + 12 + 32..16 + 12 + 36].copy_from_slice(&TAG_GLYF);
+    assert!(matches!(load(&dup, 0, 64 * 1024), FaceLoad::Skipped));
 
     // 4. FC_INDEX bit-splitting extracts lower 16 bits.
     assert_eq!(split_face_index((3 << 16) | 2), (2, 3));
@@ -167,44 +160,23 @@ fn rejects_bitmap_color_duplicate_tags_aliased_amplification_and_oversized() {
     // 5. Out-of-range face index, non-zero index on single face, bad TTC
     //    version, truncated EOF and OTTO flavor extraction.
     let ttc = pack_ttc(&[pert_ui_noto::SANS]);
-    let mut cursor = Cursor::new(&ttc);
-    assert!(matches!(
-        load_face_from_reader(&mut cursor, ttc.len() as u64, 1, 64 * 1024 * 1024).unwrap(),
-        FaceLoad::Skipped
-    ));
+    assert!(matches!(load(&ttc, 1, MAX_BYTES), FaceLoad::Skipped));
     let mut bad_ver = ttc.clone();
     bad_ver[4..8].copy_from_slice(&0x0003_0000u32.to_be_bytes());
-    let mut cursor = Cursor::new(&bad_ver);
+    assert!(matches!(load(&bad_ver, 0, MAX_BYTES), FaceLoad::Skipped));
     assert!(matches!(
-        load_face_from_reader(&mut cursor, bad_ver.len() as u64, 0, 64 * 1024 * 1024).unwrap(),
-        FaceLoad::Skipped
-    ));
-    let mut cursor = Cursor::new(pert_ui_noto::SANS);
-    assert!(matches!(
-        load_face_from_reader(
-            &mut cursor,
-            pert_ui_noto::SANS.len() as u64,
-            1,
-            64 * 1024 * 1024
-        )
-        .unwrap(),
+        load(pert_ui_noto::SANS, 1, MAX_BYTES),
         FaceLoad::Skipped
     ));
     // Truncated reader shorter than declared `file_len` is rejected cleanly.
     let truncated = &pert_ui_noto::SANS[..pert_ui_noto::SANS.len() - 64];
     let mut cursor = Cursor::new(truncated);
     assert!(matches!(
-        load_face_from_reader(
-            &mut cursor,
-            pert_ui_noto::SANS.len() as u64,
-            0,
-            64 * 1024 * 1024
-        )
-        .unwrap(),
+        load_face_from_reader(&mut cursor, pert_ui_noto::SANS.len() as u64, 0, MAX_BYTES).unwrap(),
         FaceLoad::Skipped
     ));
     // OTTO flavor (CFF OpenType) preserves its sfntVersion across TTC extraction.
-    let mut otto = vec![0u8; 0];
+    let mut otto = Vec::new();
     let mut head_payload = vec![0u8; 54];
     head_payload[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
     let cff_payload = vec![1, 0, 4, 1];
@@ -223,12 +195,9 @@ fn rejects_bitmap_color_duplicate_tags_aliased_amplification_and_oversized() {
     }
     otto.extend_from_slice(&cff_payload);
     otto.extend_from_slice(&head_payload);
-    otto.resize((otto.len() + 3) & !3, 0);
+    otto.resize(otto.len().next_multiple_of(4), 0);
     let otto_ttc = pack_ttc(&[&otto]);
-    let mut cursor = Cursor::new(&otto_ttc);
-    let FaceLoad::Loaded(extracted) =
-        load_face_from_reader(&mut cursor, otto_ttc.len() as u64, 0, 64 * 1024 * 1024).unwrap()
-    else {
+    let FaceLoad::Loaded(extracted) = load(&otto_ttc, 0, MAX_BYTES) else {
         panic!("expected OTTO TTC face to extract cleanly");
     };
     assert_eq!(&extracted.as_bytes()[0..4], b"OTTO");

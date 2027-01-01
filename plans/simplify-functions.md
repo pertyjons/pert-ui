@@ -1,0 +1,53 @@
+# Simplify function by function
+
+Status: Active
+
+The structural reviews of [the components](archive/simplify-components.md),
+[the runtime](archive/simplify-runtime.md) and
+[the remaining libraries and examples](archive/simplify-libraries-and-examples.md)
+are done. This pass goes one level down, through every file, type and function,
+first crate by crate and then component by component. It also covers what those
+reviews left out: the MCP adapter and `apps/`.
+
+## Rules for each step
+
+- Behavior, public API, error order, callback timing, drawing and inspection
+  stay the same. A bug found on the way is recorded, not fixed silently.
+- A change must make the code easier to read. Leaving good code alone is a
+  correct result. Keep the decisions of the earlier reviews.
+- Run focused checks, then have Codex and agy review the step read-only. Both
+  read `AGENTS.md` first. Fix what they confirm, and commit the step.
+- Run the full gates once, after the last step.
+
+## Steps
+
+| Step | Scope | State |
+|---|---|---|
+| 1. Core and fonts | `core`, `system-fonts`, `noto` | done |
+| 2. Scene | `scene` | open |
+| 3. MCP adapter | `mcp` | open |
+| 4. Renderers | `cpu`, `wgpu` | open |
+| 5. Runtime tree | `runtime` — `runtime/` | open |
+| 6. Runtime services | `runtime` — everything else | open |
+| 7. Hosts | `ui`, `web` | open |
+| 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | open |
+| 9. Text | `widgets` — `text/` | open |
+| 10. Layout | `widgets` — `layout/` | open |
+| 11. Collections | `widgets` — `collections/` | open |
+| 12. Overlays | `widgets` — `overlays/` | open |
+| 13. Windows | `widgets` — `windows/` | open |
+| 14. Files and navigation | `widgets` — `files/`, `navigation/` | open |
+| 15. Extras | `extras` | open |
+| 16. Applications | `apps/` | open |
+| 17. Examples | `examples/` | open |
+
+## What each step found
+
+**1.** The lattice rule of a stepped domain was written twice, and the distance to
+a neighboring pointer value was a nested closure; both are methods of the
+domain. Looking for fonts kept two parallel lists of scripts and dropped repeated
+families in two closures. Reading a face repeated checks that the file format or
+an earlier check guarantees. About 5.4 million results of `value_at`, `round` and
+`offset` were the same before and after. Both reviewers approved; Codex found that
+the test for repeated table tags passed without that check, which is repaired.
+`live/` and `noto` are unchanged.

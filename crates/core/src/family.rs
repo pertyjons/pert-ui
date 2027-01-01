@@ -167,14 +167,39 @@ impl ContinuousDomain {
         }
         .clamp(min, max)
     }
+    /// How much the value changes when the position moves by `resolution` from
+    /// that of `value`, or from the nearest position with a neighbor on both
+    /// sides. A curved mapping puts one neighbor much farther away than the
+    /// other; the nearer counts. A resolution above one half spans the range.
+    pub(crate) fn distance_to_neighbor(&self, value: f64, resolution: f64) -> f64 {
+        let (first, last) = (self.value(0.0), self.value(1.0));
+        if resolution > 0.5 {
+            return last - first;
+        }
+        // Between two whole steps, so that both neighbors exist.
+        let position = self
+            .fraction(value.clamp(first, last))
+            .clamp(resolution, 1.0 - resolution);
+        let middle = self.value(position);
+        let below = middle - self.value(position - resolution);
+        let above = self.value(position + resolution) - middle;
+        below.min(above)
+    }
 }
 
 impl SteppedDomain {
-    /// Rank of a lattice value: `(value - minimum) / step`, computed in `i128`.
+    /// `value - minimum`, widened so that extreme bounds cannot overflow.
+    fn offset(&self, value: i64) -> i128 {
+        i128::from(value) - i128::from(self.minimum)
+    }
+    /// Whether a value is a whole number of steps from the minimum.
+    pub(crate) fn is_on_lattice(&self, value: i64) -> bool {
+        self.offset(value) % i128::from(self.step.get()) == 0
+    }
+    /// Rank of a lattice value: `(value - minimum) / step`.
     pub(crate) fn rank(&self, value: i64) -> u64 {
-        let offset = i128::from(value) - i128::from(self.minimum);
         // The domain was validated: the offset is within `0..=u64::MAX`.
-        u64::try_from(offset / i128::from(self.step.get())).unwrap_or(u64::MAX)
+        u64::try_from(self.offset(value) / i128::from(self.step.get())).unwrap_or(u64::MAX)
     }
     /// Number of step intervals between the bounds.
     pub(crate) fn intervals(&self) -> u64 {
@@ -314,8 +339,7 @@ impl sealed::ParameterValueSeal for i64 {
         if *value < domain.minimum || *value > domain.maximum {
             return Err(ParameterError::OutOfRange);
         }
-        let offset = i128::from(*value) - i128::from(domain.minimum);
-        if offset % i128::from(domain.step.get()) != 0 {
+        if !domain.is_on_lattice(*value) {
             return Err(ParameterError::OffLattice);
         }
         Ok(())

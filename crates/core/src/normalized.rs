@@ -45,6 +45,11 @@
 /// With the `serde` feature a position is its `f32`, validated exactly as
 /// `NormalizedValue::try_from` does when read.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Deserialize, serde::Serialize),
+    serde(try_from = "f32", into = "f32")
+)]
 #[must_use]
 pub struct NormalizedValue(f32);
 
@@ -131,23 +136,3 @@ pub enum NormalizedValueError {
 
 #[cfg(test)]
 mod tests;
-
-// The serde representation; the public type documents it.
-#[cfg(feature = "serde")]
-mod serde_impls {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
-
-    use super::NormalizedValue;
-
-    impl Serialize for NormalizedValue {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            serializer.serialize_f32(self.0)
-        }
-    }
-
-    impl<'de> Deserialize<'de> for NormalizedValue {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            Self::try_from(f32::deserialize(deserializer)?).map_err(D::Error::custom)
-        }
-    }
-}

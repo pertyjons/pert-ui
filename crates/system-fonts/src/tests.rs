@@ -132,10 +132,7 @@ fn searched(
     let queries = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&queries);
     let mut ui = Runtime::with_fonts(FontSource::with_discovery(move || {
-        let mut collection = Collection::new(CollectionOptions {
-            shared: false,
-            system_fonts: false,
-        });
+        let mut collection = empty_collection();
         let sans = register(&mut collection, pert_ui_noto::SANS, "body", 400.0);
         collection.set_generic_families(GenericFamily::SystemUi, [sans].into_iter());
         fill(&mut collection);
@@ -156,6 +153,14 @@ fn searched(
     }
     let queries = queries.lock().unwrap().clone();
     (ui, queries)
+}
+
+/// A collection without the system's fonts.
+fn empty_collection() -> Collection {
+    Collection::new(CollectionOptions {
+        shared: false,
+        system_fonts: false,
+    })
 }
 
 fn register(collection: &mut Collection, font: &'static [u8], name: &str, weight: f32) -> FamilyId {
@@ -200,10 +205,7 @@ fn an_unreadable_fallback_font_is_skipped_for_the_next_and_reported() {
     // One query found the next font, and nothing was asked again.
     assert_eq!(queries.len(), 1, "{queries:?}");
     // A default font is still an error, also after a search skipped it.
-    let mut collection = Collection::new(CollectionOptions {
-        shared: false,
-        system_fonts: false,
-    });
+    let mut collection = empty_collection();
     broken(&mut collection, &folder.0.join("default.ttf"));
     let id = collection.family_ids().next().unwrap();
     collection.set_generic_families(GenericFamily::Monospace, [id].into_iter());
@@ -257,10 +259,7 @@ fn broken(collection: &mut Collection, path: &Path) {
 
 #[test]
 fn family_budget_counts_each_memory_face_once() {
-    let mut collection = Collection::new(CollectionOptions {
-        shared: false,
-        system_fonts: false,
-    });
+    let mut collection = empty_collection();
     let blob = fontique::Blob::new(Arc::new(pert_ui_noto::SANS));
     for weight in [400.0, 600.0] {
         collection.register_fonts(

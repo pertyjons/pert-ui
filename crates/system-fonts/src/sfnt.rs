@@ -63,8 +63,9 @@ fn valid_sfnt_version(version: [u8; 4]) -> bool {
     version == [0, 1, 0, 0] || &version == b"OTTO" || &version == b"true"
 }
 
-fn pad4(len: u64) -> Option<u64> {
-    len.checked_add(3).map(|v| v & !3)
+/// Bytes a table occupies in an SFNT file, where each starts on a multiple of 4.
+fn padded_len(length: u32) -> u64 {
+    u64::from(length).next_multiple_of(4)
 }
 
 fn sfnt_checksum(bytes: &[u8]) -> u32 {
@@ -87,14 +88,16 @@ fn sfnt_checksum(bytes: &[u8]) -> u32 {
 /// `file_len`). `DSIG` is omitted for extracted faces.
 fn read_drawable_directory(
     reader: &mut (impl Read + Seek),
-    face_offset: u64,
+    face_offset: u32,
     file_len: u64,
     drop_dsig: bool,
 ) -> io::Result<Option<([u8; 4], Vec<TableRecord>)>> {
-    if face_offset.checked_add(12).is_none_or(|end| end > file_len) {
+    let face_start = u64::from(face_offset);
+    let dir_start = face_start + 12;
+    if dir_start > file_len {
         return Ok(None);
     }
-    reader.seek(SeekFrom::Start(face_offset))?;
+    reader.seek(SeekFrom::Start(face_start))?;
     let Some(header) = read_exact_array::<12>(reader)? else {
         return Ok(None);
     };
@@ -107,11 +110,7 @@ fn read_drawable_directory(
         return Ok(None);
     }
     let dir_bytes = u64::from(num_tables) * 16;
-    if face_offset
-        .checked_add(12)
-        .and_then(|v| v.checked_add(dir_bytes))
-        .is_none_or(|end| end > file_len)
-    {
+    if dir_start + dir_bytes > file_len {
         return Ok(None);
     }
     let mut raw_dir = vec![0u8; dir_bytes as usize];
@@ -134,10 +133,7 @@ fn read_drawable_directory(
         if matches!(tag, TAG_GLYF | TAG_CFF | TAG_CFF2) && length > 0 {
             has_outline = true;
         }
-        if u64::from(offset)
-            .checked_add(u64::from(length))
-            .is_none_or(|end| end > file_len)
-        {
+        if u64::from(offset) + u64::from(length) > file_len {
             return Ok(None);
         }
         if drop_dsig && tag == TAG_DSIG {
@@ -149,7 +145,7 @@ fn read_drawable_directory(
             length,
         });
     }
-    if !has_outline || records.is_empty() {
+    if !has_outline {
         return Ok(None);
     }
     records.sort_by_key(|r| r.tag);
@@ -174,36 +170,8 @@ pub(crate) fn load_face_from_reader(
     };
 
     if magic == *b"ttcf" {
-        let Some(ttc_rest) = read_exact_array::<8>(reader)? else {
-            return Ok(FaceLoad::Skipped);
-        };
-        let ttc_version = u32::from_be_bytes([ttc_rest[0], ttc_rest[1], ttc_rest[2], ttc_rest[3]]);
-        if ttc_version != 0x0001_0000 && ttc_version != 0x0002_0000 {
-            return Ok(FaceLoad::Skipped);
-        }
-        let num_fonts = u32::from_be_bytes([ttc_rest[4], ttc_rest[5], ttc_rest[6], ttc_rest[7]]);
-        if num_fonts == 0 || num_fonts > MAX_TTC_FONTS || face_index >= num_fonts {
-            return Ok(FaceLoad::Skipped);
-        }
-        // Validate that the entire declared TTC offset directory fits in the file.
-        let dir_end = 12u64.saturating_add(u64::from(num_fonts).saturating_mul(4));
-        if dir_end > file_len {
-            return Ok(FaceLoad::Skipped);
-        }
-        let table_entry_pos = 12u64.saturating_add(u64::from(face_index).saturating_mul(4));
-        reader.seek(SeekFrom::Start(table_entry_pos))?;
-        let Some(offset_bytes) = read_exact_array::<4>(reader)? else {
-            return Ok(FaceLoad::Skipped);
-        };
-        let face_offset = u64::from(u32::from_be_bytes(offset_bytes));
-        let Some((sfnt_version, records)) =
-            read_drawable_directory(reader, face_offset, file_len, true)?
-        else {
-            return Ok(FaceLoad::Skipped);
-        };
-        return extract_standalone_sfnt(reader, sfnt_version, &records, max_face_bytes);
+        return load_collection_face(reader, file_len, face_index, max_face_bytes);
     }
-
     if !valid_sfnt_version(magic) || face_index != 0 {
         return Ok(FaceLoad::Skipped);
     }
@@ -223,6 +191,41 @@ pub(crate) fn load_face_from_reader(
     Ok(FaceLoad::Loaded(FontData::from_owned(bytes)))
 }
 
+/// Extracts one face of a `.ttc`/`.otc`; `reader` stands after its `ttcf` magic.
+fn load_collection_face(
+    reader: &mut (impl Read + Seek),
+    file_len: u64,
+    face_index: u32,
+    max_face_bytes: usize,
+) -> io::Result<FaceLoad> {
+    let Some(header) = read_exact_array::<8>(reader)? else {
+        return Ok(FaceLoad::Skipped);
+    };
+    let version = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+    if version != 0x0001_0000 && version != 0x0002_0000 {
+        return Ok(FaceLoad::Skipped);
+    }
+    let num_fonts = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
+    if num_fonts > MAX_TTC_FONTS || face_index >= num_fonts {
+        return Ok(FaceLoad::Skipped);
+    }
+    // Validate that the entire declared TTC offset directory fits in the file.
+    if 12 + u64::from(num_fonts) * 4 > file_len {
+        return Ok(FaceLoad::Skipped);
+    }
+    reader.seek(SeekFrom::Start(12 + u64::from(face_index) * 4))?;
+    let Some(offset_bytes) = read_exact_array::<4>(reader)? else {
+        return Ok(FaceLoad::Skipped);
+    };
+    let face_offset = u32::from_be_bytes(offset_bytes);
+    let Some((sfnt_version, records)) =
+        read_drawable_directory(reader, face_offset, file_len, true)?
+    else {
+        return Ok(FaceLoad::Skipped);
+    };
+    extract_standalone_sfnt(reader, sfnt_version, &records, max_face_bytes)
+}
+
 fn extract_standalone_sfnt(
     reader: &mut (impl Read + Seek),
     sfnt_version: [u8; 4],
@@ -230,37 +233,14 @@ fn extract_standalone_sfnt(
     max_face_bytes: usize,
 ) -> io::Result<FaceLoad> {
     let num_tables = u16::try_from(records.len()).map_err(|_| io::ErrorKind::InvalidData)?;
-    if num_tables == 0 {
-        return Ok(FaceLoad::Skipped);
-    }
     if !records.iter().any(|r| r.tag == TAG_HEAD && r.length >= 54) {
         return Ok(FaceLoad::Skipped);
     }
-    let header_and_dir = 12u64
-        .checked_add(u64::from(num_tables) * 16)
-        .ok_or(io::ErrorKind::InvalidData)?;
-    let mut total_size = header_and_dir;
-    let mut padded_sizes = Vec::with_capacity(records.len());
-    for rec in records {
-        let Some(padded) = pad4(u64::from(rec.length)) else {
-            return Ok(FaceLoad::Skipped);
-        };
-        let Some(next) = total_size.checked_add(padded) else {
-            return Ok(FaceLoad::Skipped);
-        };
-        if next > max_face_bytes as u64 {
-            return Ok(FaceLoad::Skipped);
-        }
-        let Ok(padded_usize) = usize::try_from(padded) else {
-            return Ok(FaceLoad::Skipped);
-        };
-        padded_sizes.push(padded_usize);
-        total_size = next;
-    }
-    let Ok(total_usize) = usize::try_from(total_size) else {
-        return Ok(FaceLoad::Skipped);
-    };
-    if total_usize > max_face_bytes {
+    let header_and_dir = 12 + u64::from(num_tables) * 16;
+    let table_bytes: u64 = records.iter().map(|rec| padded_len(rec.length)).sum();
+    let total_size = header_and_dir + table_bytes;
+    // Within this limit every size and position below fits in `usize`.
+    if total_size > max_face_bytes as u64 {
         return Ok(FaceLoad::Skipped);
     }
 
@@ -269,7 +249,7 @@ fn extract_standalone_sfnt(
     let entry_selector = max_pow2.trailing_zeros() as u16;
     let range_shift = num_tables * 16 - search_range;
 
-    let mut out = vec![0u8; total_usize];
+    let mut out = vec![0u8; total_size as usize];
     out[0..4].copy_from_slice(&sfnt_version);
     out[4..6].copy_from_slice(&num_tables.to_be_bytes());
     out[6..8].copy_from_slice(&search_range.to_be_bytes());
@@ -278,23 +258,23 @@ fn extract_standalone_sfnt(
 
     let mut write_pos = header_and_dir as usize;
     let mut head_offset: Option<usize> = None;
-    for (idx, (rec, padded)) in records.iter().zip(padded_sizes).enumerate() {
-        let len = rec.length as usize;
+    for (idx, rec) in records.iter().enumerate() {
         let table_start = write_pos;
-        let table_end = table_start + len;
+        let table_end = table_start + rec.length as usize;
+        let padded_end = table_start + padded_len(rec.length) as usize;
         reader.seek(SeekFrom::Start(u64::from(rec.offset)))?;
         reader.read_exact(&mut out[table_start..table_end])?;
-        if rec.tag == TAG_HEAD && len >= 12 {
+        if rec.tag == TAG_HEAD {
             out[table_start + 8..table_start + 12].fill(0);
             head_offset = Some(table_start);
         }
-        let checksum = sfnt_checksum(&out[table_start..table_start + padded]);
+        let checksum = sfnt_checksum(&out[table_start..padded_end]);
         let dir_pos = 12 + idx * 16;
         out[dir_pos..dir_pos + 4].copy_from_slice(&rec.tag);
         out[dir_pos + 4..dir_pos + 8].copy_from_slice(&checksum.to_be_bytes());
         out[dir_pos + 8..dir_pos + 12].copy_from_slice(&(table_start as u32).to_be_bytes());
         out[dir_pos + 12..dir_pos + 16].copy_from_slice(&rec.length.to_be_bytes());
-        write_pos += padded;
+        write_pos = padded_end;
     }
 
     if let Some(head_start) = head_offset {

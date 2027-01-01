@@ -161,12 +161,11 @@ fn restart_racing_a_drain_never_mixes_incarnations() {
         discarded += consumer.report().discarded;
         missing += consumer.report().missing;
         assert_eq!(consumer.incarnation(), second, "the restart is observed");
-        let sequences: Vec<u64> = consumer
-            .window()
-            .iter()
-            .map(|entry| entry.sample.sequence.get())
-            .collect();
-        assert_eq!(sequences, [2], "only the new incarnation's item remains");
+        assert_eq!(
+            sequences(&consumer),
+            [2],
+            "only the new incarnation's item remains"
+        );
         assert!(discarded <= 1);
         assert_eq!(
             missing, discarded,

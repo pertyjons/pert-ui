@@ -2,8 +2,8 @@
 //! validation, without a window, a runtime or, except where stated, a thread.
 
 use pert_ui_core::{
-    Capacity, Incarnation, LiveError, PublishOutcome, SeriesConfig, SeriesConsumer, SeriesEndpoint,
-    Timestamp, WakeFlag, series_bridge,
+    Capacity, Incarnation, LiveError, LiveItem, PublishOutcome, SeriesConfig, SeriesConsumer,
+    SeriesEndpoint, Timestamp, WakeFlag, series_bridge,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -19,7 +19,7 @@ fn series(
     Ok(series_bridge(config(ring, window)?))
 }
 
-fn values(consumer: &SeriesConsumer<u64>) -> Vec<(u64, bool)> {
+fn values<T: LiveItem>(consumer: &SeriesConsumer<T>) -> Vec<(T, bool)> {
     consumer
         .window()
         .iter()
@@ -146,12 +146,7 @@ fn invalid_float_is_rejected_and_consumes_a_sequence() -> TestResult {
         (2, 2, 0)
     );
     assert_eq!(report.missing, 2);
-    let window: Vec<_> = consumer
-        .window()
-        .iter()
-        .map(|entry| (entry.sample.value, entry.discontinuity_before))
-        .collect();
-    assert_eq!(window, [(1.0, false), (4.0, true)]);
+    assert_eq!(values(&consumer), [(1.0, false), (4.0, true)]);
     assert_eq!(consumer.rejected_total(), 2);
     Ok(())
 }

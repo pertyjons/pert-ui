@@ -110,7 +110,8 @@ struct SystemDiscovery {
     /// Faces whose files gave an error in a fallback search. A default font
     /// among them is still read, so that its error is returned.
     unreadable_faces: HashSet<CacheKey>,
-    sorted_catalog: Option<Vec<(String, FamilyId)>>,
+    /// Every installed family, in the order of their names.
+    sorted_catalog: Option<Vec<FamilyId>>,
     candidates_by_scripts: HashMap<Vec<[u8; 4]>, Vec<FamilyId>>,
     /// Resumable catalog scan positions per search so those interrupted by the
     /// per-operation candidate budget continue cleanly on subsequent operations
@@ -137,13 +138,11 @@ impl fmt::Debug for SystemDiscovery {
 
 impl SystemDiscovery {
     fn provider_id(&mut self, id: FamilyId) -> u64 {
-        if let Some(&existing) = self.family_ids.get(&id) {
-            return existing;
-        }
-        let assigned = self.next_provider_id;
-        self.next_provider_id += 1;
-        self.family_ids.insert(id, assigned);
-        assigned
+        *self.family_ids.entry(id).or_insert_with(|| {
+            let assigned = self.next_provider_id;
+            self.next_provider_id += 1;
+            assigned
+        })
     }
 
     /// Transiently loads or extracts one face without retaining rejected byte
@@ -256,56 +255,36 @@ impl SystemDiscovery {
         Ok(DiscoveredFamily::new(pid, faces).ok())
     }
 
-    fn ensure_sorted_catalog(&mut self) -> &[(String, FamilyId)] {
-        if self.sorted_catalog.is_none() {
-            let mut entries: Vec<(String, FamilyId)> = self
-                .collection
-                .family_ids()
-                .collect::<Vec<_>>()
+    fn sorted_catalog(&mut self) -> &[FamilyId] {
+        let collection = &mut self.collection;
+        self.sorted_catalog.get_or_insert_with(|| {
+            let ids: Vec<FamilyId> = collection.family_ids().collect();
+            let mut named: Vec<(String, FamilyId)> = ids
                 .into_iter()
-                .filter_map(|id| {
-                    let name = self.collection.family_name(id)?.to_owned();
-                    Some((name, id))
-                })
+                .filter_map(|id| Some((collection.family_name(id)?.to_owned(), id)))
                 .collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-            self.sorted_catalog = Some(entries);
-        }
-        self.sorted_catalog.as_deref().unwrap_or(&[])
+            named.sort();
+            named.into_iter().map(|(_, id)| id).collect()
+        })
     }
 
     fn candidate_families_for_fallback(&mut self, text: &str) -> Vec<FamilyId> {
-        let mut scripts = Vec::new();
         let mut script_tags = Vec::new();
-        for ch in text.chars() {
-            if let Some((tag, script)) = char_to_fontique_script(ch)
-                && !script_tags.contains(&tag)
-            {
+        for tag in text.chars().filter_map(script_tag) {
+            if !script_tags.contains(&tag) {
                 script_tags.push(tag);
-                scripts.push(script);
             }
         }
         if let Some(cached) = self.candidates_by_scripts.get(&script_tags) {
             return cached.clone();
         }
 
-        let mut seen = HashSet::new();
         let mut out = Vec::new();
-        let mut push_unique = |id: FamilyId| {
-            if seen.insert(id) {
-                out.push(id);
-            }
-        };
 
         // 1. Platform script fallbacks for every real script present in `text`.
-        for script in scripts {
-            let ids: Vec<FamilyId> = self
-                .collection
-                .fallback_families(FallbackKey::new(script, None))
-                .collect();
-            for id in ids {
-                push_unique(id);
-            }
+        for &tag in &script_tags {
+            let key = FallbackKey::new(Script::from_bytes(tag), None);
+            out.extend(self.collection.fallback_families(key));
         }
 
         // 2. Generic families in deterministic order.
@@ -316,22 +295,13 @@ impl SystemDiscovery {
             GenericFamily::Emoji,
             GenericFamily::Math,
         ] {
-            let ids: Vec<FamilyId> = self.collection.generic_families(generic).collect();
-            for id in ids {
-                push_unique(id);
-            }
+            out.extend(self.collection.generic_families(generic));
         }
 
         // 3. Sorted system catalog as a deterministic tie-break (traversed
         //    resumably under `request.candidate_budget()`).
-        let catalog: Vec<FamilyId> = self
-            .ensure_sorted_catalog()
-            .iter()
-            .map(|(_, id)| *id)
-            .collect();
-        for id in catalog {
-            push_unique(id);
-        }
+        out.extend_from_slice(self.sorted_catalog());
+        keep_first_of_each(&mut out);
         if self.candidates_by_scripts.len() < 128 {
             self.candidates_by_scripts.insert(script_tags, out.clone());
         }
@@ -341,13 +311,7 @@ impl SystemDiscovery {
 
 impl FontDiscovery for SystemDiscovery {
     fn role(&mut self, role: FontRole) -> Result<Option<DiscoveredFamily>, FontDiscoveryError> {
-        let mut seen = HashSet::new();
         let mut candidates = Vec::new();
-        let mut push_unique = |id: FamilyId| {
-            if seen.insert(id) {
-                candidates.push(id);
-            }
-        };
         match role {
             FontRole::Body | FontRole::Heading => {
                 for generic in [
@@ -355,26 +319,16 @@ impl FontDiscovery for SystemDiscovery {
                     GenericFamily::SansSerif,
                     GenericFamily::Serif,
                 ] {
-                    let ids: Vec<FamilyId> = self.collection.generic_families(generic).collect();
-                    for id in ids {
-                        push_unique(id);
-                    }
+                    candidates.extend(self.collection.generic_families(generic));
                 }
             }
             FontRole::Monospace => {
                 #[cfg(target_os = "macos")]
-                if let Some(menlo) = self.collection.family_id("Menlo") {
-                    push_unique(menlo);
-                }
-                let ids: Vec<FamilyId> = self
-                    .collection
-                    .generic_families(GenericFamily::Monospace)
-                    .collect();
-                for id in ids {
-                    push_unique(id);
-                }
+                candidates.extend(self.collection.family_id("Menlo"));
+                candidates.extend(self.collection.generic_families(GenericFamily::Monospace));
             }
         }
+        keep_first_of_each(&mut candidates);
         for id in candidates {
             if let Some(family) = self.load_complete_family(id, Self::load_face)? {
                 return Ok(Some(family));
@@ -473,21 +427,13 @@ fn load_face_from_path(
             // separator (such as `std::env::temp_dir()`) reports
             // `ErrorKind::NotFound` (`ERROR_PATH_NOT_FOUND`). Distinguish a
             // genuinely missing file from an existing non-regular path.
-            match std::fs::metadata(path) {
-                Ok(meta) if !meta.is_file() => {
-                    return Err(FontDiscoveryError::io(
-                        path,
-                        &io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            "font path is not a regular file",
-                        ),
-                    ));
-                }
+            return match std::fs::metadata(path) {
+                Ok(meta) if !meta.is_file() => Err(not_a_regular_file(path)),
                 Err(meta_err) if meta_err.kind() != io::ErrorKind::NotFound => {
-                    return Err(FontDiscoveryError::io(path, &meta_err));
+                    Err(FontDiscoveryError::io(path, &meta_err))
                 }
-                _ => return Ok(sfnt::FaceLoad::Skipped),
-            }
+                _ => Ok(sfnt::FaceLoad::Skipped),
+            };
         }
         Err(err) => return Err(FontDiscoveryError::io(path, &err)),
     };
@@ -495,16 +441,26 @@ fn load_face_from_path(
         .metadata()
         .map_err(|err| FontDiscoveryError::io(path, &err))?;
     if !metadata.is_file() {
-        return Err(FontDiscoveryError::io(
-            path,
-            &io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "font path is not a regular file",
-            ),
-        ));
+        return Err(not_a_regular_file(path));
     }
     sfnt::load_face_from_reader(&mut file, metadata.len(), face_index, max_bytes)
         .map_err(|err| FontDiscoveryError::io(path, &err))
+}
+
+/// Drops repeated families; the first of each keeps its place.
+fn keep_first_of_each(families: &mut Vec<FamilyId>) {
+    let mut seen = HashSet::new();
+    families.retain(|id| seen.insert(*id));
+}
+
+fn not_a_regular_file(path: &Path) -> FontDiscoveryError {
+    FontDiscoveryError::io(
+        path,
+        &io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "font path is not a regular file",
+        ),
+    )
 }
 
 fn order_faces_by_closeness(
@@ -515,18 +471,14 @@ fn order_faces_by_closeness(
     let want_weight = weight.get();
     let want_slant = !matches!(style, FontStyle::Normal);
     let mut ordered = faces.to_vec();
-    ordered.sort_by(|a, b| {
-        let score = |info: &FontInfo| {
-            let is_slanted = !matches!(info.style(), fontique::FontStyle::Normal);
-            let style_penalty = u8::from(is_slanted != want_slant);
-            let weight_dist = if info.has_weight_axis() {
-                0u32
-            } else {
-                (info.weight().value() - want_weight).abs().round() as u32
-            };
-            (style_penalty, weight_dist, info.index())
+    ordered.sort_by_key(|info| {
+        let is_slanted = !matches!(info.style(), fontique::FontStyle::Normal);
+        let weight_dist = if info.has_weight_axis() {
+            0u32
+        } else {
+            (info.weight().value() - want_weight).abs().round() as u32
         };
-        score(a).cmp(&score(b))
+        (is_slanted != want_slant, weight_dist, info.index())
     });
     ordered
 }
@@ -589,11 +541,11 @@ fn face_covers_with_outline(data: &FontData, chars: &[char]) -> bool {
     let mut folded: Vec<char> = Vec::with_capacity(chars.len());
     for &ch in chars {
         if ch.combining_class() != 0
-            && let Some(&prev) = folded.last()
-            && let Some(composed) = char::compose(prev, ch)
-            && glyph_has_outline(composed).is_some_and(|has| has)
+            && let Some(prev) = folded.last_mut()
+            && let Some(composed) = char::compose(*prev, ch)
+            && glyph_has_outline(composed) == Some(true)
         {
-            *folded.last_mut().expect("non-empty folded vec") = composed;
+            *prev = composed;
             continue;
         }
         folded.push(ch);
@@ -604,23 +556,24 @@ fn face_covers_with_outline(data: &FontData, chars: &[char]) -> bool {
         let Some(has_outline) = glyph_has_outline(ch) else {
             return false;
         };
-        let is_combining = ch.combining_class() != 0;
         if has_outline {
             drew_any = true;
-        } else if !is_combining {
+        } else if ch.combining_class() == 0 {
             return false;
         }
     }
     drew_any
 }
 
-fn char_to_fontique_script(ch: char) -> Option<([u8; 4], Script)> {
+/// The tag that names a character's script to `fontique`, or `None` for characters that
+/// any script uses, such as punctuation.
+fn script_tag(ch: char) -> Option<[u8; 4]> {
     use swash::text::{Codepoint, Script as SwashScript};
     let s = ch.script();
     if !s.is_real() {
         return None;
     }
-    let bytes: [u8; 4] = match s {
+    let tag = match s {
         SwashScript::Latin => *b"Latn",
         SwashScript::Greek => *b"Grek",
         SwashScript::Cyrillic => *b"Cyrl",
@@ -661,7 +614,7 @@ fn char_to_fontique_script(ch: char) -> Option<([u8; 4], Script)> {
             [raw[0].to_ascii_uppercase(), raw[1], raw[2], raw[3]]
         }
     };
-    Some((bytes, Script::from_bytes(bytes)))
+    Some(tag)
 }
 
 #[cfg(test)]
