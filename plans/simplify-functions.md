@@ -36,7 +36,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 11. Collections | `widgets` — `collections/` | open |
 | 12. Overlays | `widgets` — `overlays/` | done |
 | 13. Windows | `widgets` — `windows/` | open |
-| 14. Files and navigation | `widgets` — `files/`, `navigation/` | open |
+| 14. Files and navigation | `widgets` — `files/`, `navigation/` | done |
 | 15. Extras | `extras` | done |
 | 16. Applications | `apps/` | open |
 | 17. Examples | `examples/` | done |
@@ -123,6 +123,13 @@ random input over 17 overlays gave the same drawing, inspection, focus and callb
 Codex found that an empty toast stack no longer depended on two theme metrics, so a
 change of them would not have ended a gesture as before; the metrics are read without
 toasts again.
+
+**14.** Creating a file dialog was one function of 230 lines and is split by the
+signals it derives. Arranging the dialog and decoding its stored memory are split, and
+the decoder's numbered stages are an ordered enum. Keys and paths of rows are converted
+in one place. 800 runs of random input gave the same drawing, inspection, requests and
+stored memory. Both reviewers approved it. The rustdoc of `FileBrowserController::new`
+and `FileDialogController::new` left out `InvalidRoot`, and names it now.
 
 **15.** Arranging a document was one function of 300 lines with two closures, and is
 a sequence of steps on its paragraphs and its viewport. Painting a document, a plot and

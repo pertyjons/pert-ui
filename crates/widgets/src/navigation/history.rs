@@ -14,13 +14,6 @@ use crate::{IconSource, ReadSignal, RuntimeError, Signal};
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct HistoryEntryId(u64);
 
-/// A step through a history.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Step {
-    Back,
-    Forward,
-}
-
 impl HistoryEntryId {
     /// The identity's number, unique within its history; for logs, keys and
     /// inspection. Numbers increase with every recorded visit.
@@ -28,6 +21,13 @@ impl HistoryEntryId {
     pub const fn get(self) -> u64 {
         self.0
     }
+}
+
+/// A step through a history.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Step {
+    Back,
+    Forward,
 }
 
 /// One visited place: the application's value for it, a label to show, an

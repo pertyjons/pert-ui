@@ -7,7 +7,7 @@ use crate::files::browser::display_name;
 use crate::shared::{
     adopt::adopt,
     owner::OwnerToken,
-    support::{invalidation, only_child_limits, rect},
+    support::{child_index, invalidation, only_child_limits, rect},
 };
 use crate::{
     ArrangeContext, Button, Column, Component, Constraints, Dialog, Dynamic, Element, EventContext,
@@ -15,7 +15,8 @@ use crate::{
     Select, Size, SizeLimits, StringRole, TextField, UpdateContext,
 };
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// What the content saw change since its last update.
@@ -161,7 +162,7 @@ impl FileDialog {
             controller: controller.clone(),
             scope,
             size: Size::from(Self::DEFAULT_SIZE),
-            row_height: crate::RowHeight::Metric(crate::MetricRole::ControlHeight),
+            row_height: crate::RowHeight::Metric(MetricRole::ControlHeight),
             anchor: Some(anchor),
             selector: Some(Select::bound(
                 ui,
@@ -255,14 +256,13 @@ impl FileDialog {
         let (submit, create) = (accept.clone(), accept.clone());
         let begin = does(FileDialogController::begin_folder);
         let cancel = does(FileDialogController::back_or_cancel);
+        let text = |role| inner.browser.text(role);
+        let mut parts = Vec::new();
         // The row height was validated when it was set; a failure here would
         // be the default's, and leaves the dialog without a browser.
-        let browser = FileBrowser::new(&inner.browser, self.row_height).ok();
-        let text = |role| inner.browser.text(role);
-        let mut parts: Vec<Element> = browser
-            .map(|browser| Element::new("browser", browser))
-            .into_iter()
-            .collect();
+        if let Ok(browser) = FileBrowser::new(&inner.browser, self.row_height) {
+            parts.push(Element::new("browser", browser));
+        }
         parts.extend([
             Element::new("shortcuts", shortcuts(controller)),
             part(
@@ -280,11 +280,13 @@ impl FileDialog {
                 Button::new(text(StringRole::FileDialogNewFolder), move |_| begin()),
             ),
         ]);
-        parts.extend(self.selector.take().map(|selector| {
-            Element::new("type", selector)
-                .with_label(text(StringRole::FileDialogType))
-                .expose_part("filter")
-        }));
+        if let Some(selector) = self.selector.take() {
+            parts.push(
+                Element::new("type", selector)
+                    .with_label(text(StringRole::FileDialogType))
+                    .expose_part("filter"),
+            );
+        }
         parts.extend([
             part("question", Label::new(texts.question.clone())),
             part("refusal", Label::new(texts.message.clone())),
@@ -394,26 +396,23 @@ fn shortcuts(controller: &FileDialogController) -> Dynamic<Rc<super::Shortcuts>>
     Dynamic::new(shown, move |_, shortcuts| {
         let (places, recent) = &mut *numbers.borrow_mut();
         let mut items = Vec::new();
-        let mut section = |name: &str, heading: &str, folders: Vec<(usize, &str, &Path)>| {
+        let mut section = |name: &str, heading: &str, folders: Vec<(usize, String, PathBuf)>| {
             if !folders.is_empty() {
                 let heading = Label::new(heading);
                 items.push(Element::new(format!("{name}-heading"), heading).structural());
             }
             items.extend(folders.into_iter().map(|(number, label, folder)| {
-                let (go, folder) = (go.clone(), folder.to_owned());
+                let go = go.clone();
                 let button = Button::new(label, move |_| go.go_to(&folder));
                 Element::new(format!("{name}-{number}"), button)
             }));
         };
-        let places = places.assign(&shortcuts.places);
-        section(
-            "place",
-            &shortcuts.places_heading,
-            places
-                .iter()
-                .map(|(number, place)| (*number, place.label(), place.folder()))
-                .collect(),
-        );
+        let places = places
+            .assign(&shortcuts.places)
+            .into_iter()
+            .map(|(number, place)| (number, place.label, place.folder))
+            .collect();
+        section("place", &shortcuts.places_heading, places);
         // A recent folder is shown by its name, or by its whole path when
         // another shares the name.
         let label = |folder: &PathBuf| {
@@ -425,19 +424,12 @@ fn shortcuts(controller: &FileDialogController) -> Dynamic<Rc<super::Shortcuts>>
                 name
             }
         };
-        let recent: Vec<(usize, String, PathBuf)> = recent
+        let recent = recent
             .assign(&shortcuts.recent)
             .into_iter()
             .map(|(number, folder)| (number, label(&folder), folder))
             .collect();
-        section(
-            "recent",
-            &shortcuts.recent_heading,
-            recent
-                .iter()
-                .map(|(number, label, folder)| (*number, label.as_str(), folder.as_path()))
-                .collect(),
-        );
+        section("recent", &shortcuts.recent_heading, recent);
         let items = Element::new("items", Column::new(items)).structural();
         Element::new("scroll", ScrollArea::new(items).axes(ScrollAxes::Vertical)).structural()
     })
@@ -470,12 +462,12 @@ impl<T: Clone + PartialEq> Slots<T> {
             let held = self.0.iter().position(|slot| slot.as_ref() == Some(item));
             let number = held.unwrap_or_else(|| {
                 let free = self.0.iter().position(Option::is_none);
-                let number = free.unwrap_or(self.0.len());
-                if free.is_none() {
+                let free = free.unwrap_or_else(|| {
                     self.0.push(None);
-                }
-                self.0[number] = Some(item.clone());
-                number
+                    self.0.len() - 1
+                });
+                self.0[free] = Some(item.clone());
+                free
             });
             assigned.push((number, item.clone()));
         }
@@ -526,7 +518,7 @@ struct Seen {
     session: super::Config,
     current: PathBuf,
     active: Option<String>,
-    selected: std::rc::Rc<std::collections::BTreeSet<String>>,
+    selected: Rc<BTreeSet<String>>,
     text_filter: String,
     filter: String,
     name: String,
@@ -551,6 +543,83 @@ impl Picker {
     /// The widest the column of places and recent folders gets, in logical
     /// pixels.
     const SHORTCUTS_WIDTH: f32 = 168.0;
+
+    /// Lays out the row at `top`, `row` tall, with the New folder button, the
+    /// status line and the cancel and confirm buttons.
+    fn arrange_actions(
+        cx: &mut ArrangeContext<'_>,
+        width: f32,
+        top: f32,
+        row: f32,
+    ) -> Result<(), RuntimeError> {
+        let gap = cx.measurement().metric(MetricRole::ItemGap);
+        let new_folder = child_index(cx.measurement(), "new-folder")?;
+        let mut right = width;
+        // With New folder in the row the buttons share it more tightly, so
+        // the refusal line always keeps a part of it.
+        let most = if new_folder.is_some() { 0.28 } else { 0.35 };
+        for key in ["accept", "cancel"] {
+            if let Some(button) = child_index(cx.measurement(), key)? {
+                // Neither button may take the row from the other and the
+                // refusal line.
+                let wide = natural_width(cx, button, (width * most).min(right))?;
+                right -= wide;
+                cx.place(button, rect(right, top, wide, row)?)?;
+                right = (right - gap).max(0.0);
+            }
+        }
+        // The New folder button leads the row; the status line has the rest.
+        let mut left = 0.0;
+        if let Some(button) = new_folder {
+            let wide = natural_width(cx, button, (width * 0.22).min(right))?;
+            cx.place(button, rect(0.0, top, wide, row)?)?;
+            left = (wide + gap).min(right);
+        }
+        if let Some(status) = child_index(cx.measurement(), "refusal")? {
+            cx.place(status, rect(left, top, right - left, row)?)?;
+        }
+        Ok(())
+    }
+    /// Lays out the rows above `bottom` that take a name: the new folder's
+    /// while one is created, otherwise the name field and the type selector.
+    /// Returns where the space above them ends.
+    fn arrange_fields(
+        cx: &mut ArrangeContext<'_>,
+        width: f32,
+        mut bottom: f32,
+        row: f32,
+    ) -> Result<f32, RuntimeError> {
+        let gap = cx.measurement().metric(MetricRole::ItemGap);
+        if let Some(folder) = child_index(cx.measurement(), "folder-name")? {
+            let top = (bottom - row).max(0.0);
+            cx.place(folder, rect(0.0, top, width, row)?)?;
+            bottom = (top - gap).max(0.0);
+        }
+        let name = child_index(cx.measurement(), "name")?;
+        let filter = child_index(cx.measurement(), "type")?;
+        if name.is_none() && filter.is_none() {
+            return Ok(bottom);
+        }
+        let top = (bottom - row).max(0.0);
+        let mut right = width;
+        if let Some(filter) = filter {
+            let most = if name.is_some() { width * 0.4 } else { width };
+            let wide = natural_width(cx, filter, most)?;
+            right -= wide;
+            cx.place(filter, rect(right, top, wide, row)?)?;
+            right = (right - gap).max(0.0);
+        }
+        if let Some(name) = name {
+            cx.place(name, rect(0.0, top, right, row)?)?;
+        }
+        Ok((top - gap).max(0.0))
+    }
+}
+
+/// The width the child at `index` asks for, `most` at most.
+fn natural_width(cx: &ArrangeContext<'_>, index: usize, most: f32) -> Result<f32, RuntimeError> {
+    let size = cx.measure(index, Constraints::new(None, None)?)?;
+    Ok(size.width().min(most))
 }
 impl Component for Picker {
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
@@ -602,12 +671,6 @@ impl Component for Picker {
             // Focus follows the naming: into the field when it appears, and
             // when it goes away to the button that opened it or, where that
             // is not offered, into the browser.
-            let child = |key: &str| {
-                cx.children()
-                    .iter()
-                    .find(|child| child.key() == key)
-                    .map(|child| child.id().clone())
-            };
             let was_naming = std::mem::replace(&mut self.shows, shows).folder_name;
             let target = match (was_naming, naming) {
                 (false, true) => Some(("folder-name", false)),
@@ -616,9 +679,9 @@ impl Component for Picker {
                 _ => None,
             };
             if let Some((key, within)) = target
-                && let Some(part) = child(key)
+                && let Some(part) = cx.children().iter().find(|child| child.key() == key)
             {
-                self.focus = Some((part, within));
+                self.focus = Some((part.id().clone(), within));
                 notify = true;
             }
             cx.request_layout();
@@ -682,82 +745,22 @@ impl Component for Picker {
         let gap = cx.measurement().metric(MetricRole::ItemGap);
         let row = cx.measurement().metric(MetricRole::ControlHeight);
         let (width, height) = (size.width(), size.height());
-        let index = |cx: &ArrangeContext<'_>, key: &str| -> Result<Option<usize>, RuntimeError> {
-            for index in 0..cx.len() {
-                if cx.measurement().key(index)? == key {
-                    return Ok(Some(index));
-                }
-            }
-            Ok(None)
-        };
-        let natural = |cx: &ArrangeContext<'_>, index: usize, most: f32| {
-            cx.measure(index, Constraints::new(None, None)?)
-                .map(|size| size.width().min(most))
-        };
-        // The action row: the status line, then cancel and confirm.
         let actions = (height - row).max(0.0);
-        let mut right = width;
-        // With New folder in the row the buttons share it more tightly, so
-        // the refusal line always keeps a part of it.
-        let crowded = index(cx, "new-folder")?.is_some();
-        let most = if crowded { 0.28 } else { 0.35 };
-        for key in ["accept", "cancel"] {
-            if let Some(button) = index(cx, key)? {
-                // Neither button may take the row from the other and the
-                // refusal line.
-                let wide = natural(cx, button, (width * most).min(right))?;
-                right -= wide;
-                cx.place(button, rect(right, actions, wide, row)?)?;
-                right = (right - gap).max(0.0);
-            }
-        }
-        // The New folder button leads the row; the status line has the rest.
-        let mut left = 0.0;
-        if let Some(button) = index(cx, "new-folder")? {
-            let wide = natural(cx, button, (width * 0.22).min(right))?;
-            cx.place(button, rect(0.0, actions, wide, row)?)?;
-            left = (wide + gap).min(right);
-        }
-        if let Some(status) = index(cx, "refusal")? {
-            cx.place(status, rect(left, actions, right - left, row)?)?;
-        }
-        let mut bottom = (actions - gap).max(0.0);
-        if let Some(question) = index(cx, "question")? {
+        Self::arrange_actions(cx, width, actions, row)?;
+        let bottom = (actions - gap).max(0.0);
+        if let Some(question) = child_index(cx.measurement(), "question")? {
             cx.place(question, rect(0.0, 0.0, width, bottom)?)?;
         }
-        // The footer row holds the new folder's name while one is created.
-        if let Some(folder) = index(cx, "folder-name")? {
-            let top = (bottom - row).max(0.0);
-            cx.place(folder, rect(0.0, top, width, row)?)?;
-            bottom = (top - gap).max(0.0);
-        }
-        // Otherwise: the name field, then the type selector.
-        let name = index(cx, "name")?;
-        let filter = index(cx, "type")?;
-        if name.is_some() || filter.is_some() {
-            let top = (bottom - row).max(0.0);
-            let mut right = width;
-            if let Some(filter) = filter {
-                let most = if name.is_some() { width * 0.4 } else { width };
-                let wide = natural(cx, filter, most)?;
-                right -= wide;
-                cx.place(filter, rect(right, top, wide, row)?)?;
-                right = (right - gap).max(0.0);
-            }
-            if let Some(name) = name {
-                cx.place(name, rect(0.0, top, right, row)?)?;
-            }
-            bottom = (top - gap).max(0.0);
-        }
+        let bottom = Self::arrange_fields(cx, width, bottom, row)?;
         // Places and recent folders take a column at the left when there
         // are any.
         let mut left = 0.0;
-        if let Some(shortcuts) = index(cx, "shortcuts")? {
+        if let Some(shortcuts) = child_index(cx.measurement(), "shortcuts")? {
             let wide = Self::SHORTCUTS_WIDTH.min(width * 0.3);
             cx.place(shortcuts, rect(0.0, 0.0, wide, bottom)?)?;
             left = (wide + gap).min(width);
         }
-        if let Some(browser) = index(cx, "browser")? {
+        if let Some(browser) = child_index(cx.measurement(), "browser")? {
             cx.place(browser, rect(left, 0.0, width - left, bottom)?)?;
         }
         Ok(())

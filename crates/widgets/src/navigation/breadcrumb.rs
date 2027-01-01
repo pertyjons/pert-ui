@@ -1,7 +1,7 @@
 //! A horizontal path of keyed segments whose middle collapses into a menu.
 use crate::*;
 use crate::{
-    controls::link::{LinkPaint, link_semantics, paint_link},
+    controls::link::{LinkPaint, link_semantics, link_size, link_text_width, paint_link},
     shared::{
         adopt::adopt,
         caption::{Caption, adorned_content, offered_width},
@@ -303,26 +303,27 @@ impl Breadcrumb {
         cx: &MeasureContext<'_>,
         offered: Option<f32>,
     ) -> Result<RowParts, RuntimeError> {
-        let height = cx.metric(MetricRole::ControlHeight);
-        let mut parts = RowParts {
-            widths: Vec::with_capacity(self.segments.len()),
-            // An empty row shows nothing, not even its height.
-            height: if self.segments.is_empty() {
-                0.0
-            } else {
-                height
-            },
-            more: 0.0,
-            chevron: icon(cx, Icon::ChevronRight)?,
+        let control = cx.metric(MetricRole::ControlHeight);
+        let chevron = icon(cx, Icon::ChevronRight)?;
+        let mut widths = Vec::with_capacity(self.segments.len());
+        // An empty row shows nothing, not even its height.
+        let mut height = if self.segments.is_empty() {
+            0.0
+        } else {
+            control
         };
         for segment in &self.segments {
             let size = crumb_size(cx, &segment.caption, offered)?;
-            parts.widths.push(size.width());
-            parts.height = parts.height.max(size.height());
+            widths.push(size.width());
+            height = height.max(size.height());
         }
-        let more = icon(cx, Icon::MoreHorizontal)?.size().width();
-        parts.more = (more + 2.0 * cx.metric(MetricRole::ControlPaddingX)).max(height);
-        Ok(parts)
+        let dots = icon(cx, Icon::MoreHorizontal)?.size().width();
+        Ok(RowParts {
+            widths,
+            height,
+            more: (dots + 2.0 * cx.metric(MetricRole::ControlPaddingX)).max(control),
+            chevron,
+        })
     }
 }
 
@@ -491,7 +492,7 @@ impl Component for Breadcrumb {
             for x in self.separators.borrow().iter() {
                 chevron.paint(
                     painter,
-                    crate::Point::new(*x, centered(size.height(), chevron.size().height()))?,
+                    Point::new(*x, centered(size.height(), chevron.size().height()))?,
                     color,
                 )?;
             }
@@ -528,7 +529,7 @@ fn shared_widths(items: &[Size], room: f32) -> Vec<f32> {
     widths.into_iter().map(|width| width as f32).collect()
 }
 
-/// The size of one segment with `content`, shared by the segment's own
+/// The size of one segment with `caption`, shared by the segment's own
 /// measurement and the breadcrumb's collapse decision.
 fn crumb_size(
     cx: &MeasureContext<'_>,
@@ -536,8 +537,8 @@ fn crumb_size(
     offered: Option<f32>,
 ) -> Result<Size, RuntimeError> {
     let text = caption.measure(cx, offered, TextStyle::Body)?;
-    let inline = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline).size(text)?;
-    let link = crate::controls::link::link_size(cx, text)?;
+    let inline = ControlBox::new(cx, ControlBoxKind::Inline).size(text)?;
+    let link = link_size(cx, text)?;
     Ok(Size::new(
         inline.width().max(link.width()),
         inline.height().max(link.height()),
@@ -591,7 +592,7 @@ impl Component for Crumb {
         leaf(cx)?;
         let m = cx.measurement();
         let width = if self.link {
-            crate::controls::link::link_text_width(m, size)
+            link_text_width(m, size)
         } else {
             size.width()
         };

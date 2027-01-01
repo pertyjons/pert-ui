@@ -166,22 +166,14 @@ const LOADING: &str = "loading:";
 const FAILED: &str = "error:";
 impl TreeItems for Folders {
     fn roots(&self) -> Vec<String> {
-        let mut paths = self.parts.paths.borrow_mut();
-        self.parts
-            .roots
-            .iter()
-            .map(|root| paths.key(root))
-            .collect()
+        self.parts.keys(&self.parts.roots)
     }
     fn children(&self, key: &str) -> Vec<String> {
-        let Some(path) = self.parts.paths.borrow().path(key).cloned() else {
+        let Some(path) = self.parts.path(key) else {
             return Vec::new();
         };
         match self.listings.0.get(&path) {
-            Some(Listing::Loaded { folders, .. }) => {
-                let mut paths = self.parts.paths.borrow_mut();
-                folders.iter().map(|folder| paths.key(folder)).collect()
-            }
+            Some(Listing::Loaded { folders, .. }) => self.parts.keys(folders),
             Some(Listing::Failed(_)) => vec![format!("{FAILED}{key}")],
             None => {
                 self.parts.wanted.borrow_mut().insert(path);
@@ -206,29 +198,25 @@ impl TreeItems for Folders {
     fn known_children(&self, key: &str) -> Option<Vec<String>> {
         // Only what a listing already delivered; an unlisted folder is not
         // asked for, so filtering starts no request.
-        let path = self.parts.paths.borrow().path(key).cloned()?;
-        match self.listings.0.get(&path)? {
-            Listing::Loaded { folders, .. } => {
-                let mut paths = self.parts.paths.borrow_mut();
-                Some(folders.iter().map(|folder| paths.key(folder)).collect())
-            }
-            Listing::Failed(_) => Some(Vec::new()),
-        }
+        let path = self.parts.path(key)?;
+        Some(match self.listings.0.get(&path)? {
+            Listing::Loaded { folders, .. } => self.parts.keys(folders),
+            Listing::Failed(_) => Vec::new(),
+        })
     }
     fn build(&self, key: &str) -> Option<crate::RowItem> {
-        let path = |key: &str| self.parts.paths.borrow().path(key).cloned();
         if let Some(folder) = key.strip_prefix(LOADING) {
-            path(folder)?;
+            self.parts.path(folder)?;
             let text = self.parts.text(StringRole::FileBrowserLoading);
             return Some(notice(key, text).into());
         }
         if let Some(folder) = key.strip_prefix(FAILED) {
-            return match self.listings.0.get(&path(folder)?)? {
+            return match self.listings.0.get(&self.parts.path(folder)?)? {
                 Listing::Failed(error) => Some(failure(key, error).into()),
                 Listing::Loaded { .. } => None,
             };
         }
-        Some(FolderRow::new(path(key)?, self.parts.hooks.clone()).into())
+        Some(FolderRow::new(self.parts.path(key)?, self.parts.hooks.clone()).into())
     }
 }
 
@@ -331,6 +319,15 @@ impl RowParts {
     fn text(&self, role: StringRole) -> TextSource {
         self.settings.library_text(None, role)
     }
+    /// The row keys of `paths`, in their order.
+    fn keys(&self, paths: &[PathBuf]) -> Vec<String> {
+        let mut known = self.paths.borrow_mut();
+        paths.iter().map(|path| known.key(path)).collect()
+    }
+    /// The path a row key names; none for a placeholder row.
+    fn path(&self, key: &str) -> Option<PathBuf> {
+        self.paths.borrow().path(key).cloned()
+    }
     fn folders(self: &Rc<Self>, listings: Listings) -> TreeSource {
         TreeSource::new(Folders {
             parts: self.clone(),
@@ -380,39 +377,34 @@ impl RowParts {
     }
     /// The entry list's rows for `query`.
     fn view(&self, query: &EntryQuery) -> EntryView {
-        let mut shown = EntryList::default();
-        let instead = |key, role| EntryLine::Notice {
-            key,
-            text: self.text(role),
+        let shown = match &query.listing {
+            Some(Listing::Loaded { entries, .. }) => self.passing(entries, query),
+            Some(Listing::Failed(_)) | None => EntryList::default(),
         };
-        let mut lines = match &query.listing {
-            None => vec![instead("loading", StringRole::FileBrowserLoading)],
+        let instead = |key, role| {
+            let text = self.text(role);
+            vec![EntryLine::Notice { key, text }]
+        };
+        let lines = match &query.listing {
+            None => instead("loading", StringRole::FileBrowserLoading),
             Some(Listing::Failed(error)) => vec![EntryLine::Failure(error.clone())],
-            Some(Listing::Loaded { entries, .. }) => {
-                shown = self.passing(entries, query);
-                shown
-                    .iter()
-                    .map(|entry| EntryLine::Entry {
-                        // The format is the application's code, so the path
-                        // table is borrowed only for the key.
-                        details: self.details(entry),
-                        key: self.paths.borrow_mut().key(&entry.path),
-                        entry: entry.clone(),
-                    })
-                    .collect()
+            Some(Listing::Loaded { entries, .. }) if entries.is_empty() => {
+                instead("empty", StringRole::FileBrowserEmptyFolder)
             }
+            Some(Listing::Loaded { .. }) if shown.is_empty() => {
+                instead("empty", StringRole::FileBrowserNoMatches)
+            }
+            Some(Listing::Loaded { .. }) => shown
+                .iter()
+                .map(|entry| EntryLine::Entry {
+                    // The format is the application's code, so the path
+                    // table is borrowed only for the key.
+                    details: self.details(entry),
+                    key: self.paths.borrow_mut().key(&entry.path),
+                    entry: entry.clone(),
+                })
+                .collect(),
         };
-        if lines.is_empty() {
-            let nothing = matches!(&query.listing, Some(Listing::Loaded { entries, .. }) if entries.is_empty());
-            lines.push(instead(
-                "empty",
-                if nothing {
-                    StringRole::FileBrowserEmptyFolder
-                } else {
-                    StringRole::FileBrowserNoMatches
-                },
-            ));
-        }
         let index = lines
             .iter()
             .enumerate()
@@ -590,6 +582,8 @@ impl FileBrowserController {
     ///
     /// # Errors
     /// [`FileBrowserError::NoRoots`] without a root,
+    /// [`FileBrowserError::InvalidRoot`] for one that is empty (or on Windows a
+    /// drive without its separator, such as `C:`),
     /// [`FileBrowserError::DuplicateRoot`] for a root given twice, and the
     /// runtime's refusal to create state as [`FileBrowserError::Runtime`].
     pub fn new(
@@ -887,7 +881,7 @@ impl FileBrowserController {
     /// `None` for a placeholder row or a key the browser never gave out.
     #[must_use]
     pub fn path_of(&self, key: &str) -> Option<PathBuf> {
-        self.0.parts.paths.borrow().path(key).cloned()
+        self.0.parts.path(key)
     }
 
     /// Makes the entry at `path` the active and only selected one, and

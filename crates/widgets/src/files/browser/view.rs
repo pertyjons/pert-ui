@@ -188,26 +188,8 @@ impl FileBrowser {
     /// The browser's layout, whose texts follow the installed string table.
     fn parts(&self) -> Result<Element, crate::GeometryError> {
         let (controller, row_height) = (&self.controller, self.row_height);
-        let hooks = controller.hooks();
-        let open = hooks.clone();
-        let tree =
-            Tree::new(controller.tree(), row_height)?.on_activate(move |_, key| open.open_key(key));
-        let folders = match &self.folder_filter {
-            Some(offered) => Element::new(
-                "folders",
-                crate::CollectionFilter::with_query(
-                    controller.folder_filter(),
-                    controller.tree().clone(),
-                    Element::new("tree", tree)
-                        .with_label(controller.text(StringRole::FileBrowserFolders)),
-                )
-                .name(controller.text(StringRole::FileBrowserFolderFilter))
-                .offered(offered.clone()),
-            ),
-            None => Element::new("folders", tree)
-                .with_label(controller.text(StringRole::FileBrowserFolders)),
-        };
-        let activate = hooks.clone();
+        let folders = self.folders()?;
+        let activate = controller.hooks();
         let list = VirtualList::new(controller.entries(), row_height)?
             .selection(controller.selection())
             .on_activate(move |cx, key| activate.activate(cx, key));
@@ -241,6 +223,25 @@ impl FileBrowser {
             .top(Element::new("bar", Column::new(bar)))
             .center(Element::new("panes", panes));
         Ok(Element::new("layout", layout))
+    }
+    /// The folder tree, inside its filter where the browser offers one.
+    fn folders(&self) -> Result<Element, crate::GeometryError> {
+        let controller = &self.controller;
+        let hooks = controller.hooks();
+        let tree = Tree::new(controller.tree(), self.row_height)?
+            .on_activate(move |_, key| hooks.open_key(key));
+        let name = controller.text(StringRole::FileBrowserFolders);
+        let Some(offered) = &self.folder_filter else {
+            return Ok(Element::new("folders", tree).with_label(name));
+        };
+        let filter = crate::CollectionFilter::with_query(
+            controller.folder_filter(),
+            controller.tree().clone(),
+            Element::new("tree", tree).with_label(name),
+        )
+        .name(controller.text(StringRole::FileBrowserFolderFilter))
+        .offered(offered.clone());
+        Ok(Element::new("folders", filter))
     }
 }
 impl Component for FileBrowser {
@@ -556,7 +557,7 @@ impl Component for FolderRow {
 struct EntryColumns {
     controller: FileBrowserController,
     row_height: crate::RowHeight,
-    /// The titles' texts in the order of [`COLUMN_ORDER`], for inspection.
+    /// The titles' texts in the order of [`EntryColumn::ORDER`], for inspection.
     titles: [Caption; 3],
     /// The sort the titles were last described with.
     sort: Option<EntrySort>,
@@ -587,19 +588,17 @@ impl EntryColumns {
     }
     /// The titles shown now, in order: the name always, and each detail
     /// column while it fits.
-    fn shown_columns(&self) -> Vec<EntryColumn> {
+    fn shows(&self, column: EntryColumn) -> bool {
         let columns = self.columns.get();
-        EntryColumn::ORDER
-            .into_iter()
-            .filter(|column| {
-                *column == EntryColumn::Name
-                    || columns.is_some_and(|columns| columns.slot(*column).is_some())
-            })
-            .collect()
+        column == EntryColumn::Name || columns.is_some_and(|it| it.slot(column).is_some())
+    }
+    fn shown_columns(&self) -> Vec<EntryColumn> {
+        let columns = EntryColumn::ORDER.into_iter();
+        columns.filter(|column| self.shows(*column)).collect()
     }
     /// The keyboard's title, or the name when its column is left out.
     fn current(&self) -> EntryColumn {
-        if self.shown_columns().contains(&self.current) {
+        if self.shows(self.current) {
             self.current
         } else {
             EntryColumn::Name
@@ -647,9 +646,10 @@ impl EntryColumns {
     fn title_rect(&self, column: EntryColumn) -> Option<Rect> {
         let (x, width) = self.columns.get()?.slot(column)?;
         let height = self.height.get();
-        (width > 0.0 && height > 0.0)
-            .then(|| Rect::new(x, 0.0, width, height).ok())
-            .flatten()
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        Rect::new(x, 0.0, width, height).ok()
     }
 }
 impl Component for EntryColumns {
@@ -730,15 +730,17 @@ impl Component for EntryColumns {
             if event.transition == KeyTransition::Pressed && !self.press.pressed() {
                 let shown = self.shown_columns();
                 let current = self.current();
-                let at = shown.iter().position(|column| *column == current);
-                let next = at.map(|at| {
-                    if forward {
-                        at + 1
-                    } else {
-                        at.saturating_sub(1)
-                    }
-                });
-                if let Some(column) = next.and_then(|next| shown.get(next)) {
+                // The current title is always one of those shown.
+                let at = shown
+                    .iter()
+                    .position(|column| *column == current)
+                    .unwrap_or(0);
+                let next = if forward {
+                    at + 1
+                } else {
+                    at.saturating_sub(1)
+                };
+                if let Some(column) = shown.get(next) {
                     self.current = *column;
                 }
                 cx.invalidate(Invalidation::Paint);
@@ -825,13 +827,13 @@ impl EntryRow {
     }
 }
 
-/// What the row of an unreadable entry says instead of the name alone.
-fn failed(entry: &DirectoryEntry, strings: &crate::UiStrings) -> Option<String> {
-    let error = entry.error()?;
-    Some(strings.format(crate::UiMessage::EntryFailed {
+/// What the row of an entry that failed with `error` says instead of the name
+/// alone.
+fn failed(entry: &DirectoryEntry, error: &ListingError, strings: &crate::UiStrings) -> String {
+    strings.format(crate::UiMessage::EntryFailed {
         name: &visible_name(&entry.name().to_string_lossy()),
         reason: error.message(),
-    }))
+    })
 }
 
 /// An entry's name or failure, size and time. A row has the list's fixed
@@ -888,7 +890,7 @@ impl Component for EntryRow {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // Only the row of an unreadable entry has a text of the library's.
         let failed = match self.entry.error() {
-            Some(_) => failed(&self.entry, &cx.strings()?),
+            Some(error) => Some(failed(&self.entry, error, &cx.strings()?)),
             None => None,
         };
         self.stale |= adopt(&mut self.failed, failed);

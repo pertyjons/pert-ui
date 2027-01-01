@@ -1,16 +1,23 @@
 use super::*;
 use crate::ListingError;
 
+type Requests = Rc<RefCell<Vec<DirectoryRequest>>>;
+
+/// A controller over `/r`, and the listings it has asked for.
+fn controller(ui: &crate::Runtime) -> (FileDialogController, Requests) {
+    let requests = Requests::default();
+    let queue = requests.clone();
+    let request = move |request| queue.borrow_mut().push(request);
+    let dialog = FileDialogController::new(ui, ["/r"], request).unwrap();
+    (dialog, requests)
+}
+
 /// The dialog offers no refresh of its own, so the browser is refreshed
 /// directly, as a host-side change of the folder would arrive.
 #[test]
 fn a_copied_names_origin_does_not_return_with_its_file() {
     let ui = crate::noto_runtime();
-    let requests: Rc<RefCell<Vec<DirectoryRequest>>> = Rc::default();
-    let queue = requests.clone();
-    let dialog =
-        FileDialogController::new(&ui, ["/r"], move |request| queue.borrow_mut().push(request))
-            .unwrap();
+    let (dialog, requests) = controller(&ui);
     let answer = |entries: Vec<DirectoryEntry>| {
         let request = requests.borrow_mut().pop().unwrap();
         assert_eq!(
@@ -45,14 +52,10 @@ fn a_copied_names_origin_does_not_return_with_its_file() {
 #[test]
 fn a_request_the_user_made_for_the_sought_folder_ends_the_search() {
     let ui = crate::noto_runtime();
-    let requests: Rc<RefCell<Vec<DirectoryRequest>>> = Rc::default();
-    let queue = requests.clone();
     let memory = FileDialogMemory::new();
     assert!(memory.record(None, Path::new("/r/a/b"), None, None));
-    let dialog =
-        FileDialogController::new(&ui, ["/r"], move |request| queue.borrow_mut().push(request))
-            .unwrap()
-            .with_memory(&memory);
+    let (dialog, requests) = controller(&ui);
+    let dialog = dialog.with_memory(&memory);
     dialog
         .open(FileDialogRequest::new(FileDialogMode::ChooseFolder))
         .unwrap();

@@ -409,59 +409,26 @@ impl FileDialogMemory {
         // `lines` takes `\n` and `\r\n`; a `\r` left over is no layout.
         let mut lines = text.lines().filter(|line| !line.trim().is_empty());
         let header = lines.next().ok_or_else(|| malformed("missing header"))?;
-        let version = header
-            .strip_prefix(MAGIC)
-            .and_then(|rest| rest.strip_prefix(' '))
-            .ok_or_else(|| malformed("unknown document format"))?
-            .trim_matches(' ');
-        let version: u32 = version
-            .parse()
-            .ok()
-            .filter(|parsed: &u32| parsed.to_string() == version)
-            .ok_or_else(|| malformed("unreadable schema version"))?;
-        if !(1..=Self::SCHEMA_VERSION).contains(&version) {
-            return Err(FileDialogMemoryError::UnsupportedVersion {
-                found: version,
-                supported: Self::SCHEMA_VERSION,
-            });
-        }
+        let version = decode_version(header)?;
         let mut data = Data::default();
-        // 0 before any line, 1 after `sort`, 2 after `default`, 3 in
-        // contexts, 4 in recents.
-        let mut stage = 0;
+        let mut last = Section::Header;
         for line in lines {
             let mut scanner = Scanner::new(line);
             match scan(scanner.word())? {
-                // Version 1 has no `sort` line.
-                "sort" if stage == 0 && version >= 2 => {
-                    stage = 1;
+                // Version 1 has no `sort` line at all.
+                "sort" if version < 2 => return Err(malformed("unknown line `sort`")),
+                "sort" if last < Section::Sort => {
+                    last = Section::Sort;
                     separated(&scanner)?;
-                    let word = scan(scanner.word())?;
-                    let column = EntryColumn::ORDER
-                        .into_iter()
-                        .find(|column| column.word() == word)
-                        .ok_or_else(|| malformed(&format!("unknown sort column `{word}`")))?;
-                    separated(&scanner)?;
-                    let direction = match scan(scanner.word())? {
-                        "ascending" => SortDirection::Ascending,
-                        "descending" => SortDirection::Descending,
-                        other => {
-                            return Err(malformed(&format!("unknown sort direction `{other}`")));
-                        }
-                    };
-                    separated(&scanner)?;
-                    if !scanner.at_end() {
-                        return Err(malformed("text after the sort"));
-                    }
-                    data.sort = Some(EntrySort::new(column, direction));
+                    data.sort = Some(decode_sort(&mut scanner)?);
                 }
-                "default" if stage <= 1 => {
-                    stage = 2;
+                "default" if last < Section::Default => {
+                    last = Section::Default;
                     separated(&scanner)?;
                     data.default = decode_fields(&mut scanner)?;
                 }
-                "context" if stage <= 3 => {
-                    stage = 3;
+                "context" if last <= Section::Contexts => {
+                    last = Section::Contexts;
                     separated(&scanner)?;
                     let key = scan(scanner.quoted())?;
                     separated(&scanner)?;
@@ -478,7 +445,7 @@ impl FileDialogMemory {
                     data.contexts.push((key, remembered));
                 }
                 "recent" => {
-                    stage = 4;
+                    last = Section::Recents;
                     separated(&scanner)?;
                     let folder = scan(scanner.quoted())?;
                     if !valid_path(&folder) {
@@ -499,8 +466,6 @@ impl FileDialogMemory {
                     }
                     data.recent.push(folder);
                 }
-                // Version 1 has no sort line at all.
-                "sort" if version < 2 => return Err(malformed("unknown line `sort`")),
                 line @ ("sort" | "default" | "context") => {
                     return Err(malformed(&format!("misplaced `{line}` line")));
                 }
@@ -509,6 +474,59 @@ impl FileDialogMemory {
         }
         Ok(Self(Rc::new(RefCell::new(data))))
     }
+}
+
+/// The parts of a document in the order they are written, by which a
+/// misplaced line is found.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Section {
+    Header,
+    Sort,
+    Default,
+    Contexts,
+    Recents,
+}
+
+/// The schema revision a document's first line declares, if this build reads
+/// it.
+fn decode_version(header: &str) -> Result<u32, FileDialogMemoryError> {
+    let text = header
+        .strip_prefix(MAGIC)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .ok_or_else(|| malformed("unknown document format"))?
+        .trim_matches(' ');
+    let version: u32 = text
+        .parse()
+        .ok()
+        .filter(|parsed: &u32| parsed.to_string() == text)
+        .ok_or_else(|| malformed("unreadable schema version"))?;
+    if !(1..=FileDialogMemory::SCHEMA_VERSION).contains(&version) {
+        return Err(FileDialogMemoryError::UnsupportedVersion {
+            found: version,
+            supported: FileDialogMemory::SCHEMA_VERSION,
+        });
+    }
+    Ok(version)
+}
+
+/// The column and direction of a `sort` line, and nothing after them.
+fn decode_sort(scanner: &mut Scanner<'_>) -> Result<EntrySort, FileDialogMemoryError> {
+    let word = scan(scanner.word())?;
+    let column = EntryColumn::ORDER
+        .into_iter()
+        .find(|column| column.word() == word)
+        .ok_or_else(|| malformed(&format!("unknown sort column `{word}`")))?;
+    separated(scanner)?;
+    let direction = match scan(scanner.word())? {
+        "ascending" => SortDirection::Ascending,
+        "descending" => SortDirection::Descending,
+        other => return Err(malformed(&format!("unknown sort direction `{other}`"))),
+    };
+    separated(scanner)?;
+    if !scanner.at_end() {
+        return Err(malformed("text after the sort"));
+    }
+    Ok(EntrySort::new(column, direction))
 }
 
 /// Tokens are separated by spaces: a token that runs into the next one is

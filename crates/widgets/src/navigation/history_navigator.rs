@@ -32,7 +32,15 @@ impl<T: Clone + Eq + 'static> Shared<T> {
     fn restore(&self, cx: &mut EventContext, entry: &HistoryEntry<T>) -> Result<(), RuntimeError> {
         self.restore.call(|restore| restore(cx, entry))
     }
+    /// The entry the row with `key` stood for when the list opened.
+    fn listed(&self, key: &str) -> Option<HistoryEntryId> {
+        let index: usize = key.strip_prefix(ROW_KEY)?.parse().ok()?;
+        self.opened.borrow().get(index).copied()
+    }
 }
+
+/// Starts the key of a history list row, before its position.
+const ROW_KEY: &str = "entry-";
 
 /// Back and forward buttons and a searchable history list, bound to a
 /// [`NavigationHistory`], as at the end of a browser's toolbar.
@@ -237,8 +245,12 @@ fn step_button<T: Clone + Eq + 'static>(
     ))
 }
 
-/// The history button and the picker it opens.
-fn history_list<T: Clone + Eq + 'static>(shared: &Rc<Shared<T>>) -> Result<Element, RuntimeError> {
+/// The button that opens the list of every entry, newest first.
+fn history_button<T: Clone + Eq + 'static>(shared: &Rc<Shared<T>>) -> Result<Button, RuntimeError> {
+    let visited = shared
+        .history
+        .state()
+        .map(|state| !state.entries().is_empty())?;
     let opening = shared.clone();
     let button = Button::icon(Icon::History, StringRole::HistoryList, move |cx| {
         let strings = cx.strings();
@@ -247,36 +259,29 @@ fn history_list<T: Clone + Eq + 'static>(shared: &Rc<Shared<T>>) -> Result<Eleme
         // Rows are keyed by their position in the opened list, and `opened`
         // maps them back to entry identities, which never retarget another
         // entry if the history drops one while the list is open.
-        let mut ids = Vec::with_capacity(state.entries().len());
-        let items = state
-            .entries()
-            .iter()
-            .rev()
-            .enumerate()
+        let newest_first = state.entries().iter().rev().enumerate();
+        let (ids, items) = newest_first
             .map(|(index, entry)| {
-                ids.push(entry.id());
-                let mut item = PickItem::new(format!("entry-{index}"), entry.label())
+                let mut item = PickItem::new(format!("{ROW_KEY}{index}"), entry.label())
                     .kind(strings.text(StringRole::HistoryKind));
                 if let Some(icon) = entry.icon() {
                     item = item.icon(icon.clone());
                 }
                 if Some(entry.id()) == current {
-                    item.detail(strings.text(StringRole::HistoryCurrent))
-                } else {
-                    item
+                    item = item.detail(strings.text(StringRole::HistoryCurrent));
                 }
+                (entry.id(), item)
             })
-            .collect();
-        *opening.opened.borrow_mut() = ids;
+            .unzip();
+        opening.opened.replace(ids);
         opening.picker.open(items)
-    })
-    .frameless()
-    .enabled(
-        shared
-            .history
-            .state()
-            .map(|state| !state.entries().is_empty())?,
-    );
+    });
+    Ok(button.frameless().enabled(visited))
+}
+
+/// The history button and the picker it opens.
+fn history_list<T: Clone + Eq + 'static>(shared: &Rc<Shared<T>>) -> Result<Element, RuntimeError> {
+    let button = history_button(shared)?;
     let choosing = shared.clone();
     let pick = QuickPick::new(
         shared.picker.clone(),
@@ -285,24 +290,16 @@ fn history_list<T: Clone + Eq + 'static>(shared: &Rc<Shared<T>>) -> Result<Eleme
             Tooltip::new(Element::new("history", button), StringRole::HistoryList),
         ),
         move |cx, item| {
-            let id = item
-                .key
-                .strip_prefix("entry-")
-                .and_then(|index| index.parse::<usize>().ok())
-                .and_then(|index| choosing.opened.borrow().get(index).copied());
-            let entry = match id {
+            let entry = match choosing.listed(&item.key) {
                 Some(id) => choosing.history.go_to(id)?,
                 None => None,
             };
-            match entry {
-                Some(entry) => {
-                    choosing.restore(cx, &entry)?;
-                    Ok(PickChoice::Done)
-                }
-                None => Ok(PickChoice::Refused(
-                    cx.strings().text(StringRole::HistoryEntryGone).to_owned(),
-                )),
-            }
+            let Some(entry) = entry else {
+                let gone = cx.strings().text(StringRole::HistoryEntryGone).to_owned();
+                return Ok(PickChoice::Refused(gone));
+            };
+            choosing.restore(cx, &entry)?;
+            Ok(PickChoice::Done)
         },
     )
     .nonmodal()

@@ -421,12 +421,7 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             Ok(kind)
                 if kind.is_symlink() || (kind.is_dir() && is_directory_junction(&entry, &path)) =>
             {
-                EntryKind::Symlink(match std::fs::metadata(&path) {
-                    Ok(target) if target.is_dir() => LinkTarget::Directory,
-                    Ok(target) if target.is_file() => LinkTarget::File,
-                    Ok(_) => LinkTarget::Other,
-                    Err(_) => LinkTarget::Broken,
-                })
+                EntryKind::Symlink(link_target(&path))
             }
             Ok(kind) if kind.is_dir() => EntryKind::Directory,
             Ok(kind) if kind.is_file() => EntryKind::File,
@@ -451,6 +446,16 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
         entries.push(listed);
     }
     Ok(entries)
+}
+
+/// What the link at `path` leads to, found by following it.
+fn link_target(path: &Path) -> LinkTarget {
+    match std::fs::metadata(path) {
+        Ok(target) if target.is_dir() => LinkTarget::Directory,
+        Ok(target) if target.is_file() => LinkTarget::File,
+        Ok(_) => LinkTarget::Other,
+        Err(_) => LinkTarget::Broken,
+    }
 }
 
 /// A column of a [`FileBrowser`]'s entry list, which the list can be sorted
