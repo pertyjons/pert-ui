@@ -425,16 +425,15 @@ impl Component for Gauge {
         }
         let y = size.height() / 2.;
         let x = |n: f32| d / 2. + (size.width() - d) * n;
-        if let Some(gradient) = &self.gradient {
-            let ends = [Point::new(x(0.), 0.)?, Point::new(x(1.), 0.)?];
-            let track = Rect::new(x(0.), y - d / 4., size.width() - d, d / 2.)?;
-            if !track.is_empty() {
-                let stops = colors(gradient, p);
-                let gradient = Gradient::linear(ends[0], ends[1], stops)?;
-                p.with_part(PaintPart::Track, |p| p.fill_rect(track, gradient));
-            }
-        } else {
-            p.with_part(PaintPart::Track, |p| -> Result<(), DrawError> {
+        p.with_part(PaintPart::Track, |p| -> Result<(), DrawError> {
+            if let Some(gradient) = &self.gradient {
+                let ends = [Point::new(x(0.), 0.)?, Point::new(x(1.), 0.)?];
+                let track = Rect::new(x(0.), y - d / 4., size.width() - d, d / 2.)?;
+                if !track.is_empty() {
+                    let stops = colors(gradient, p);
+                    p.fill_rect(track, Gradient::linear(ends[0], ends[1], stops)?);
+                }
+            } else {
                 for (from, to, role) in self.zones() {
                     let (left, right) = (x(from), x(to));
                     if right > left {
@@ -444,9 +443,9 @@ impl Component for Gauge {
                         );
                     }
                 }
-                Ok(())
-            })?;
-        }
+            }
+            Ok(())
+        })?;
         let width = d.min(mark_width(p));
         for mark in &self.marks {
             p.fill_rect(

@@ -83,13 +83,13 @@ impl From<RevealRefusal> for RefusedReveal {
     fn from(refusal: RevealRefusal) -> Self {
         match refusal {
             RevealRefusal::AncestorRefused { ancestor } => Self::AncestorRefused {
-                ancestor: ancestor.incarnation(),
+                ancestor: ancestor.id(),
             },
             RevealRefusal::ApplicationControlled { ancestor } => Self::ApplicationControlled {
-                ancestor: ancestor.incarnation(),
+                ancestor: ancestor.id(),
             },
             RevealRefusal::Hidden { component } => Self::Hidden {
-                component: component.incarnation(),
+                component: component.id(),
             },
             RevealRefusal::ModalBlocked => Self::ModalBlocked,
         }

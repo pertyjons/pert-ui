@@ -600,7 +600,7 @@ fn origins_follow_reordered_removed_and_returning_components() -> Outcome {
 }
 
 #[test]
-fn widget_id_matches_presented_component_and_inspection() -> Result<(), Box<dyn Error>> {
+fn widget_id_matches_presented_component_and_inspection() -> Outcome {
     struct Focusable;
     impl Component for Focusable {
         fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {

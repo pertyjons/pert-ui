@@ -426,13 +426,13 @@ impl Component for LevelMeter {
                 p.fill_rect(track, p.color(ColorRole::Outline));
             });
         }
-        if let Some(gradient) = self.gradient.as_ref().filter(|_| self.available) {
-            painter.with_part(PaintPart::Fill, |p| {
+        painter.with_part(PaintPart::Fill, |p| {
+            if let Some(gradient) = self.gradient.as_ref().filter(|_| self.available) {
                 self.paint_gradient(p, gradient, level, thickness)
-            })?;
-        } else {
-            painter.with_part(PaintPart::Fill, |p| self.paint_zones(p, level, thickness))?;
-        }
+            } else {
+                self.paint_zones(p, level, thickness)
+            }
+        })?;
         if let Some(held) = held {
             let stroke = mark_thickness(painter, 1.0);
             // The marker ends at the peak, and stays inside at the scale's start.

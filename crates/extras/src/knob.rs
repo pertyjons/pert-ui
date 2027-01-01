@@ -132,7 +132,13 @@ impl DragFace for Dial {
         // The marks around the scale, those the value has passed lit.
         let steps = |count: u8| (0..=count).map(move |i| (i, f32::from(i) / f32::from(count)));
         let lit = |t: f32| n != origin && (origin.min(n)..=origin.max(n)).contains(&t);
-        let color = |t: f32| if lit(t) { active } else { outline };
+        let scale_mark = |t: f32| {
+            if lit(t) {
+                (true, active, PaintPart::Fill)
+            } else {
+                (false, outline, PaintPart::Track)
+            }
+        };
         let pointer = |p: &mut Painter, inner: f32| {
             p.stroke_polyline(
                 &[at(n, inner)?, at(n, 0.57)?],
@@ -154,34 +160,24 @@ impl DragFace for Dial {
             }
             KnobVariant::Diode => {
                 for (_, t) in steps(18) {
-                    let is_lit = lit(t);
+                    let (is_lit, color, part) = scale_mark(t);
                     let r = stroke * if is_lit { 0.52 } else { 0.35 };
-                    let part = if is_lit {
-                        PaintPart::Fill
-                    } else {
-                        PaintPart::Track
-                    };
                     p.with_part(part, |p| {
-                        disc(p, at(t, 0.86)?, r.min(radius * 0.082), color(t))
+                        disc(p, at(t, 0.86)?, r.min(radius * 0.082), color)
                     })?;
                 }
                 pointer(p, 0.20)?;
             }
             KnobVariant::Bakelite => {
                 for (i, t) in steps(20) {
-                    let is_lit = lit(t);
+                    let (is_lit, color, part) = scale_mark(t);
                     let outer = if i % 5 == 0 { 0.98 } else { 0.92 };
                     let width = stroke * if is_lit { 0.66 } else { 0.40 };
-                    let part = if is_lit {
-                        PaintPart::Fill
-                    } else {
-                        PaintPart::Track
-                    };
                     p.with_part(part, |p| {
                         p.stroke_polyline(
                             &[at(t, 0.81)?, at(t, outer)?],
                             StrokeStyle::new(Length::new(width)?),
-                            color(t),
+                            color,
                         )
                     })?;
                 }

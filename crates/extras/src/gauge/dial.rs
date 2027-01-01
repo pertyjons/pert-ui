@@ -27,22 +27,22 @@ impl Gauge {
         }
         let center = Point::new(size.width() / 2., size.height() - hub)?;
         let ring = StrokeStyle::new(Length::new(thickness)?);
-        if let Some(gradient) = &self.gradient {
-            // The ramp begins a little before the arc. Its last color would
-            // otherwise show along the arc's first edge, which borders on it.
-            let stops: Vec<_> = colors(gradient, p)
-                .into_iter()
-                .map(|(place, color)| ((LEAD + SWEEP * place) / (SWEEP + 2. * LEAD), color))
-                .collect();
-            let ramp = Gradient::sweep(center, START - LEAD, SWEEP + 2. * LEAD, stops)?;
-            let arc = PathBuilder::new()
-                .arc(center, Length::new(radius)?, START, SWEEP)
-                .build()?;
-            p.with_part(PaintPart::Track, |p| p.stroke_path(&arc, ring, ramp))?;
-        } else {
-            // A narrow opening separates neighboring bands.
-            let opening = 1.5 / (std::f32::consts::PI * radius);
-            p.with_part(PaintPart::Track, |p| -> Result<(), DrawError> {
+        p.with_part(PaintPart::Track, |p| -> Result<(), DrawError> {
+            if let Some(gradient) = &self.gradient {
+                // The ramp begins a little before the arc. Its last color would
+                // otherwise show along the arc's first edge, which borders on it.
+                let stops: Vec<_> = colors(gradient, p)
+                    .into_iter()
+                    .map(|(place, color)| ((LEAD + SWEEP * place) / (SWEEP + 2. * LEAD), color))
+                    .collect();
+                let ramp = Gradient::sweep(center, START - LEAD, SWEEP + 2. * LEAD, stops)?;
+                let arc = PathBuilder::new()
+                    .arc(center, Length::new(radius)?, START, SWEEP)
+                    .build()?;
+                p.stroke_path(&arc, ring, ramp)?;
+            } else {
+                // A narrow opening separates neighboring bands.
+                let opening = 1.5 / (std::f32::consts::PI * radius);
                 for (from, to, role) in self.zones() {
                     let end = if to < 1. { to - opening } else { to };
                     if end > from {
@@ -57,9 +57,9 @@ impl Gauge {
                         p.stroke_path(&arc, ring, p.color(role))?;
                     }
                 }
-                Ok(())
-            })?;
-        }
+            }
+            Ok(())
+        })?;
         let ink = p.color(ColorRole::OnSurface);
         let tick = StrokeStyle::new(Length::new(mark_width(p))?);
         for mark in &self.marks {

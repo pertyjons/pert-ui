@@ -72,15 +72,15 @@ impl std::fmt::Debug for RevealRefusal {
         match self {
             Self::AncestorRefused { ancestor } => f
                 .debug_struct("AncestorRefused")
-                .field("ancestor", &HistoricalWidgetId(ancestor.incarnation()))
+                .field("ancestor", &HistoricalWidgetId(ancestor.id()))
                 .finish(),
             Self::ApplicationControlled { ancestor } => f
                 .debug_struct("ApplicationControlled")
-                .field("ancestor", &HistoricalWidgetId(ancestor.incarnation()))
+                .field("ancestor", &HistoricalWidgetId(ancestor.id()))
                 .finish(),
             Self::Hidden { component } => f
                 .debug_struct("Hidden")
-                .field("component", &HistoricalWidgetId(component.incarnation()))
+                .field("component", &HistoricalWidgetId(component.id()))
                 .finish(),
             Self::ModalBlocked => f.write_str("ModalBlocked"),
         }

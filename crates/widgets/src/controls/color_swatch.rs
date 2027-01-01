@@ -258,9 +258,9 @@ impl Component for ColorSwatch {
         let size = painter.size();
         let rect = Rect::from_size(size);
         let shape = control_shape(painter)?;
-        if self.color.alpha() < 1.0 {
-            // One clip around both, so the edge is covered once.
-            painter.with_part(PaintPart::Frame, |p| {
+        painter.with_part(PaintPart::Frame, |p| {
+            if self.color.alpha() < 1.0 {
+                // One clip around both, so the edge is covered once.
                 p.with_shape_clip(rect, shape, |painter| -> Result<(), DrawError> {
                     paint_checkerboard(painter, rect)?;
                     if self.color.alpha() > 0.0 {
@@ -268,10 +268,10 @@ impl Component for ColorSwatch {
                     }
                     Ok(())
                 })
-            })?;
-        } else {
-            painter.with_part(PaintPart::Frame, |p| p.fill_shape(rect, shape, self.color))?;
-        }
+            } else {
+                p.fill_shape(rect, shape, self.color)
+            }
+        })?;
         if self.press.focused() && self.interactive() {
             // Focus replaces the resting outline over any application color.
             painter.focus_ring(rect, shape)?;

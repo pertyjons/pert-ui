@@ -298,7 +298,7 @@ impl Runtime {
             .filter_map(|(declared, id)| (declared == name).then_some(id))
             .collect();
         only(matches, || RuntimeError::AmbiguousExposedPart {
-            owner: owner.incarnation(),
+            owner: owner.id(),
             name: name.to_owned(),
         })
     }
@@ -412,7 +412,7 @@ impl Runtime {
     /// ```
     pub fn inspection_id(&self, id: &WidgetId) -> Result<u64, RuntimeError> {
         self.check(id)?;
-        Ok(id.incarnation())
+        Ok(id.id())
     }
 
     /// The mounted component that inspection reports as `id`, the reverse of

@@ -62,9 +62,6 @@ impl WidgetId {
     pub fn id(&self) -> u64 {
         self.0.serial
     }
-    pub(crate) fn incarnation(&self) -> u64 {
-        self.id()
-    }
     /// Whether this component is currently mounted and visible.
     #[must_use]
     pub fn is_visible(&self) -> bool {

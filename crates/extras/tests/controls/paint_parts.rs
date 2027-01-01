@@ -2,7 +2,6 @@
 use pert_ui::*;
 use pert_ui_extras::*;
 use std::num::NonZeroU32;
-use std::time::Duration;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -12,7 +11,7 @@ const FILL: Option<PaintPart> = Some(PaintPart::Fill);
 const HANDLE: Option<PaintPart> = Some(PaintPart::Handle);
 
 fn marked(ui: &mut Runtime, key: &str) -> Result<Vec<Option<PaintPart>>, DrawError> {
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let (scene, origins) = ui.paint_attributed()?;
     assert_eq!(scene, ui.paint()?);
     let id = ui
@@ -78,14 +77,13 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
         marked(&mut ui, "knob_orbit")?,
         [HANDLE, HANDLE, TRACK, FILL, HANDLE]
     );
-    let bakelite = marked(&mut ui, "knob_bakelite")?;
-    assert!(bakelite.contains(&HANDLE));
-    assert!(bakelite.contains(&TRACK));
-    assert!(bakelite.contains(&FILL));
-    let diode = marked(&mut ui, "knob_diode")?;
-    assert!(diode.contains(&HANDLE));
-    assert!(diode.contains(&TRACK));
-    assert!(diode.contains(&FILL));
+    for key in ["knob_bakelite", "knob_diode"] {
+        let parts = marked(&mut ui, key)?;
+        assert!(
+            parts.contains(&HANDLE) && parts.contains(&TRACK) && parts.contains(&FILL),
+            "{key}"
+        );
+    }
     assert_eq!(marked(&mut ui, "gauge_linear")?, [TRACK]);
     assert_eq!(marked(&mut ui, "gauge_dial")?, [TRACK]);
     Ok(())
