@@ -1,6 +1,6 @@
 //! Panels, placement and delayed help shared by anchored surfaces.
 
-use crate::shared::support::rect;
+use crate::shared::support::{leaf, rect};
 use crate::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -125,24 +125,24 @@ fn arrange_popup(
     size: Size,
     width_policy: PopupWidth,
 ) -> Result<(), RuntimeError> {
-    if place_anchor(cx, size)? {
-        let viewport = cx.measurement().viewport();
-        let popup = measure_in_window(cx.measurement(), 1)?;
-        let width = popup.width().max(size.width()).min(viewport.width());
-        // The panel subtracts its own padding before measuring the list. Its
-        // help wraps at the allocated width even when the anchor widens it.
-        let height = if width_policy == PopupWidth::SelectionList && width < viewport.width() {
-            cx.measure(1, Constraints::new(Some(width), Some(viewport.height()))?)?
-                .height()
-        } else {
-            popup.height()
-        };
-        cx.place(
-            1,
-            rect(0.0, size.height(), width, height.min(viewport.height()))?,
-        )?;
+    if !place_anchor(cx, size)? {
+        return Ok(());
     }
-    Ok(())
+    let viewport = cx.measurement().viewport();
+    let popup = measure_in_window(cx.measurement(), 1)?;
+    let width = popup.width().max(size.width()).min(viewport.width());
+    // The panel subtracts its own padding before measuring the list. Its
+    // help wraps at the allocated width even when the anchor widens it.
+    let height = if width_policy == PopupWidth::SelectionList && width < viewport.width() {
+        cx.measure(1, Constraints::new(Some(width), Some(viewport.height()))?)?
+            .height()
+    } else {
+        popup.height()
+    };
+    cx.place(
+        1,
+        rect(0.0, size.height(), width, height.min(viewport.height()))?,
+    )
 }
 
 /// Shared delayed-help scheduling for tooltips and controls that present their
@@ -175,17 +175,16 @@ impl HelpTimer {
         focused: bool,
     ) -> Result<(), RuntimeError> {
         if !self.track(hovered, focused) {
-            self.shown = false;
-            self.started = None;
-        } else {
-            let start = *self.started.get_or_insert(cx.now());
-            let deadline = start
-                .checked_add(Duration::from_millis(500))
-                .ok_or(RuntimeError::Exhausted)?;
-            self.shown = cx.now() >= deadline;
-            if !self.shown {
-                cx.wake_after(deadline - cx.now())?;
-            }
+            self.restart();
+            return Ok(());
+        }
+        let start = *self.started.get_or_insert(cx.now());
+        let deadline = start
+            .checked_add(Duration::from_millis(500))
+            .ok_or(RuntimeError::Exhausted)?;
+        self.shown = cx.now() >= deadline;
+        if !self.shown {
+            cx.wake_after(deadline - cx.now())?;
         }
         Ok(())
     }
@@ -194,8 +193,7 @@ impl HelpTimer {
     /// and neither shows help nor schedules a deadline.
     pub(crate) fn update_silent(&mut self, hovered: bool, focused: bool) {
         self.track(hovered, focused);
-        self.shown = false;
-        self.started = None;
+        self.restart();
     }
     /// Follows the pointer and focus entering and leaving; returns whether
     /// either justifies help now.
@@ -221,8 +219,7 @@ impl HelpTimer {
     /// press may move focus into the anchor before that update, which then
     /// also shows no help until it leaves.
     pub(crate) fn dismiss(&mut self) {
-        self.shown = false;
-        self.started = None;
+        self.restart();
         self.hover_suppressed = true;
         self.focus_suppressed = true;
         self.focus_entered = false;
@@ -289,17 +286,14 @@ impl Component for SharedText {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        Ok(cx
-            .text(&self.text, a.width(), crate::shared::surface::HELP_TEXT)?
-            .size())
+        Ok(cx.text(&self.text, a.width(), HELP_TEXT)?.size())
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        crate::shared::support::leaf(cx)?;
-        *self.prepared.borrow_mut() = Some(cx.measurement().text(
-            &self.text,
-            Some(size.width()),
-            crate::shared::surface::HELP_TEXT,
-        )?);
+        leaf(cx)?;
+        let text = cx
+            .measurement()
+            .text(&self.text, Some(size.width()), HELP_TEXT)?;
+        self.prepared.replace(Some(text));
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -320,7 +314,7 @@ impl Component for SharedText {
 pub(crate) fn shared_help_child(source: Rc<RefCell<String>>) -> Element {
     Element::new(
         "help",
-        crate::shared::surface::help_panel(Element::new(
+        help_panel(Element::new(
             "text",
             SharedText {
                 source,

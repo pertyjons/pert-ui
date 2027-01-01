@@ -41,6 +41,55 @@ impl BooleanControl {
     fn mark_width(&self, side: f32) -> f32 {
         if self.switch { 2.0 * side } else { side }
     }
+    /// Draws the switch or the box with its corner at `(x, y)` and `side` high.
+    fn paint_mark(&self, p: &mut Painter, x: f32, y: f32, side: f32) -> Result<(), DrawError> {
+        let mode = self.mode();
+        let checked = self.value.checked;
+        let color = p.color(mark_role(mode, checked));
+        let on_color = p.color(if checked && mode.is_editable() {
+            ColorRole::OnPrimary
+        } else {
+            ColorRole::Surface
+        });
+        let stroke = mark_thickness(p, 2.0).min(side / 2.0);
+        if self.switch {
+            p.fill_shape(
+                Rect::new(x, y, 2.0 * side, side)?,
+                rounded(side / 2.0)?,
+                color,
+            )?;
+            // The thumb reads as a raised knob on the accent and as a hole on the outline.
+            p.fill_shape(
+                Rect::new(
+                    x + if checked { side + 2.0 } else { 2.0 },
+                    y + 2.0,
+                    (side - 4.0).max(0.0),
+                    (side - 4.0).max(0.0),
+                )?,
+                rounded(side / 2.0)?,
+                on_color,
+            )?;
+        } else {
+            let square = Rect::new(x, y, side, side)?;
+            let shape = rounded(p.metric(MetricRole::CornerRadius).min(side / 4.0))?;
+            if checked {
+                p.fill_shape(square, shape, color)?;
+                p.icon(
+                    Icon::Check,
+                    Rect::new(
+                        x + 1.0,
+                        y + 1.0,
+                        (side - 2.0).max(0.0),
+                        (side - 2.0).max(0.0),
+                    )?,
+                    on_color,
+                )?;
+            } else {
+                p.stroke_shape(square, shape, Length::new(stroke)?, color)?;
+            }
+        }
+        Ok(())
+    }
 }
 impl Component for BooleanControl {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
@@ -134,7 +183,6 @@ impl Component for BooleanControl {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         let mode = self.mode();
-        let checked = self.value.checked;
         let press = &self.value.bound.press;
         let rect = Rect::from_size(size);
         if press.hovered() && mode.is_editable() {
@@ -143,48 +191,9 @@ impl Component for BooleanControl {
         let side = p.metric(MetricRole::IconSize).min(size.height());
         let x = p.metric(MetricRole::ControlPaddingX);
         let y = (size.height() - side) / 2.0;
-        let width = self.mark_width(side);
-        let color = p.color(mark_role(mode, checked));
-        let on_color = p.color(if checked && mode.is_editable() {
-            ColorRole::OnPrimary
-        } else {
-            ColorRole::Surface
-        });
-        let stroke = mark_thickness(p, 2.0).min(side / 2.0);
-        if self.switch {
-            p.fill_shape(Rect::new(x, y, width, side)?, rounded(side / 2.0)?, color)?;
-            // The thumb reads as a raised knob on the accent and as a hole on the outline.
-            p.fill_shape(
-                Rect::new(
-                    x + if checked { side + 2.0 } else { 2.0 },
-                    y + 2.0,
-                    (side - 4.0).max(0.0),
-                    (side - 4.0).max(0.0),
-                )?,
-                rounded(side / 2.0)?,
-                on_color,
-            )?;
-        } else {
-            let square = Rect::new(x, y, side, side)?;
-            let shape = rounded(p.metric(MetricRole::CornerRadius).min(side / 4.0))?;
-            if checked {
-                p.fill_shape(square, shape, color)?;
-                p.icon(
-                    Icon::Check,
-                    Rect::new(
-                        x + 1.0,
-                        y + 1.0,
-                        (side - 2.0).max(0.0),
-                        (side - 2.0).max(0.0),
-                    )?,
-                    on_color,
-                )?;
-            } else {
-                p.stroke_shape(square, shape, Length::new(stroke)?, color)?;
-            }
-        }
+        self.paint_mark(p, x, y, side)?;
         if let Some(text) = self.text.borrow().as_ref() {
-            let text_x = x + width + p.metric(MetricRole::IconGap);
+            let text_x = x + self.mark_width(side) + p.metric(MetricRole::IconGap);
             let right = (size.width() - x).max(text_x);
             let clip = Rect::new(text_x, 0.0, (right - text_x).max(0.0), size.height())?;
             paint_line(p, text, clip, LineAlign::Left, p.color(text_role(mode)))?;

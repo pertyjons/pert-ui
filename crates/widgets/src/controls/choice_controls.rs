@@ -4,7 +4,7 @@ mod boolean;
 mod inline;
 mod segmented;
 
-use crate::shared::caption::{fit_line, measure_line, offered_width};
+use crate::shared::caption::{fit_line, measure_line, offered_width, report_fits};
 use crate::*;
 use crate::{
     controls::choice::{Options, validate},
@@ -163,6 +163,11 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             shortened: RefCell::default(),
         }
     }
+    /// The group presented as `look`, for the control that wraps it.
+    fn with_look(mut self, look: Look) -> Self {
+        self.look = look;
+        self
+    }
     /// Creates a group over a reactive choice list, read at update rather than construction.
     /// The value and list must belong to the mounted runtime; a foreign binding
     /// fails update with [`RuntimeError::ForeignRuntime`]. Duplicate values fail
@@ -272,6 +277,32 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     fn enabled_value(&self, value: &T) -> bool {
         self.choices.iter().any(|c| &c.value == value && c.enabled)
     }
+    /// The index of the choice with `value`.
+    fn position(&self, value: Option<&T>) -> Option<usize> {
+        let value = value?;
+        self.choices.iter().position(|c| &c.value == value)
+    }
+    /// Whether `choice` shows the keyboard focus.
+    fn is_focused(&self, choice: &Choice<T>) -> bool {
+        self.value.press.focused() && self.active.as_ref() == Some(&choice.value)
+    }
+    /// The width of the widest label and the height of a row that holds any of
+    /// them.
+    fn row_extent(
+        &self,
+        cx: &MeasureContext<'_>,
+        offered: Option<f32>,
+    ) -> Result<(f32, f32), RuntimeError> {
+        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
+        let mut width: f32 = 0.0;
+        let mut height = control.minimum_height();
+        for c in self.choices.iter() {
+            let line = measure_line(cx, c.content(), None, None, offered, TextStyle::Body)?;
+            width = width.max(line.width());
+            height = height.max(control.height(line.height()));
+        }
+        Ok((width, height))
+    }
     /// The space beside a segment's label at its preferred width. Inline
     /// segments take the inline control's half padding.
     fn segment_padding(&self, metrics: &impl crate::MetricSource) -> f32 {
@@ -319,11 +350,34 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         Ok(widths)
     }
     fn help_subject(&self) -> String {
-        let value = self.hovered.as_ref().or(self.active.as_ref());
-        value
-            .and_then(|v| self.choices.iter().find(|c| &c.value == v))
-            .map(|c| c.label.clone())
+        self.position(self.hovered.as_ref().or(self.active.as_ref()))
+            .map(|index| self.choices[index].label.clone())
             .unwrap_or_default()
+    }
+    /// Follows the segment the help names, and shows or hides the help.
+    fn update_help(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let subject = self.help_subject();
+        // Segments are compared by value: two may share a label.
+        let other_part = self.hovered.is_some() && self.hovered != self.help_part;
+        if *self.help_text.borrow() != subject || other_part {
+            *self.help_text.borrow_mut() = subject;
+            if other_part && self.help_moved {
+                // The pointer moved to another segment.
+                self.help.retarget();
+            } else {
+                self.help.restart();
+            }
+        }
+        self.help_moved = false;
+        self.help_part.clone_from(&self.hovered);
+        // Help anchors to the segment it names, which arrangement gives.
+        let anchor = self.hovered.clone().or_else(|| self.active.clone());
+        if anchor != self.help_anchor {
+            self.help_anchor = anchor;
+            cx.request_layout();
+        }
+        let (hovered, focused) = (cx.hovered(), cx.focus_within());
+        self.help.update(cx, hovered, focused)
     }
     /// Choice `index`'s rectangle, as [`Self::hit`] tests it and painting
     /// draws it since the last arrangement: a segment, or a full-width row.
@@ -429,8 +483,6 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         let layout = self.choices.reconcile(choices, supplied) || change.rebound;
         if layout {
             self.value.press.end();
-        }
-        if layout {
             self.hovered = None;
         }
         invalidation(layout, change.access)
@@ -510,28 +562,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 .map(|c| c.value.clone());
         }
         if self.look.is_inline() {
-            let subject = self.help_subject();
-            // Segments are compared by value: two may share a label.
-            let other_part = self.hovered.is_some() && self.hovered != self.help_part;
-            if *self.help_text.borrow() != subject || other_part {
-                *self.help_text.borrow_mut() = subject;
-                if other_part && std::mem::take(&mut self.help_moved) {
-                    // The pointer moved to another segment.
-                    self.help.retarget();
-                } else {
-                    self.help.restart();
-                }
-            }
-            self.help_moved = false;
-            self.help_part.clone_from(&self.hovered);
-            // Help anchors to the segment it names, which arrangement gives.
-            let anchor = self.hovered.clone().or_else(|| self.active.clone());
-            if anchor != self.help_anchor {
-                self.help_anchor = anchor;
-                cx.request_layout();
-            }
-            let (hovered, focused) = (cx.hovered(), cx.focus_within());
-            self.help.update(cx, hovered, focused)?;
+            self.update_help(cx)?;
         }
         Ok(())
     }
@@ -543,15 +574,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         if self.choices.is_empty() {
             return Ok(Size::ZERO);
         }
-        let mut width: f32 = 0.0;
-        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
-        let mut height = control.minimum_height();
-        for c in self.choices.iter() {
-            let offered = available.width();
-            let t = measure_line(cx, c.content(), None, None, offered, TextStyle::Body)?;
-            width = width.max(t.width());
-            height = height.max(control.height(t.height()));
-        }
+        let (width, height) = self.row_extent(cx, available.width())?;
         if self.look.is_segmented() {
             let widths = self.segment_widths(cx, available.width())?;
             return Ok(Size::new(
@@ -576,12 +599,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
         let m = cx.measurement();
         let offered = Some(size.width());
-        let control = crate::ControlBox::new(m, crate::ControlBoxKind::Framed);
-        let mut row = control.minimum_height();
-        for c in self.choices.iter() {
-            let line = measure_line(m, c.content(), None, None, offered, TextStyle::Body)?;
-            row = row.max(control.height(line.height()));
-        }
+        let (_, row) = self.row_extent(m, offered)?;
         self.row_height.set(row);
         let widths = if self.look.is_inline() {
             let mut widths = self.segment_widths(m, offered)?;
@@ -595,7 +613,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             2.0 * self.segment_margin(m)
         } else {
             2.0 * m.metric(MetricRole::ControlPaddingX)
-                + m.metric(MetricRole::IconSize).min(self.row_height.get())
+                + m.metric(MetricRole::IconSize).min(row)
                 + m.metric(MetricRole::IconGap)
         };
         let mut shortened = Vec::new();
@@ -633,9 +651,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             return Ok(());
         }
         let anchor = self
-            .help_anchor
-            .as_ref()
-            .and_then(|value| self.choices.iter().position(|c| &c.value == value))
+            .position(self.help_anchor.as_ref())
             .and_then(|index| self.choice_rect(index));
         if let Some(anchor) = anchor {
             cx.set_help_anchor(anchor);
@@ -684,11 +700,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             return Ok(InputOutcome::Ignored);
         };
         if e.transition.is_down() {
-            let active = self.active.as_ref();
-            let current = self
-                .choices
-                .iter()
-                .position(|choice| Some(&choice.value) == active);
+            let current = self.position(self.active.as_ref());
             let next = key.lead(current.unwrap_or(0), self.choices.len(), |index| {
                 self.choices[index].enabled
             });
@@ -702,43 +714,11 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         self.value.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let size = p.size();
         if self.look.is_segmented() {
-            return self.paint_segments(p);
+            self.paint_segments(p)
+        } else {
+            self.paint_rows(p)
         }
-        let h = self.row_height.get();
-        let side = p.metric(MetricRole::IconSize).min(h);
-        let x = p.metric(MetricRole::ControlPaddingX);
-        for (i, (c, text)) in self
-            .choices
-            .iter()
-            .zip(self.texts.borrow().iter())
-            .enumerate()
-        {
-            let top = i as f32 * h;
-            let mode = self.choice_mode(c);
-            let checked = self.selected.as_ref() == Some(&c.value);
-            let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
-            let color = p.color(mark_role(mode, checked));
-            let stroke = mark_thickness(p, 2.0).min(side / 2.0);
-            p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)?;
-            if checked {
-                let dot = side / 2.0;
-                p.fill_shape(
-                    Rect::new(x + (side - dot) / 2.0, top + (h - dot) / 2.0, dot, dot)?,
-                    rounded(dot / 2.0)?,
-                    color,
-                )?;
-            }
-            let text_x = x + side + p.metric(MetricRole::IconGap);
-            let right = (size.width() - x).max(text_x);
-            let clip = Rect::new(text_x, top, (right - text_x).max(0.0), h)?;
-            paint_line(p, text, clip, LineAlign::Left, p.color(text_role(mode)))?;
-            if self.value.press.focused() && self.active.as_ref() == Some(&c.value) {
-                focus_ring(p, Rect::new(0.0, top, size.width(), h)?)?;
-            }
-        }
-        Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
@@ -748,11 +728,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             "options".into(),
             InspectValue::Number(self.choices.len() as f64),
         );
-        crate::shared::caption::report_fits(&self.shortened.borrow(), &mut d);
-        let chosen = self
-            .choices
-            .iter()
-            .position(|c| self.selected.as_ref() == Some(&c.value));
+        report_fits(&self.shortened.borrow(), &mut d);
+        let chosen = self.position(self.selected.as_ref());
         if let Some(c) = chosen.map(|index| &self.choices[index]) {
             d.properties
                 .insert("selected".into(), InspectValue::Text(c.label.clone()));
@@ -820,14 +797,67 @@ fn share_width(widths: &mut [f32], total: f32) {
         .for_each(|width| *width = width.min(limit));
 }
 
+/// The corners of one segment in a group of `shape`: its inner edges are
+/// straight.
+fn segment_outline(shape: Shape, first: bool, last: bool) -> Shape {
+    let mut outline = shape;
+    if !first {
+        outline = outline
+            .with_corner(crate::CornerPosition::TopLeft, crate::Corner::SQUARE)
+            .with_corner(crate::CornerPosition::BottomLeft, crate::Corner::SQUARE);
+    }
+    if !last {
+        outline = outline
+            .with_corner(crate::CornerPosition::TopRight, crate::Corner::SQUARE)
+            .with_corner(crate::CornerPosition::BottomRight, crate::Corner::SQUARE);
+    }
+    outline
+}
+
 type SelectionHandler<T> = Box<dyn FnMut(&mut EventContext, &T) -> Result<(), RuntimeError>>;
 
 impl<T: Clone + Eq + 'static> RadioGroup<T> {
+    fn paint_rows(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let size = p.size();
+        let h = self.row_height.get();
+        let side = p.metric(MetricRole::IconSize).min(h);
+        let x = p.metric(MetricRole::ControlPaddingX);
+        for (i, (c, text)) in self
+            .choices
+            .iter()
+            .zip(self.texts.borrow().iter())
+            .enumerate()
+        {
+            let top = i as f32 * h;
+            let mode = self.choice_mode(c);
+            let checked = self.selected.as_ref() == Some(&c.value);
+            let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
+            let color = p.color(mark_role(mode, checked));
+            let stroke = mark_thickness(p, 2.0).min(side / 2.0);
+            p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)?;
+            if checked {
+                let dot = side / 2.0;
+                p.fill_shape(
+                    Rect::new(x + (side - dot) / 2.0, top + (h - dot) / 2.0, dot, dot)?,
+                    rounded(dot / 2.0)?,
+                    color,
+                )?;
+            }
+            let text_x = x + side + p.metric(MetricRole::IconGap);
+            let right = (size.width() - x).max(text_x);
+            let clip = Rect::new(text_x, top, (right - text_x).max(0.0), h)?;
+            paint_line(p, text, clip, LineAlign::Left, p.color(text_role(mode)))?;
+            if self.is_focused(c) {
+                focus_ring(p, Rect::new(0.0, top, size.width(), h)?)?;
+            }
+        }
+        Ok(())
+    }
     fn paint_segments(&self, p: &mut Painter) -> Result<(), DrawError> {
         let segments = self.segments.borrow();
         let height = self.segment_height.get();
         let total = segments.last().map_or(0.0, |(x, w)| x + w);
-        let group = Rect::new(0.0, 0.0, total, height)?;
+        let group = Rect::from_size(Size::new(total, height)?);
         let shape = control_shape(p)?;
         // A read-only or disabled group takes the outlined frame of an
         // inactive Select; only the disabled one's text is muted.
@@ -843,24 +873,20 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             };
             let border = p.metric(MetricRole::BorderWidth).min(width).min(height);
             let rect = Rect::new(x, 0.0, width, height)?;
-            let selected = self.selected.as_ref() == Some(&choice.value);
             let mode = self.choice_mode(choice);
+            let fill = if self.selected.as_ref() == Some(&choice.value) {
+                ColorRole::TabSelected
+            } else if mode.is_editable() && self.hovered.as_ref() == Some(&choice.value) {
+                ColorRole::SurfaceHover
+            } else if inactive {
+                ColorRole::Surface
+            } else {
+                ColorRole::Tab
+            };
             // Clip one shared rounded silhouette per segment: exterior corners
             // follow buttons while internal edges remain straight and joined.
             p.with_clip(rect, |p| -> Result<(), DrawError> {
-                p.fill_shape(
-                    group,
-                    shape,
-                    p.color(if selected {
-                        ColorRole::TabSelected
-                    } else if mode.is_editable() && self.hovered.as_ref() == Some(&choice.value) {
-                        ColorRole::SurfaceHover
-                    } else if inactive {
-                        ColorRole::Surface
-                    } else {
-                        ColorRole::Tab
-                    }),
-                )?;
+                p.fill_shape(group, shape, p.color(fill))?;
                 if inactive {
                     p.stroke_shape(
                         group,
@@ -884,19 +910,9 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                 let margin = self.segment_margin(p).min(width / 2.0);
                 let inner = Rect::new(x + margin, 0.0, width - 2.0 * margin, height)?;
                 paint_line(p, text, inner, LineAlign::Center, color)?;
-                if self.value.press.focused() && self.active.as_ref() == Some(&choice.value) {
-                    let mut outline = shape;
-                    if index > 0 {
-                        outline = outline
-                            .with_corner(crate::CornerPosition::TopLeft, crate::Corner::SQUARE)
-                            .with_corner(crate::CornerPosition::BottomLeft, crate::Corner::SQUARE);
-                    }
-                    if index + 1 < segments.len() {
-                        outline = outline
-                            .with_corner(crate::CornerPosition::TopRight, crate::Corner::SQUARE)
-                            .with_corner(crate::CornerPosition::BottomRight, crate::Corner::SQUARE);
-                    }
-                    p.focus_ring(rect, outline)?;
+                if self.is_focused(choice) {
+                    let (first, last) = (index == 0, index + 1 == segments.len());
+                    p.focus_ring(rect, segment_outline(shape, first, last))?;
                 }
                 Ok(())
             })?;

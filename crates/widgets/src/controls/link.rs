@@ -3,14 +3,12 @@ use crate::shared::caption::offered_width;
 use crate::shared::{
     access::Access,
     adopt::adopt,
-    chrome::control_shape,
-    press::Press,
-    support::{invalidation, leaf},
+    chrome::{control_shape, mark_thickness},
+    press::{ActivateFn, Press},
+    support::{centered, invalidation, leaf, text_focus_inset},
 };
 use crate::*;
 use std::cell::RefCell;
-
-type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 
 /// When a [`Link`] draws its underline.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -295,13 +293,13 @@ pub(crate) fn link_semantics(text: &str, enabled: bool) -> Semantics {
 
 /// The minimum allocation that keeps a complete caption inside the focus outline.
 pub(crate) fn link_size(cx: &MeasureContext<'_>, text: Size) -> Result<Size, RuntimeError> {
-    let pad = 2.0 * crate::shared::support::text_focus_inset(cx);
+    let pad = 2.0 * text_focus_inset(cx);
     Ok(Size::new(text.width() + pad, text.height() + pad)?)
 }
 
 /// The width [`paint_link`] leaves the text of an activatable link in `size`.
 pub(crate) fn link_text_width(cx: &MeasureContext<'_>, size: Size) -> f32 {
-    (size.width() - 2.0 * crate::shared::support::text_focus_inset(cx)).max(0.0)
+    (size.width() - 2.0 * text_focus_inset(cx)).max(0.0)
 }
 
 /// How [`paint_link`] presents a link-like control.
@@ -357,19 +355,17 @@ pub(crate) fn paint_link(
     let area = if matches!(state, LinkPaint::Plain) {
         rect
     } else {
-        rect.inset(Length::new(crate::shared::support::text_focus_inset(
-            painter,
-        ))?)
+        rect.inset(Length::new(text_focus_inset(painter))?)
     };
-    let x = area.x() + crate::shared::support::centered(area.width(), text.size().width());
-    let y = area.y() + crate::shared::support::centered(area.height(), text.size().height());
+    let x = area.x() + centered(area.width(), text.size().width());
+    let y = area.y() + centered(area.height(), text.size().height());
     painter.with_clip(area, |painter| {
         text.paint(painter, crate::Point::new(x, y)?, color)?;
         if let LinkPaint::Enabled {
             underline: true, ..
         } = state
         {
-            let thickness = crate::shared::chrome::mark_thickness(painter, 1.0);
+            let thickness = mark_thickness(painter, 1.0);
             // One stroke width below the baseline, kept inside the allocation.
             let below = text
                 .first_baseline()

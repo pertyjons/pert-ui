@@ -30,7 +30,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 5. Runtime tree | `runtime` — `runtime/` | done |
 | 6. Runtime services | `runtime` — everything else | done |
 | 7. Hosts | `ui`, `web` | open |
-| 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | open |
+| 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | done |
 | 9. Text | `widgets` — `text/` | open |
 | 10. Layout | `widgets` — `layout/` | open |
 | 11. Collections | `widgets` — `collections/` | open |
@@ -97,6 +97,15 @@ of a text and the sweep for overlapping components are functions of their own, a
 a submitted token was checked twice in a row. Most of what is gone was repeated setup
 in tests. Both reviewers approved. Codex found that the test for bitmap fonts
 would pass if the wrong face was the one kept, and it checks the face now.
+
+**8.** The slider's pointer handling, the select's two looks and the color
+picker's painting were one long function each and are split by what they answer or
+draw. An inline choice described its face with two flags and has one `Face`. The
+highlighted row of a multi-select, the end of a slider's gesture and the color kept
+while typing were each decided twice. 95 scenes with input gave the same drawing,
+inspection, focus and callbacks. Both reviewers found no change in behavior. Codex
+found that a rewritten scroll bar test computed what it expects with the code under test,
+and it has its written-out coordinates back.
 
 **17.** The two editors mounted everything in one function and now have one for the
 menus, the outline and each dialog. The diagram editor's commands cloned the editor one

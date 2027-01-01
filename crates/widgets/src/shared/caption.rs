@@ -1,7 +1,8 @@
 //! Text or bound captions with icons, and refusal of text beyond a limit.
 
+use crate::shared::support::HARD_BREAKS;
 use crate::*;
-use pert_ui_runtime::{IconSource, RichText, RuntimeError, TextSource, UpdateContext};
+use std::{borrow::Cow, cell::RefCell};
 
 /// A component's caption: its source, the content last read from it and the
 /// explicit icon slots, applying the [`TextSource`] contract in one place.
@@ -13,7 +14,7 @@ pub(crate) struct Caption {
     pub(crate) leading: Option<IconSource>,
     pub(crate) trailing: Option<IconSource>,
     /// What the last [`Self::fit`] shows when it shortened the text.
-    shown: std::cell::RefCell<Option<String>>,
+    shown: RefCell<Option<String>>,
 }
 
 impl Caption {
@@ -26,7 +27,7 @@ impl Caption {
             source,
             leading: None,
             trailing: None,
-            shown: std::cell::RefCell::default(),
+            shown: RefCell::default(),
         }
     }
     pub(crate) fn source(&self) -> &TextSource {
@@ -51,12 +52,8 @@ impl Caption {
         self.content.as_plain()
     }
     /// The caption with its icon slots.
-    pub(crate) fn display(&self) -> std::borrow::Cow<'_, RichText> {
-        crate::shared::caption::adorned_content(
-            &self.content,
-            self.leading.as_ref(),
-            self.trailing.as_ref(),
-        )
+    pub(crate) fn display(&self) -> Cow<'_, RichText> {
+        adorned_content(&self.content, self.leading.as_ref(), self.trailing.as_ref())
     }
     /// The size [`measure_line`] gives the caption with its icon slots.
     pub(crate) fn measure(
@@ -169,9 +166,9 @@ pub(crate) fn adorned_content<'a>(
     content: &'a RichText,
     leading: Option<&IconSource>,
     trailing: Option<&IconSource>,
-) -> std::borrow::Cow<'a, RichText> {
+) -> Cow<'a, RichText> {
     if leading.is_none() && trailing.is_none() {
-        return std::borrow::Cow::Borrowed(content);
+        return Cow::Borrowed(content);
     }
     let mut result = content.clone();
     if let Some(icon) = leading {
@@ -180,7 +177,7 @@ pub(crate) fn adorned_content<'a>(
     if let Some(icon) = trailing {
         result = result.trailing_icon(icon.clone());
     }
-    std::borrow::Cow::Owned(result)
+    Cow::Owned(result)
 }
 
 /// The natural `width` of a control that shortens its caption, within the
@@ -303,25 +300,24 @@ fn preparable_width(cx: &MeasureContext<'_>) -> f32 {
 /// Content that cannot be prepared whole, from its first line with something in
 /// it and without its styles and inline icons. Only that line is shown, with an
 /// ellipsis where more follows.
-fn refused_text(content: &RichText) -> Option<std::borrow::Cow<'_, str>> {
-    use std::borrow::Cow;
+fn refused_text(content: &RichText) -> Option<Cow<'_, str>> {
     let text = content
         .as_plain()
         .map_or_else(|| Cow::Owned(content.plain_text()), Cow::Borrowed);
+    if text.is_empty() {
+        return None;
+    }
     let blank = text.len() - text.trim_start().len();
-    let start = text[..blank]
-        .rfind(crate::shared::support::HARD_BREAKS)
-        .map_or(0, |at| {
-            at + text[at..].chars().next().map_or(0, char::len_utf8)
-        });
-    match text {
-        _ if text.is_empty() => None,
-        Cow::Borrowed(text) => Some(Cow::Borrowed(&text[start..])),
+    let start = text[..blank].rfind(HARD_BREAKS).map_or(0, |at| {
+        at + text[at..].chars().next().map_or(0, char::len_utf8)
+    });
+    Some(match text {
+        Cow::Borrowed(text) => Cow::Borrowed(&text[start..]),
         Cow::Owned(mut text) => {
             text.drain(..start);
-            Some(Cow::Owned(text))
+            Cow::Owned(text)
         }
-    }
+    })
 }
 
 /// A line of content that was refused whole with `error`, shortened to `width`
@@ -393,7 +389,7 @@ pub(crate) fn fit_line(
 
 /// Whether `plain` is one line with something to show before an ellipsis.
 fn can_shorten(plain: &str) -> bool {
-    !plain.trim().is_empty() && !plain.contains(crate::shared::support::HARD_BREAKS)
+    !plain.trim().is_empty() && !plain.contains(HARD_BREAKS)
 }
 
 /// [`fit_line`] while painting, for content without icon slots whose width

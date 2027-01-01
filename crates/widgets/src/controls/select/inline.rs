@@ -55,11 +55,7 @@ impl<T: Clone + Eq + 'static> InlineSelect<T> {
         options: impl IntoIterator<Item = Choice<T>>,
     ) -> Result<Self, ChoiceError> {
         let value: Signal<T> = value.into();
-        let mut select = Select::new(ui, value, options)?;
-        if let Some(anchor) = &mut select.anchor {
-            anchor.inline = true;
-        }
-        Ok(Self(select))
+        Ok(Self::from_select(Select::new(ui, value, options)?))
     }
     /// Sets the leading caption, empty by default. Its plain text is the
     /// anchor's accessible name; without a caption, or with an empty one, a
@@ -91,11 +87,7 @@ impl<T: Clone + Eq + 'static> InlineSelect<T> {
     ) -> Self {
         let value: Signal<T> = value.into();
         let options: ReadSignal<Vec<Choice<T>>> = options.into();
-        let mut select = Select::bound(ui, value, options);
-        if let Some(anchor) = &mut select.anchor {
-            anchor.inline = true;
-        }
-        Self(select)
+        Self::from_select(Select::bound(ui, value, options))
     }
     /// Replaces the text shown for an unknown value, as [`Select::placeholder`]:
     /// fixed or rich text, a binding or a string-table role.
@@ -139,6 +131,12 @@ impl<T: Clone + Eq + 'static> InlineSelect<T> {
         self.0 = self.0.editable(permission);
         self
     }
+    fn from_select(mut select: Select<T>) -> Self {
+        if let Some(anchor) = &mut select.anchor {
+            anchor.inline = true;
+        }
+        Self(select)
+    }
 }
 impl InlineSelect<ChoiceId> {
     /// Creates a closed inline dropdown bound to a choice parameter, with the
@@ -151,11 +149,7 @@ impl InlineSelect<ChoiceId> {
     /// [`EventContext`](crate::EventContext) of a component that builds this
     /// while it describes its children.
     pub fn for_parameter(ui: &impl crate::StateOwner, parameter: Parameter<ChoiceId>) -> Self {
-        let mut select = Select::for_parameter(ui, parameter);
-        if let Some(anchor) = &mut select.anchor {
-            anchor.inline = true;
-        }
-        Self(select)
+        Self::from_select(Select::for_parameter(ui, parameter))
     }
 }
 impl<T: Clone + Eq + 'static> Component for InlineSelect<T> {

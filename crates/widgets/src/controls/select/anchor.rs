@@ -9,7 +9,10 @@ use crate::{
         adopt::{adopt, adopt_source},
         bound::Bound,
         caption::{fit_line, measure_line, offered_width, report_fit},
-        chrome::{LineAlign, chevron_areas, control_shape, focus_ring, paint_line, text_role},
+        chrome::{
+            LineAlign, Painted, chevron_areas, control_frame, control_shape, focus_ring,
+            paint_line, text_role,
+        },
         control_binding::ValueBinding,
         handler_slot::HandlerSlot,
         keys::activation_key,
@@ -21,9 +24,10 @@ use std::{
     rc::Rc,
 };
 
+type SelectHandler<T> = dyn FnMut(&mut EventContext, &T) -> Result<(), RuntimeError>;
+
 /// What a Select list commits to, shared by the anchor that opens the list and
 /// the list's choice callback, so reconciling the anchor retargets both.
-type SelectHandler<T> = dyn FnMut(&mut EventContext, &T) -> Result<(), RuntimeError>;
 pub(super) struct SelectTarget<T> {
     pub(crate) on_change: HandlerSlot<SelectHandler<T>>,
     /// The host's edit this dropdown reports into ([`Select::session`]).
@@ -69,7 +73,7 @@ pub(super) struct SelectAnchor<T> {
     /// an inline one only beside styled content cut at its edge.
     pub(crate) chevron: RefCell<Option<TextLayout>>,
     /// The colors the last paint used, which inspection reports.
-    pub(crate) painted: RefCell<Option<crate::shared::chrome::Painted>>,
+    pub(crate) painted: RefCell<Option<Painted>>,
 }
 /// The chevron a framed anchor paints at its trailing edge.
 fn chevron(cx: &MeasureContext<'_>) -> Result<TextLayout, RuntimeError> {
@@ -152,6 +156,141 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
         }
         let label = self.label.measure(cx, offered, TextStyle::Caption)?;
         Ok(label.width() + cx.metric(MetricRole::IconGap))
+    }
+    /// A framed anchor paints its chevron apart at the trailing edge, so its
+    /// caption is prepared without one.
+    fn arrange_framed(&self, m: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let chevron = chevron(m)?;
+        let gap = m.metric(MetricRole::IconGap);
+        let inner = crate::ControlBox::new(m, crate::ControlBoxKind::Framed).content_rect(size)?;
+        let width = (inner.width() - gap - chevron.size().width()).max(0.0);
+        let (text, shown) = fit_line(m, &self.shown, None, None, width, TextStyle::Body)?;
+        self.prepared.replace(Some(text));
+        self.shortened.replace(shown);
+        self.chevron.replace(Some(chevron));
+        Ok(())
+    }
+    fn arrange_inline(&self, m: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let chevron = chevron(m)?;
+        let gap = m.metric(MetricRole::IconGap);
+        let width = crate::ControlBox::new(m, crate::ControlBoxKind::Inline)
+            .content_rect(size)?
+            .width();
+        // The label keeps its width while the value has room for its chevron
+        // and a letter or two; the value takes the rest.
+        let mut rest = width;
+        let mut caption = None;
+        if !self.label.text().is_empty() {
+            let least = 2.0 * m.metric(MetricRole::IconSize) + gap;
+            let whole = with_chevron(m, &self.shown, Some(width))?.width();
+            let room = (width - gap - whole.min(least)).max(0.0);
+            let text = self.label.fit(m, room, TextStyle::Caption)?;
+            // Without room for even an ellipsis, only the value shows.
+            if text.size().width() <= room + 0.5 {
+                rest = (width - text.size().width() - gap).max(0.0);
+                caption = Some(text);
+            }
+        }
+        self.caption.replace(caption);
+        let icon = IconSource::from(Icon::ChevronDown);
+        let (text, shown) = fit_line(m, &self.shown, None, Some(&icon), rest, TextStyle::Body)?;
+        // Styled content is not shortened, so it would push the chevron past
+        // the edge: it is cut before a chevron painted apart instead.
+        if shown.is_none() && text.size().width() > rest + 0.5 {
+            self.prepared
+                .replace(Some(m.rich_text(&self.shown, None, TextStyle::Body)?));
+            self.chevron.replace(Some(chevron));
+        } else {
+            self.prepared.replace(Some(text));
+            self.chevron.replace(None);
+        }
+        self.shortened.replace(shown);
+        Ok(())
+    }
+    fn paint_inline(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let s = p.size();
+        let rect = Rect::from_size(s);
+        if self.value.press.hovered() && self.mode().is_editable() {
+            p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
+        }
+        let caption = self.caption.borrow();
+        let prepared = self.prepared.borrow();
+        let (above, below) = [caption.as_ref(), prepared.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(TextLayout::first_line_box)
+            .fold((0.0_f32, 0.0_f32), |(above, below), (a, b)| {
+                (above.max(a), below.max(b))
+            });
+        let baseline = (s.height() - above - below).max(0.0) / 2.0 + above;
+        let color = p.color(text_role(self.mode()));
+        let mut x = p.metric(MetricRole::ControlPaddingX) * 0.5;
+        if let Some(caption) = caption.as_ref() {
+            caption.paint(
+                p,
+                crate::Point::new(x, baseline - caption.first_baseline().unwrap_or(0.0))?,
+                p.color(ColorRole::Muted),
+            )?;
+            x += caption.size().width() + p.metric(MetricRole::IconGap);
+        }
+        if let Some(text) = prepared.as_ref() {
+            let mut right = s.width();
+            if let Some(chevron) = self.chevron.borrow().as_ref() {
+                let inner =
+                    crate::ControlBox::new(p, crate::ControlBoxKind::Inline).content_rect(s)?;
+                let left = (inner.x() + inner.width() - chevron.size().width()).max(x);
+                let trailing = Rect::new(left, 0.0, (s.width() - left).max(0.0), s.height())?;
+                paint_line(p, chevron, trailing, LineAlign::Left, color)?;
+                right = left - p.metric(MetricRole::IconGap);
+            }
+            let area = Rect::new(x, 0.0, (right - x).max(0.0), s.height())?;
+            let y = baseline - text.first_baseline().unwrap_or(0.0);
+            p.with_clip(area, |p| text.paint(p, crate::Point::new(x, y)?, color))?;
+        }
+        if self.value.press.focused() {
+            focus_ring(p, rect)?;
+        }
+        Ok(())
+    }
+    fn paint_framed(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let rect = Rect::from_size(p.size());
+        // A disabled anchor uses the inactive-control frame a disabled Button
+        // uses, not only muted text.
+        let mut painted = control_frame(
+            p,
+            rect,
+            if !self.mode().is_editable() {
+                PaintRole::SelectFrameDisabled
+            } else if self.value.press.hovered() {
+                PaintRole::SelectFrameHover
+            } else {
+                PaintRole::SelectFrame
+            },
+            // The caption is drawn before this control's focus ring.
+            false,
+        )?;
+        if let Some(text) = self.prepared.borrow().as_ref() {
+            // A read-only value sits on the inactive frame at the text's
+            // full contrast.
+            let foreground = p.color(if self.mode().is_editable() {
+                ColorRole::OnButton
+            } else {
+                text_role(self.mode())
+            });
+            if let Some(chevron) = self.chevron.borrow().as_ref() {
+                let (caption, trailing) = chevron_areas(p, chevron)?;
+                paint_line(p, text, caption, LineAlign::Left, foreground)?;
+                paint_line(p, chevron, trailing, LineAlign::Left, foreground)?;
+            }
+            painted.foreground = Some(foreground);
+        }
+        if self.value.press.focused() {
+            focus_ring(p, rect)?;
+        }
+        // Recorded once every paint operation succeeded, so a failed paint
+        // leaves the previous record.
+        self.painted.replace(Some(painted));
+        Ok(())
     }
 }
 impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
@@ -279,54 +418,11 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         leaf(cx)?;
         let m = cx.measurement();
-        let chevron = chevron(m)?;
-        let gap = m.metric(MetricRole::IconGap);
-        if !self.inline {
-            // A framed anchor paints its chevron apart at the trailing edge,
-            // so its caption is prepared without one.
-            let inner =
-                crate::ControlBox::new(m, crate::ControlBoxKind::Framed).content_rect(size)?;
-            let width = (inner.width() - gap - chevron.size().width()).max(0.0);
-            let (text, shown) = fit_line(m, &self.shown, None, None, width, TextStyle::Body)?;
-            self.prepared.replace(Some(text));
-            self.shortened.replace(shown);
-            self.chevron.replace(Some(chevron));
-            self.caption.replace(None);
-            return Ok(());
-        }
-        let width = crate::ControlBox::new(m, crate::ControlBoxKind::Inline)
-            .content_rect(size)?
-            .width();
-        // The label keeps its width while the value has room for its chevron
-        // and a letter or two; the value takes the rest.
-        let mut rest = width;
-        let mut caption = None;
-        if !self.label.text().is_empty() {
-            let least = 2.0 * m.metric(MetricRole::IconSize) + gap;
-            let whole = with_chevron(m, &self.shown, Some(width))?.width();
-            let room = (width - gap - whole.min(least)).max(0.0);
-            let text = self.label.fit(m, room, TextStyle::Caption)?;
-            // Without room for even an ellipsis, only the value shows.
-            if text.size().width() <= room + 0.5 {
-                rest = (width - text.size().width() - gap).max(0.0);
-                caption = Some(text);
-            }
-        }
-        self.caption.replace(caption);
-        let icon = IconSource::from(Icon::ChevronDown);
-        let (text, shown) = fit_line(m, &self.shown, None, Some(&icon), rest, TextStyle::Body)?;
-        // Styled content is not shortened, so it would push the chevron past
-        // the edge: it is cut before a chevron painted apart instead.
-        if shown.is_none() && text.size().width() > rest + 0.5 {
-            self.prepared
-                .replace(Some(m.rich_text(&self.shown, None, TextStyle::Body)?));
-            self.chevron.replace(Some(chevron));
+        if self.inline {
+            self.arrange_inline(m, size)
         } else {
-            self.prepared.replace(Some(text));
-            self.chevron.replace(None);
+            self.arrange_framed(m, size)
         }
-        self.shortened.replace(shown);
-        Ok(())
     }
     fn pointer_input(
         &mut self,
@@ -353,29 +449,24 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         if let Some(outcome) = self.session_key(e, control, keys) {
             return Ok(outcome);
         }
-        if e.requests_context_menu(keys.modifiers()) {
-            // The list is this control's menu, so the keyboard context-menu
-            // request opens it rather than bubbling to an enclosing ContextMenu.
+        let arrow = matches!(control, KeyCode::ArrowDown | KeyCode::ArrowUp)
+            && keys.chord_modifiers(e) == Modifiers::default();
+        // The list is this control's menu, so the keyboard context-menu
+        // request opens it rather than bubbling to an enclosing ContextMenu.
+        if arrow || e.requests_context_menu(keys.modifiers()) {
             if e.transition == KeyTransition::Pressed {
                 self.open_list()?;
             }
-            Ok(InputOutcome::Handled)
-        } else if activation_key(control) {
-            let (activated, outcome) = self.value.press.keyboard(cx, e, keys, true);
-            if activated {
-                self.open_list()?;
-            }
-            Ok(outcome)
-        } else if matches!(control, KeyCode::ArrowDown | KeyCode::ArrowUp)
-            && keys.chord_modifiers(e) == Modifiers::default()
-        {
-            if e.transition == KeyTransition::Pressed {
-                self.open_list()?;
-            }
-            Ok(InputOutcome::Handled)
-        } else {
-            Ok(InputOutcome::Ignored)
+            return Ok(InputOutcome::Handled);
         }
+        if !activation_key(control) {
+            return Ok(InputOutcome::Ignored);
+        }
+        let (activated, outcome) = self.value.press.keyboard(cx, e, keys, true);
+        if activated {
+            self.open_list()?;
+        }
+        Ok(outcome)
     }
     fn text_key_event(
         &mut self,
@@ -413,95 +504,17 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         self.value.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let s = p.size();
-        let rect = Rect::from_size(s);
         if self.inline {
-            if self.value.press.hovered() && self.mode().is_editable() {
-                p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
-            }
-            let caption = self.caption.borrow();
-            let prepared = self.prepared.borrow();
-            let (above, below) = [caption.as_ref(), prepared.as_ref()]
-                .into_iter()
-                .flatten()
-                .filter_map(TextLayout::first_line_box)
-                .fold((0.0_f32, 0.0_f32), |(above, below), (a, b)| {
-                    (above.max(a), below.max(b))
-                });
-            let baseline = (s.height() - above - below).max(0.0) / 2.0 + above;
-            let color = p.color(text_role(self.mode()));
-            let mut x = p.metric(MetricRole::ControlPaddingX) * 0.5;
-            if let Some(caption) = caption.as_ref() {
-                caption.paint(
-                    p,
-                    crate::Point::new(x, baseline - caption.first_baseline().unwrap_or(0.0))?,
-                    p.color(ColorRole::Muted),
-                )?;
-                x += caption.size().width() + p.metric(MetricRole::IconGap);
-            }
-            if let Some(text) = prepared.as_ref() {
-                let mut right = s.width();
-                if let Some(chevron) = self.chevron.borrow().as_ref() {
-                    let inner =
-                        crate::ControlBox::new(p, crate::ControlBoxKind::Inline).content_rect(s)?;
-                    let left = (inner.x() + inner.width() - chevron.size().width()).max(x);
-                    let trailing = Rect::new(left, 0.0, (s.width() - left).max(0.0), s.height())?;
-                    paint_line(p, chevron, trailing, LineAlign::Left, color)?;
-                    right = left - p.metric(MetricRole::IconGap);
-                }
-                let area = Rect::new(x, 0.0, (right - x).max(0.0), s.height())?;
-                let y = baseline - text.first_baseline().unwrap_or(0.0);
-                p.with_clip(area, |p| text.paint(p, crate::Point::new(x, y)?, color))?;
-            }
-            if self.value.press.focused() {
-                focus_ring(p, rect)?;
-            }
-            self.painted.replace(None);
-            return Ok(());
+            self.paint_inline(p)
+        } else {
+            self.paint_framed(p)
         }
-        // A disabled anchor uses the inactive-control frame a disabled Button
-        // uses, not only muted text.
-        let mut painted = crate::shared::chrome::control_frame(
-            p,
-            rect,
-            if !self.mode().is_editable() {
-                PaintRole::SelectFrameDisabled
-            } else if self.value.press.hovered() {
-                PaintRole::SelectFrameHover
-            } else {
-                PaintRole::SelectFrame
-            },
-            // The caption is drawn before this control's focus ring.
-            false,
-        )?;
-        if let Some(text) = self.prepared.borrow().as_ref() {
-            // A read-only value sits on the inactive frame at the text's
-            // full contrast.
-            let foreground = p.color(if self.mode().is_editable() {
-                ColorRole::OnButton
-            } else {
-                text_role(self.mode())
-            });
-            if let Some(chevron) = self.chevron.borrow().as_ref() {
-                let (caption, trailing) = chevron_areas(p, chevron)?;
-                paint_line(p, text, caption, LineAlign::Left, foreground)?;
-                paint_line(p, chevron, trailing, LineAlign::Left, foreground)?;
-            }
-            painted.foreground = Some(foreground);
-        }
-        if self.value.press.focused() {
-            focus_ring(p, rect)?;
-        }
-        // Recorded once every paint operation succeeded, so a failed paint
-        // leaves the previous record.
-        self.painted.replace(Some(painted));
-        Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         // A framed anchor's colors as last painted; an inline anchor paints
         // no frame and reports none.
-        crate::shared::chrome::Painted::report(self.painted.borrow().as_ref(), &mut d.box_model);
+        Painted::report(self.painted.borrow().as_ref(), &mut d.box_model);
         let text = self.shown.clone().trailing_icon(Icon::ChevronDown);
         d.properties
             .insert("text".into(), InspectValue::Text(text.plain_text()));

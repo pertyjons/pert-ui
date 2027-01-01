@@ -51,9 +51,8 @@ impl<T: Clone + Eq + 'static> SegmentedControl<T> {
         choices: impl IntoIterator<Item = Choice<T>>,
     ) -> Result<Self, ChoiceError> {
         let value: Signal<T> = value.into();
-        let mut group = RadioGroup::new(value, choices)?;
-        group.look = Look::Segments;
-        Ok(Self(group))
+        let group = RadioGroup::new(value, choices)?;
+        Ok(Self(group.with_look(Look::Segments)))
     }
     /// Creates joined segments over reactive choices, with the validation,
     /// ownership, cancellation and redescription rules of [`RadioGroup::bound`].
@@ -63,9 +62,7 @@ impl<T: Clone + Eq + 'static> SegmentedControl<T> {
     ) -> Self {
         let value: Signal<T> = value.into();
         let choices: ReadSignal<Vec<Choice<T>>> = choices.into();
-        let mut group = RadioGroup::bound(value, choices);
-        group.look = Look::Segments;
-        Self(group)
+        Self(RadioGroup::bound(value, choices).with_look(Look::Segments))
     }
     /// Disables input/focus for the group while still displaying external selection.
     pub fn disabled(self) -> Self {
@@ -115,9 +112,7 @@ impl SegmentedControl<ChoiceId> {
     /// [`RadioGroup::for_parameter`]. `on_change` follows
     /// [`Self::on_change`]: local commit or remote submission.
     pub fn for_parameter(parameter: Parameter<ChoiceId>) -> Self {
-        let mut group = RadioGroup::for_parameter(parameter);
-        group.look = Look::Segments;
-        Self(group)
+        Self(RadioGroup::for_parameter(parameter).with_look(Look::Segments))
     }
 }
 impl<T: Clone + Eq + 'static> Component for SegmentedControl<T> {

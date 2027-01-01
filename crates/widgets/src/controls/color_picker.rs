@@ -1,11 +1,14 @@
 //! A color editor: a saturation/value area, hue and alpha strips and text entry.
 
-use crate::shared::keys::{ValueKey, value_key};
+use crate::shared::keys::{
+    VALUE_FINE_STEP, VALUE_PAGE_STEP, VALUE_STEP, ValueKey, plain_or_shift, value_key,
+};
 use crate::*;
 use crate::{
     controls::color_swatch::paint_checkerboard,
     shared::{
         access::Access,
+        chrome::mark_thickness,
         handler_slot::{ColorHandler, HandlerSlot},
         name::OptionalName,
         support::{leaf, rect},
@@ -21,9 +24,9 @@ const AREA_PIXELS: u32 = 64;
 const STRIP_PIXELS: u32 = 256;
 /// Keyboard steps as fractions of a part's range: arrows, Shift+arrows and
 /// Page Up/Down, shared with sliders and relative controls.
-const STEP: f32 = crate::shared::keys::VALUE_STEP;
-const FINE_STEP: f32 = crate::shared::keys::VALUE_FINE_STEP;
-const PAGE_STEP: f32 = crate::shared::keys::VALUE_PAGE_STEP;
+const STEP: f32 = VALUE_STEP;
+const FINE_STEP: f32 = VALUE_FINE_STEP;
+const PAGE_STEP: f32 = VALUE_PAGE_STEP;
 /// The hue strip's degrees, an arrow step on it and its Shift step.
 const HUE_RANGE: f32 = 360.0;
 const HUE_STEP: f32 = 1.0;
@@ -48,7 +51,7 @@ impl Hsva {
         self.saturation == other.saturation
             && self.value == other.value
             && self.alpha == other.alpha
-            && self.hue.rem_euclid(360.0) == other.hue.rem_euclid(360.0)
+            && self.hue.rem_euclid(HUE_RANGE) == other.hue.rem_euclid(HUE_RANGE)
     }
     fn from_color(color: Color, hint: Self) -> Self {
         let [red, green, blue, alpha] = color.to_srgb();
@@ -78,7 +81,7 @@ impl Hsva {
             (red - green) / delta + 4.0
         };
         Self {
-            hue: (sector * 60.0).clamp(0.0, 360.0),
+            hue: (sector * 60.0).clamp(0.0, HUE_RANGE),
             saturation: (delta / max).clamp(0.0, 1.0),
             value: max.clamp(0.0, 1.0),
             alpha,
@@ -225,6 +228,17 @@ impl Model {
             hsva.color()?
         };
         self.write(hsva, color)
+    }
+    /// A `color` entered as text, with the bound color's alpha where the picker
+    /// edits none.
+    fn keep_alpha(&self, color: Color) -> Result<Color, RuntimeError> {
+        if self.alpha.get() {
+            return Ok(color);
+        }
+        let bound = self.color.get()?;
+        color
+            .with_alpha(bound.alpha())
+            .map_err(|_| GeometryError::NonFinite.into())
     }
     /// Commits a color entered as text exactly, keeping the current hue
     /// where the color leaves it open.
@@ -631,14 +645,7 @@ fn entry_row(model: &Rc<Model>) -> Result<Column, RuntimeError> {
         })
         .on_save(move |cx, text| match Color::from_hex(text) {
             Ok(color) => {
-                let color = if alpha {
-                    color
-                } else {
-                    color
-                        .with_alpha(hex_model.color.get()?.alpha())
-                        .map_err(|_| GeometryError::NonFinite)?
-                };
-                let changed = hex_model.commit_color(color)?;
+                let changed = hex_model.commit_color(hex_model.keep_alpha(color)?)?;
                 hex_model.report(cx, changed)
             }
             // The normalizer admitted only canonical hex text.
@@ -661,19 +668,11 @@ fn entry_row(model: &Rc<Model>) -> Result<Column, RuntimeError> {
         let mut input = IntegerInput::new(entry.channels[index].clone())
             .range(0, 255)?
             .on_save(move |cx, saved| {
-                let original = channel_model.color.get()?;
-                let mut bytes = original.to_srgb8();
+                let mut bytes = channel_model.color.get()?.to_srgb8();
                 bytes[index] = u8::try_from(saved).unwrap_or(u8::MAX);
                 let [red, green, blue, alpha] = bytes;
                 let edited = Color::from_srgb8(red, green, blue, alpha);
-                let edited = if channel_model.alpha.get() {
-                    edited
-                } else {
-                    edited
-                        .with_alpha(original.alpha())
-                        .map_err(|_| GeometryError::NonFinite)?
-                };
-                let changed = channel_model.commit_color(edited)?;
+                let changed = channel_model.commit_color(channel_model.keep_alpha(edited)?)?;
                 channel_model.report(cx, changed)
             });
         if !enabled {
@@ -705,8 +704,13 @@ struct ChannelFields(Vec<Element>);
 impl ChannelFields {
     /// The narrowest field: themed, and no field's hard minimum.
     fn floor(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
-        (0..cx.len()).try_fold(cx.metric(MetricRole::ControlWidth), |floor, index| {
-            Ok(floor.max(cx.limits(index)?.minimum().width()))
+        let themed = cx.metric(MetricRole::ControlWidth);
+        Ok(themed.max(Self::widest_minimum(cx)?))
+    }
+    /// The widest of the fields' hard minimums.
+    fn widest_minimum(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+        (0..cx.len()).try_fold(0.0_f32, |width, index| {
+            Ok(width.max(cx.limits(index)?.minimum().width()))
         })
     }
     /// The width of `columns` fields of `floor` and the gaps between them,
@@ -762,9 +766,7 @@ impl Component for ChannelFields {
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         // One column is the narrowest arrangement, as wide as its widest field
         // must be; the height depends on the width, so it sets no minimum.
-        let width = (0..cx.len()).try_fold(0.0_f32, |width, index| {
-            Ok::<_, RuntimeError>(width.max(cx.limits(index)?.minimum().width()))
-        })?;
+        let width = Self::widest_minimum(cx)?;
         Ok(SizeLimits::at_least(Size::new(width, 0.0)?))
     }
     fn measure(
@@ -927,7 +929,7 @@ impl Component for ColorPicker {
 fn hue_image() -> Result<RasterImage, DrawError> {
     let mut pixels = Vec::with_capacity(STRIP_PIXELS as usize * 4);
     for x in 0..STRIP_PIXELS {
-        let hue = 360.0 * x as f32 / (STRIP_PIXELS - 1) as f32;
+        let hue = HUE_RANGE * x as f32 / (STRIP_PIXELS - 1) as f32;
         let [red, green, blue] = Hsva {
             hue,
             saturation: 1.0,
@@ -959,26 +961,20 @@ fn area_image(hue: f32) -> Result<RasterImage, DrawError> {
     RasterImage::from_srgba8(AREA_PIXELS, AREA_PIXELS, pixels).map_err(DrawError::from)
 }
 
-/// The running pointer gesture of one part.
-#[derive(Clone, Copy)]
-struct Gesture {
-    /// The bound color when the gesture began; any other value read during
-    /// the gesture is an application write that ends it.
-    before: Color,
-}
-
 /// The area or one strip of a [`ColorPicker`].
 struct ColorPart {
     model: Rc<Model>,
     part: Part,
     color: Color,
     hsva: Hsva,
-    gesture: Option<Gesture>,
+    /// The bound color when the running pointer gesture began; any other value
+    /// read during the gesture is an application write that ends it.
+    gesture: Option<Color>,
     access: Access,
     focused: bool,
     image: Option<RasterImage>,
-    /// What the generated image was built for: the hue of the area.
-    image_key: Option<[u32; 3]>,
+    /// The bits of the hue the area's generated image was built for.
+    image_hue: Option<u32>,
 }
 impl ColorPart {
     fn new(model: Rc<Model>, part: Part) -> Self {
@@ -991,7 +987,7 @@ impl ColorPart {
             access: model.access.borrow().clone(),
             focused: false,
             image: None,
-            image_key: None,
+            image_hue: None,
         }
     }
     fn enabled(&self) -> bool {
@@ -1020,10 +1016,10 @@ impl ColorPart {
         })
     }
     fn preview(&mut self, hsva: Hsva) -> Result<(), RuntimeError> {
-        let Some(gesture) = self.gesture else {
+        let Some(before) = self.gesture else {
             return Ok(());
         };
-        *self.model.preview.borrow_mut() = Some((gesture.before, hsva));
+        *self.model.preview.borrow_mut() = Some((before, hsva));
         self.hsva = hsva;
         self.model.notify()
     }
@@ -1045,14 +1041,16 @@ impl ColorPart {
         let scale = self.part.scale()?;
         // Up and down move a hue or an alpha along its bar as well.
         let sideways = matches!(code, KeyCode::ArrowLeft | KeyCode::ArrowRight);
-        let current = match self.part {
-            Part::Area if sideways => base.saturation,
-            Part::Area => base.value,
-            Part::Hue => base.hue,
-            Part::Alpha => base.alpha,
+        let mut next = base;
+        let component = match self.part {
+            Part::Area if sideways => &mut next.saturation,
+            Part::Area => &mut next.value,
+            Part::Hue => &mut next.hue,
+            Part::Alpha => &mut next.alpha,
         };
+        let current = *component;
         let by = |travel: f32| scale.offset(current, travel).ok();
-        let moved = match value_key(code)? {
+        *component = match value_key(code)? {
             ValueKey::Step { forward: false } => by(-step)?,
             ValueKey::Step { forward: true } => by(step)?,
             ValueKey::Page { forward: false } => by(-PAGE_STEP)?,
@@ -1062,33 +1060,29 @@ impl ColorPart {
             ValueKey::Start => scale.minimum(),
             ValueKey::End => scale.maximum(),
         };
-        Some(match self.part {
-            Part::Area if sideways => Hsva {
-                saturation: moved,
-                ..base
-            },
-            Part::Area => Hsva {
-                value: moved,
-                ..base
-            },
-            Part::Hue => Hsva { hue: moved, ..base },
-            Part::Alpha => Hsva {
-                alpha: moved,
-                ..base
-            },
-        })
+        Some(next)
+    }
+    /// Commits and reports `next` as one complete edit of `base`, unless it is
+    /// the same.
+    fn edit(&self, cx: &mut EventContext, base: Hsva, next: Hsva) -> Result<(), RuntimeError> {
+        if next == base {
+            return Ok(());
+        }
+        let changed = self.model.commit(next)?;
+        cx.invalidate(Invalidation::Paint);
+        self.model.report(cx, changed)
     }
     fn refresh_image(&mut self) {
-        let key = match self.part {
-            Part::Area => [self.hsva.hue.to_bits(), 0, 0],
-            Part::Hue | Part::Alpha => return,
-        };
-        if self.image_key != Some(key) {
+        if self.part != Part::Area {
+            return;
+        }
+        let hue = self.hsva.hue.to_bits();
+        if self.image_hue != Some(hue) {
             // The image has constant, nonzero dimensions well within the
             // raster limit, which the constructor cannot refuse; were it to,
             // the part would draw its frame and thumb without a gradient.
             self.image = area_image(self.hsva.hue).ok();
-            self.image_key = Some(key);
+            self.image_hue = Some(hue);
         }
     }
     fn label(&self) -> String {
@@ -1097,6 +1091,86 @@ impl ColorPart {
             Part::Hue => crate::StringRole::ColorHue,
             Part::Alpha => crate::StringRole::ColorAlpha,
         })
+    }
+    /// Draws what the part chooses from.
+    fn paint_fill(&self, painter: &mut Painter, bounds: Rect) -> Result<(), DrawError> {
+        let image = match self.part {
+            Part::Area => self.image.as_ref(),
+            Part::Hue => self.model.hue_image.as_ref(),
+            Part::Alpha => return self.paint_alpha(painter, bounds),
+        };
+        if let Some(image) = image {
+            painter.draw_image(image, bounds, ImageSampling::Linear);
+        }
+        Ok(())
+    }
+    fn paint_alpha(&self, painter: &mut Painter, bounds: Rect) -> Result<(), DrawError> {
+        paint_checkerboard(painter, bounds)?;
+        if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+            return Ok(());
+        }
+        let [r, g, b] = self.hsva.srgb8();
+        if f64::from(bounds.width()) * painter.pixel_scale() < 1.0 {
+            painter.fill_rect(bounds, Color::from_srgb8(r, g, b, 128));
+            return Ok(());
+        }
+        let left = Color::from_srgb8(r, g, b, 0);
+        let right = Color::from_srgb8(r, g, b, 255);
+        let gradient = crate::Gradient::linear(
+            Point::default(),
+            Point::new(bounds.width(), 0.0)?,
+            [(0.0, left), (1.0, right)],
+        )?
+        .with_space(crate::GradientSpace::Linear)
+        .with_range_policy(crate::GradientRangePolicy::LastStop);
+        painter.fill_rect(bounds, gradient);
+        Ok(())
+    }
+    /// Draws the thumb: a light ring between dark edges.
+    fn paint_thumb(&self, painter: &mut Painter, bounds: Rect) -> Result<(), DrawError> {
+        let (width, height) = (bounds.width(), bounds.height());
+        let ring = painter.metric(MetricRole::FocusWidth);
+        let edge = mark_thickness(painter, 1.0);
+        let light = Color::WHITE;
+        let dark = Color::from_linear(0.0, 0.0, 0.0, 1.0)?;
+        match self.part {
+            Part::Area => {
+                let radius = painter.metric(MetricRole::ColorStripThickness) / 2.0;
+                let x = self.hsva.saturation * width;
+                let y = (1.0 - self.hsva.value) * height;
+                let thumb = Rect::new(x - radius, y - radius, radius * 2.0, radius * 2.0)?;
+                painter.with_clip(bounds, |painter| -> Result<(), DrawError> {
+                    painter.stroke_ellipse(
+                        thumb,
+                        StrokeStyle::new(Length::new(ring + edge * 2.0)?),
+                        dark,
+                    )?;
+                    painter.stroke_ellipse(thumb, StrokeStyle::new(Length::new(ring)?), light)
+                })?;
+            }
+            Part::Hue | Part::Alpha => {
+                let fraction = match self.part {
+                    Part::Hue => self.hsva.hue / HUE_RANGE,
+                    _ => self.hsva.alpha,
+                };
+                let thumb_width = ring * 2.0 + edge * 2.0;
+                let x = (fraction * width - thumb_width / 2.0)
+                    .clamp(0.0, (width - thumb_width).max(0.0));
+                let thumb = Rect::new(x, 0.0, thumb_width.min(width), height)?;
+                painter.stroke_shape(thumb, Shape::RECTANGLE, Length::new(edge)?, dark)?;
+                let [left, top, across, tall] = thumb.values();
+                if across > edge * 2.0 && tall > edge * 2.0 {
+                    let inner = Rect::new(
+                        left + edge,
+                        top + edge,
+                        across - edge * 2.0,
+                        tall - edge * 2.0,
+                    )?;
+                    painter.stroke_shape(inner, Shape::RECTANGLE, Length::new(ring)?, light)?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 impl Component for ColorPart {
@@ -1118,9 +1192,7 @@ impl Component for ColorPart {
         let color = cx.read_paint(&self.model.color)?;
         let committed = cx.read_paint(&self.model.committed)?;
         cx.read_paint(&self.model.tick)?;
-        if let Some(gesture) = self.gesture
-            && gesture.before != color
-        {
+        if self.gesture.is_some_and(|before| before != color) {
             // The application's write wins over the gesture.
             self.abandon();
             cx.cancel_input();
@@ -1163,9 +1235,7 @@ impl Component for ColorPart {
                     return Ok(InputOutcome::Ignored);
                 };
                 cx.capture_pointer()?;
-                self.gesture = Some(Gesture {
-                    before: self.model.color.get()?,
-                });
+                self.gesture = Some(self.model.color.get()?);
                 self.preview(next)?;
             }
             PointerKind::Move if self.gesture.is_some() => {
@@ -1212,30 +1282,23 @@ impl Component for ColorPart {
             // A pointer gesture owns the part until it ends.
             return Ok(InputOutcome::Handled);
         }
-        if !event.transition.is_down() {
-            return Ok(
-                if crate::shared::keys::plain_or_shift(keyboard.chord_modifiers(event))
-                    && self.stepped(self.hsva, control, false).is_some()
-                {
-                    InputOutcome::Handled
-                } else {
-                    InputOutcome::Ignored
-                },
-            );
-        }
         // Control, Alt and Super chords are left to command bindings.
-        if !crate::shared::keys::plain_or_shift(keyboard.chord_modifiers(event)) {
+        if !plain_or_shift(keyboard.chord_modifiers(event)) {
             return Ok(InputOutcome::Ignored);
+        }
+        if !event.transition.is_down() {
+            let steps = self.stepped(self.hsva, control, false).is_some();
+            return Ok(if steps {
+                InputOutcome::Handled
+            } else {
+                InputOutcome::Ignored
+            });
         }
         let base = self.model.current()?;
         let Some(next) = self.stepped(base, control, keyboard.modifiers().shift) else {
             return Ok(InputOutcome::Ignored);
         };
-        if next != base {
-            let changed = self.model.commit(next)?;
-            cx.invalidate(Invalidation::Paint);
-            self.model.report(cx, changed)?;
-        }
+        self.edit(cx, base, next)?;
         Ok(InputOutcome::Handled)
     }
     fn set_number(
@@ -1245,7 +1308,7 @@ impl Component for ColorPart {
     ) -> Result<SetNumberOutcome, RuntimeError> {
         let range = match self.part {
             Part::Area => return Ok(SetNumberOutcome::NotOffered),
-            Part::Hue => 360.0,
+            Part::Hue => f64::from(HUE_RANGE),
             Part::Alpha => 1.0,
         };
         // Another part's gesture previews the same color.
@@ -1267,11 +1330,7 @@ impl Component for ColorPart {
                 ..base
             },
         };
-        if next != base {
-            let changed = self.model.commit(next)?;
-            cx.invalidate(Invalidation::Paint);
-            self.model.report(cx, changed)?;
-        }
+        self.edit(cx, base, next)?;
         Ok(SetNumberOutcome::Set)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
@@ -1292,77 +1351,8 @@ impl Component for ColorPart {
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let bounds = Rect::from_size(size);
-        let [_, _, width, height] = bounds.values();
-        if self.part == Part::Alpha {
-            paint_checkerboard(painter, bounds)?;
-            if width > 0.0 && height > 0.0 {
-                let [r, g, b] = self.hsva.srgb8();
-                if f64::from(width) * painter.pixel_scale() < 1.0 {
-                    painter.fill_rect(bounds, Color::from_srgb8(r, g, b, 128));
-                } else {
-                    let left = Color::from_srgb8(r, g, b, 0);
-                    let right = Color::from_srgb8(r, g, b, 255);
-                    let gradient = crate::Gradient::linear(
-                        Point::default(),
-                        Point::new(width, 0.0)?,
-                        [(0.0, left), (1.0, right)],
-                    )?
-                    .with_space(crate::GradientSpace::Linear)
-                    .with_range_policy(crate::GradientRangePolicy::LastStop);
-                    painter.fill_rect(bounds, gradient);
-                }
-            }
-        } else {
-            let image = match self.part {
-                Part::Hue => self.model.hue_image.as_ref(),
-                Part::Area => self.image.as_ref(),
-                Part::Alpha => None,
-            };
-            if let Some(image) = image {
-                painter.draw_image(image, bounds, ImageSampling::Linear);
-            }
-        }
-        let ring = painter.metric(MetricRole::FocusWidth);
-        let edge = crate::shared::chrome::mark_thickness(painter, 1.0);
-        let light = Color::WHITE;
-        let dark = Color::from_linear(0.0, 0.0, 0.0, 1.0)?;
-        match self.part {
-            Part::Area => {
-                let radius = painter.metric(MetricRole::ColorStripThickness) / 2.0;
-                let x = self.hsva.saturation * width;
-                let y = (1.0 - self.hsva.value) * height;
-                let thumb = Rect::new(x - radius, y - radius, radius * 2.0, radius * 2.0)?;
-                painter.with_clip(bounds, |painter| -> Result<(), DrawError> {
-                    painter.stroke_ellipse(
-                        thumb,
-                        StrokeStyle::new(Length::new(ring + edge * 2.0)?),
-                        dark,
-                    )?;
-                    painter.stroke_ellipse(thumb, StrokeStyle::new(Length::new(ring)?), light)
-                })?;
-            }
-            Part::Hue | Part::Alpha => {
-                let fraction = match self.part {
-                    Part::Hue => self.hsva.hue / 360.0,
-                    _ => self.hsva.alpha,
-                };
-                let thumb_width = ring * 2.0 + edge * 2.0;
-                let x = (fraction * width - thumb_width / 2.0)
-                    .clamp(0.0, (width - thumb_width).max(0.0));
-                let thumb = Rect::new(x, 0.0, thumb_width.min(width), height)?;
-                painter.stroke_shape(thumb, Shape::RECTANGLE, Length::new(edge)?, dark)?;
-                let [left, top, across, tall] = thumb.values();
-                if across > edge * 2.0 && tall > edge * 2.0 {
-                    let inner = Rect::new(
-                        left + edge,
-                        top + edge,
-                        across - edge * 2.0,
-                        tall - edge * 2.0,
-                    )?;
-                    painter.stroke_shape(inner, Shape::RECTANGLE, Length::new(ring)?, light)?;
-                }
-            }
-        }
+        self.paint_fill(painter, bounds)?;
+        self.paint_thumb(painter, bounds)?;
         if self.focused && self.enabled() {
             return painter.focus_ring(bounds, Shape::RECTANGLE);
         }
@@ -1405,7 +1395,7 @@ impl Component for ColorPart {
             Part::Hue => SemanticValue::Number {
                 value: InspectValue::decimal(self.hsva.hue),
                 minimum: Some(0.0),
-                maximum: Some(360.0),
+                maximum: Some(f64::from(HUE_RANGE)),
             },
             Part::Alpha => SemanticValue::Number {
                 value: InspectValue::decimal(self.hsva.alpha),

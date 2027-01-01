@@ -5,9 +5,11 @@ use crate::*;
 use crate::{
     shared::{
         access::{Access, Mode},
+        caption::fit_painted_line,
         chrome::{control_shape, focus_ring, mark_role, mark_thickness, text_role},
         control_binding::{parameter_now, read_parameter, set_parameter},
-        keys::{ValueKey, opens_text, value_key},
+        hover::set_hovered,
+        keys::{ValueKey, opens_text, plain_or_shift, value_key},
         support::{centered, invalidation, rect},
     },
     text::text_fields::{InlineField, text_key_outcome, text_pointer},
@@ -105,6 +107,11 @@ impl DragValue for i64 {}
 /// What the numeric controls need from a value family. Private, which seals
 /// [`DragValue`].
 mod numeric {
+    use crate::shared::{
+        control_binding::rounded,
+        keys::{VALUE_FINE_STEP, VALUE_STEP},
+        number_format::{unsigned_zero, whole},
+    };
     use crate::*;
     use std::fmt::Display;
 
@@ -153,11 +160,7 @@ mod numeric {
         }
         fn number(value: Self, places: u8) -> String {
             // A value rounded to zero has no negative sign, including canonical -0.
-            crate::shared::number_format::unsigned_zero(format!(
-                "{:.*}",
-                usize::from(places),
-                Self::semantic(value)
-            ))
+            unsigned_zero(format!("{:.*}", usize::from(places), Self::semantic(value)))
         }
         fn parse(text: &str) -> Result<Self, NumberInputError> {
             text.trim()
@@ -175,7 +178,7 @@ mod numeric {
             InspectValue::decimal(value)
         }
         fn from_semantic(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self> {
-            crate::shared::control_binding::rounded(spec, number, base)
+            rounded(spec, number, base)
         }
         fn decimals(spec: &ParameterSpec<Self>) -> Option<u8> {
             spec.decimals()
@@ -193,11 +196,7 @@ mod numeric {
             page: bool,
             fine: bool,
         ) -> Result<Self, ParameterError> {
-            let step = if fine {
-                crate::shared::keys::VALUE_FINE_STEP
-            } else {
-                crate::shared::keys::VALUE_STEP
-            };
+            let step = if fine { VALUE_FINE_STEP } else { VALUE_STEP };
             let size = if page { step * 10.0 } else { step };
             spec.offset(value, if forward { size } else { -size })
         }
@@ -231,7 +230,7 @@ mod numeric {
             value as f64
         }
         fn from_semantic(_: &ParameterSpec<Self>, number: f64, _: Self) -> Option<Self> {
-            crate::shared::number_format::whole(number)
+            whole(number)
         }
         fn decimals(_: &ParameterSpec<Self>) -> Option<u8> {
             None
@@ -566,7 +565,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
                     .fixed_cell_slot
                     .get()
                     .is_some_and(|width| rect.width() >= width);
-            let text = crate::shared::caption::fit_painted_line(
+            let text = fit_painted_line(
                 p,
                 &RichText::from(self.value_text(fixed)),
                 rect.width(),
@@ -603,9 +602,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
                         self.error = None;
                     }
                 }
-                self.edit = None;
-                self.drag = None;
-                self.key = None;
+                self.end_gesture();
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -744,8 +741,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             let result = edit.commit(self.value);
             self.outcome = self.result(result)?;
         }
-        self.drag = None;
-        self.key = None;
+        self.end_gesture();
         cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
         Ok(())
@@ -799,8 +795,6 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     fn pixel(&self, cx: &EventContext) -> f32 {
         1.0 / (cx.view_scale() * self.extent.get().max(1.0))
     }
-}
-impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     /// Ends every pending gesture, edit and typed draft without committing.
     ///
     /// Dropping the session cancels unfinished work through the parameter's
@@ -808,9 +802,17 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     /// silently abandoned edit. Needs no context, for reconciliation.
     fn abandon(&mut self) {
         self.field.stop_text();
+        self.end_gesture();
+    }
+    /// Forgets the edit and the drag or held key that made it.
+    fn end_gesture(&mut self) {
         self.edit = None;
         self.drag = None;
         self.key = None;
+    }
+    /// Whether the last edit failed or the host refused it.
+    fn is_refused(&self) -> bool {
+        self.error.is_some() || matches!(self.outcome, Some(EditOutcome::Rejected(_)))
     }
     fn preview_default(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if let Some(spec) = &self.spec {
@@ -851,7 +853,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         if rect.is_empty() {
             return Ok(());
         }
-        if self.error.is_some() || matches!(self.outcome, Some(EditOutcome::Rejected(_))) {
+        if self.is_refused() {
             p.stroke_shape(
                 rect,
                 control_shape(p)?,
@@ -879,14 +881,12 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         cx: &mut EventContext,
         command: TextCommand,
     ) -> Result<TextCommandOutcome, RuntimeError> {
-        if command == TextCommand::BeginEdit && self.field.inline() {
-            return self.begin_command(cx);
+        match command {
+            TextCommand::BeginEdit if self.field.inline() => self.begin_command(cx),
+            TextCommand::DiscardDraft if self.field.inline() => Ok(self.discard_command(cx)),
+            // The row's editor answers the others in text mode.
+            _ => Ok(TextCommandOutcome::NotAnEditor),
         }
-        if command == TextCommand::DiscardDraft && self.field.inline() {
-            return Ok(self.discard_command(cx));
-        }
-        // The row's editor answers the others in text mode.
-        Ok(TextCommandOutcome::NotAnEditor)
     }
     /// [`TextCommand::DiscardDraft`]: cancels an open text mode and its edit
     /// as Escape does, whether or not the row's editor holds focus; one that
@@ -919,6 +919,193 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         } else {
             TextCommandOutcome::Unavailable
         })
+    }
+    fn follow_hover(&mut self, cx: &mut EventContext, e: PointerEvent) {
+        let over = e.kind() == PointerKind::Move && !e.is_outside() && cx.pointer_inside();
+        let track = over && self.hit_control(cx, e.position());
+        set_hovered(cx, &mut self.hovered, track);
+        if self.field.inline() {
+            self.field.set_hover(
+                cx,
+                over && (track || self.field.hit_value(cx, e.position())),
+            );
+        }
+    }
+    /// Answers the pointer on an inline row's value, or `None` where the event
+    /// is the track's.
+    fn value_pointer(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+    ) -> Result<Option<InputOutcome>, RuntimeError> {
+        if self.field.editing() {
+            if let PointerKind::Scroll(delta) = e.kind()
+                && delta.y() != 0.0
+                && (cx.focused() || self.field.focused)
+                && self.field.hit_value(cx, e.position())
+            {
+                self.step_text(cx, delta.y() < 0.0)?;
+                return Ok(Some(InputOutcome::Handled));
+            }
+            return Ok(Some(text_pointer(e)));
+        }
+        if self.field.pressed() {
+            match e.kind() {
+                PointerKind::Move => self.scrub_value(cx, e.position())?,
+                PointerKind::Release(PointerButton::Primary) => {
+                    if !e.is_outside() {
+                        self.scrub_value(cx, e.position())?;
+                    }
+                    let click = self.field.release(cx);
+                    if click && self.field.hit_value(cx, e.position()) {
+                        self.begin_text(cx)?;
+                    } else if self.edit.is_some() {
+                        self.finish(cx)?;
+                    }
+                }
+                _ => {}
+            }
+            return Ok(Some(InputOutcome::Handled));
+        }
+        if self.editable()
+            && self.edit.is_none()
+            && self.field.hit_value(cx, e.position())
+            && e.kind() == PointerKind::Press(PointerButton::Primary)
+        {
+            self.field.press(cx, e.position())?;
+            return Ok(Some(InputOutcome::Handled));
+        }
+        Ok(None)
+    }
+    /// Begins a drag on the control, or resets a face on a double-click.
+    fn press(&mut self, cx: &mut EventContext, point: Point) -> Result<InputOutcome, RuntimeError> {
+        if !self.editable() || !self.hit_control(cx, point) {
+            return Ok(InputOutcome::Ignored);
+        }
+        if self.face.as_ref().is_some_and(F::reset_on_double_click) {
+            let double = self.clicks.press(cx.now(), point, PointerButton::Primary) > 1;
+            if double {
+                self.clicks.reset();
+                // A double-click is one complete edit to the default.
+                if self.begin(cx)? {
+                    self.preview_default(cx)?;
+                    self.finish(cx)?;
+                }
+                return Ok(InputOutcome::Handled);
+            }
+        }
+        if !self.begin(cx)? {
+            // Only a press that began an edit can start a double-click.
+            self.clicks.reset();
+            return Ok(InputOutcome::Handled);
+        }
+        cx.capture_pointer()?;
+        // A relative control moves relative to the press; only a slider jumps to it.
+        if self.face.is_none() && !cx.modifiers().shift {
+            self.jump(cx, point)?;
+        }
+        if self.edit.is_some() {
+            self.drag = Some(Drag {
+                position: point,
+                changed: false,
+            });
+        }
+        Ok(InputOutcome::Handled)
+    }
+    /// Moves a slider's thumb to `point`.
+    fn jump(&mut self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
+        let (Some(local), Some(control)) = (cx.to_local(point), self.control.get()) else {
+            return Ok(());
+        };
+        let [left, top, _, h] = control.values();
+        let value = if self.is_vertical() {
+            (top + h - self.inset.get() - local.y()) / self.extent.get()
+        } else {
+            (local.x() - left - self.inset.get()) / self.extent.get()
+        };
+        let pixel = self.pixel(cx);
+        let inside = value > 0.0 && value < 1.0;
+        if inside && (value - self.normalized).abs() < pixel / 2.0 {
+            // On the thumb's center: the value is there already, with
+            // whatever decimals it has. The ends are always the bounds.
+            self.preview_value(cx, self.value)?;
+        } else {
+            self.preview_at(cx, value, pixel)?;
+        }
+        Ok(())
+    }
+    /// Steps the value once from a wheel at `point`.
+    fn wheel(
+        &mut self,
+        cx: &mut EventContext,
+        point: Point,
+        forward: bool,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if !self.hit_control(cx, point) && !(self.field.inline() && self.field.hit_value(cx, point))
+        {
+            return Ok(InputOutcome::Ignored);
+        }
+        // A wheel event is one complete edit. Never steal an existing
+        // pointer/key gesture or leave a session waiting for a release.
+        let fine = cx.modifiers().shift;
+        // A step that would leave the value as it is, as at an endpoint,
+        // starts no edit, so the host records nothing for it.
+        if self.edit.is_none() && self.wheel_changes(forward, fine)? && self.begin(cx)? {
+            self.preview_step(cx, forward, false, fine)?;
+            self.finish(cx)?;
+        }
+        Ok(InputOutcome::Handled)
+    }
+    /// Ends a drag.
+    fn release(&mut self, cx: &mut EventContext, e: PointerEvent) -> Result<(), RuntimeError> {
+        if !e.is_outside() {
+            self.apply_pointer(cx, e.position())?;
+        }
+        if self.face.is_some() && self.drag.as_ref().is_some_and(|drag| !drag.changed) {
+            // A relative control press that did not change the value
+            // records no edit: the edit is cancelled, so a click alone,
+            // a drag too short to reach another value and a
+            // double-click's first press leave the host's history as it
+            // was.
+            self.edit = None;
+            self.drag = None;
+            cx.release_pointer();
+            cx.invalidate(Invalidation::Paint);
+        } else {
+            self.finish(cx)?;
+        }
+        Ok(())
+    }
+    /// Answers a key in text mode; the others are the row's editor's.
+    fn text_key(
+        &mut self,
+        cx: &mut EventContext,
+        control: KeyCode,
+        e: KeyEvent,
+        k: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
+            self.input_reset();
+            cx.release_pointer();
+            cx.request_focus();
+            cx.invalidate(Invalidation::Paint);
+            return Ok(InputOutcome::Handled);
+        }
+        if control == KeyCode::Enter && e.transition == KeyTransition::Pressed {
+            self.commit_text(cx)?;
+            if !self.field.editing() {
+                cx.request_focus();
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        if matches!(control, KeyCode::ArrowUp | KeyCode::ArrowDown) && e.transition.is_down() {
+            if !plain_or_shift(k.chord_modifiers(e)) {
+                return Ok(InputOutcome::Ignored);
+            }
+            self.step_text(cx, control == KeyCode::ArrowUp)?;
+            return Ok(InputOutcome::Handled);
+        }
+        Ok(InputOutcome::Ignored)
     }
 }
 impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
@@ -1151,154 +1338,32 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         if matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
-            let over = e.kind() == PointerKind::Move && !e.is_outside() && cx.pointer_inside();
-            let track = over && self.hit_control(cx, e.position());
-            if self.hovered != track {
-                self.hovered = track;
-                cx.invalidate(Invalidation::Paint);
-            }
-            if self.field.inline() {
-                self.field.set_hover(
-                    cx,
-                    over && (track || self.field.hit_value(cx, e.position())),
-                );
-            }
+            self.follow_hover(cx, e);
         }
-        if self.field.inline() {
-            if self.field.editing() {
-                if let PointerKind::Scroll(delta) = e.kind()
-                    && delta.y() != 0.0
-                    && (cx.focused() || self.field.focused)
-                    && self.field.hit_value(cx, e.position())
-                {
-                    self.step_text(cx, delta.y() < 0.0)?;
-                    return Ok(InputOutcome::Handled);
-                }
-                return Ok(text_pointer(e));
-            }
-            if self.field.pressed() {
-                match e.kind() {
-                    PointerKind::Move => self.scrub_value(cx, e.position())?,
-                    PointerKind::Release(PointerButton::Primary) => {
-                        if !e.is_outside() {
-                            self.scrub_value(cx, e.position())?;
-                        }
-                        let click = self.field.release(cx);
-                        if click && self.field.hit_value(cx, e.position()) {
-                            self.begin_text(cx)?;
-                        } else if self.edit.is_some() {
-                            self.finish(cx)?;
-                        }
-                    }
-                    _ => {}
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            if self.editable()
-                && self.edit.is_none()
-                && self.field.hit_value(cx, e.position())
-                && e.kind() == PointerKind::Press(PointerButton::Primary)
-            {
-                self.field.press(cx, e.position())?;
-                return Ok(InputOutcome::Handled);
-            }
+        if self.field.inline()
+            && let Some(outcome) = self.value_pointer(cx, e)?
+        {
+            return Ok(outcome);
         }
         match e.kind() {
             PointerKind::Press(PointerButton::Primary)
                 if self.edit.is_none() && self.key.is_none() =>
             {
-                if !self.editable() || !self.hit_control(cx, e.position()) {
-                    return Ok(InputOutcome::Ignored);
-                }
-                if self.face.as_ref().is_some_and(F::reset_on_double_click) {
-                    let double = self
-                        .clicks
-                        .press(cx.now(), e.position(), PointerButton::Primary)
-                        > 1;
-                    if double {
-                        self.clicks.reset();
-                        // A double-click is one complete edit to the default.
-                        if self.begin(cx)? {
-                            self.preview_default(cx)?;
-                            self.finish(cx)?;
-                        }
-                        return Ok(InputOutcome::Handled);
-                    }
-                }
-                if !self.begin(cx)? {
-                    // Only a press that began an edit can start a double-click.
-                    self.clicks.reset();
-                    return Ok(InputOutcome::Handled);
-                }
-                cx.capture_pointer()?;
-                // A relative control moves relative to the press; only a slider jumps to it.
-                if self.face.is_none()
-                    && !cx.modifiers().shift
-                    && let Some(local) = cx.to_local(e.position())
-                    && let Some(control) = self.control.get()
-                {
-                    let [left, top, _, h] = control.values();
-                    let value = if self.is_vertical() {
-                        (top + h - self.inset.get() - local.y()) / self.extent.get()
-                    } else {
-                        (local.x() - left - self.inset.get()) / self.extent.get()
-                    };
-                    let pixel = self.pixel(cx);
-                    let inside = value > 0.0 && value < 1.0;
-                    if inside && (value - self.normalized).abs() < pixel / 2.0 {
-                        // On the thumb's center: the value is there already, with
-                        // whatever decimals it has. The ends are always the bounds.
-                        self.preview_value(cx, self.value)?;
-                    } else {
-                        self.preview_at(cx, value, pixel)?;
-                    }
-                }
-                if self.edit.is_some() {
-                    self.drag = Some(Drag {
-                        position: e.position(),
-                        changed: false,
-                    });
-                }
+                self.press(cx, e.position())
             }
             PointerKind::Scroll(delta) if delta.y() != 0.0 && cx.focused() && self.editable() => {
-                if !self.hit_control(cx, e.position())
-                    && !(self.field.inline() && self.field.hit_value(cx, e.position()))
-                {
-                    return Ok(InputOutcome::Ignored);
-                }
-                // A wheel event is one complete edit. Never steal an existing
-                // pointer/key gesture or leave a session waiting for a release.
-                let fine = cx.modifiers().shift;
-                let forward = delta.y() < 0.0;
-                // A step that would leave the value as it is, as at an endpoint,
-                // starts no edit, so the host records nothing for it.
-                if self.edit.is_none() && self.wheel_changes(forward, fine)? && self.begin(cx)? {
-                    self.preview_step(cx, forward, false, fine)?;
-                    self.finish(cx)?;
-                }
+                self.wheel(cx, e.position(), delta.y() < 0.0)
             }
-            PointerKind::Move if self.drag.is_some() => self.apply_pointer(cx, e.position())?,
+            PointerKind::Move if self.drag.is_some() => {
+                self.apply_pointer(cx, e.position())?;
+                Ok(InputOutcome::Handled)
+            }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                if !e.is_outside() {
-                    self.apply_pointer(cx, e.position())?;
-                }
-                if self.face.is_some() && self.drag.as_ref().is_some_and(|drag| !drag.changed) {
-                    // A relative control press that did not change the value
-                    // records no edit: the edit is cancelled, so a click alone,
-                    // a drag too short to reach another value and a
-                    // double-click's first press leave the host's history as it
-                    // was.
-                    self.edit = None;
-                    self.drag = None;
-                    cx.release_pointer();
-                    cx.invalidate(Invalidation::Paint);
-                } else {
-                    self.finish(cx)?;
-                }
+                self.release(cx, e)?;
+                Ok(InputOutcome::Handled)
             }
-            _ => return Ok(InputOutcome::Ignored),
+            _ => Ok(InputOutcome::Ignored),
         }
-        Ok(InputOutcome::Handled)
     }
     fn keyboard_event(
         &mut self,
@@ -1313,28 +1378,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             return Ok(InputOutcome::Ignored);
         }
         if self.field.editing() {
-            if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
-                self.input_reset();
-                cx.release_pointer();
-                cx.request_focus();
-                cx.invalidate(Invalidation::Paint);
-                return Ok(InputOutcome::Handled);
-            }
-            if control == KeyCode::Enter && e.transition == KeyTransition::Pressed {
-                self.commit_text(cx)?;
-                if !self.field.editing() {
-                    cx.request_focus();
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            if matches!(control, KeyCode::ArrowUp | KeyCode::ArrowDown) && e.transition.is_down() {
-                if !crate::shared::keys::plain_or_shift(k.chord_modifiers(e)) {
-                    return Ok(InputOutcome::Ignored);
-                }
-                self.step_text(cx, control == KeyCode::ArrowUp)?;
-                return Ok(InputOutcome::Handled);
-            }
-            return Ok(InputOutcome::Ignored);
+            return self.text_key(cx, control, e, k);
         }
         if self.field.inline() && !self.field.pressed() && opens_text(k, e) {
             self.begin_text(cx)?;
@@ -1362,9 +1406,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         }
         match e.transition {
             // Control, Alt and Super chords are left to command bindings.
-            KeyTransition::Pressed
-                if self.key.is_none() && !crate::shared::keys::plain_or_shift(k.modifiers()) =>
-            {
+            KeyTransition::Pressed if self.key.is_none() && !plain_or_shift(k.modifiers()) => {
                 return Ok(InputOutcome::Ignored);
             }
             KeyTransition::Pressed if self.key.is_none() => {
@@ -1405,9 +1447,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 },
             }
         }
-        self.edit = None;
-        self.drag = None;
-        self.key = None;
+        self.end_gesture();
         self.focused = false;
         self.clicks.reset();
     }
@@ -1510,34 +1550,28 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         } else {
             self.field.label()
         };
+        let bounds = self.spec.as_ref().map(T::bounds);
+        let actions: &[SemanticAction] = if mode.is_editable() {
+            &[
+                SemanticAction::SetValue,
+                SemanticAction::Increment,
+                SemanticAction::Decrement,
+            ]
+        } else {
+            &[]
+        };
         d.semantics = Some(
             Semantics::new(SemanticRole::Slider)
                 .name(name)
                 .value(SemanticValue::Number {
                     value: T::semantic(self.value),
-                    minimum: self
-                        .spec
-                        .as_ref()
-                        .map(|spec| T::semantic(T::bounds(spec).0)),
-                    maximum: self
-                        .spec
-                        .as_ref()
-                        .map(|spec| T::semantic(T::bounds(spec).1)),
+                    minimum: bounds.map(|(minimum, _)| T::semantic(minimum)),
+                    maximum: bounds.map(|(_, maximum)| T::semantic(maximum)),
                 })
-                .invalid(
-                    self.error.is_some()
-                        || (self.field.inline() && self.field.error.is_some())
-                        || matches!(self.outcome, Some(EditOutcome::Rejected(_))),
-                )
+                .invalid(self.is_refused() || (self.field.inline() && self.field.error.is_some()))
                 .read_only(mode.is_read_only())
                 .disabled(!mode.is_available())
-                .actions(mode.is_editable().then_some(()).into_iter().flat_map(|()| {
-                    [
-                        SemanticAction::SetValue,
-                        SemanticAction::Increment,
-                        SemanticAction::Decrement,
-                    ]
-                })),
+                .actions(actions.iter().copied()),
         );
         self.field.name_editor(&mut d);
         d
@@ -1773,10 +1807,7 @@ macro_rules! numeric_widget {
             }
             fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
                 if !hovered {
-                    if self.0.hovered {
-                        self.0.hovered = false;
-                        cx.invalidate(Invalidation::Paint);
-                    }
+                    set_hovered(cx, &mut self.0.hovered, false);
                     self.0.field.set_hover(cx, false);
                 }
             }

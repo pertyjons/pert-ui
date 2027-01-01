@@ -1,14 +1,15 @@
 //! A chooser for several values of one choice set: the chosen values as chips
 //! in a trigger, and a popup list filtered by a search field.
 use crate::shared::adopt::{adopt, adopt_source};
-use crate::shared::caption::{measure_line, offered_width};
+use crate::shared::caption::{fit_line, measure_line, offered_width, report_fit};
 use crate::shared::{
     access::Mode,
-    chrome::{LineAlign, chevron_areas, focus_ring, paint_line, text_role},
+    chrome::{LineAlign, Painted, chevron_areas, control_frame, focus_ring, paint_line, text_role},
     handler_slot::HandlerSlot,
-    keys::activation_key,
+    keys::{activation_key, wrapping_step},
     press::Press,
-    support::{centered, invalidation, leaf, rect},
+    support::{centered, invalidation, leaf, only_child_limits, rect, text_focus_inset},
+    surface::{arrange_surface, measure_anchor, transient_panel},
 };
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -103,6 +104,16 @@ impl<T> Filtered<T> {
             .filter(|row| row.choice.is_enabled())
             .map(|row| row.key.as_str())
             .collect()
+    }
+    /// The option that shows the highlight: `highlight` while it can be chosen,
+    /// or else the first one that can.
+    fn highlighted(&self, highlight: Option<&str>) -> Option<String> {
+        let enabled = |row: &&Row<T>| row.choice.is_enabled();
+        highlight
+            .and_then(|key| self.row(key))
+            .filter(enabled)
+            .or_else(|| self.rows.iter().find(enabled))
+            .map(|row| row.key.clone())
     }
     fn row(&self, key: &str) -> Option<&Row<T>> {
         self.index.get(key).and_then(|index| self.rows.get(*index))
@@ -324,24 +335,30 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
     fn finish(&self, cx: &mut EventContext, commit: bool) -> Result<(), RuntimeError> {
         self.pointer_owns.set(false);
         let observed = self.observed.take();
+        // A dropdown disabled or made read-only while open discards its draft.
+        if !commit || !self.is_writable()? {
+            return Ok(());
+        }
         let (mode, binding) = {
             let desc = self.desc.borrow();
             (desc.commit, desc.value.clone())
         };
-        // A dropdown disabled or made read-only while open discards its draft.
-        let commit = commit && self.desc.borrow().writing().get()?;
-        if commit
-            && mode == MultiSelectCommit::OnClose
-            && let Some((observed, revision)) = observed
-            && binding.revision() == revision
-        {
-            let draft = self.draft.get()?;
-            if draft != observed {
-                binding.set(draft.clone())?;
-                self.report(cx, &draft)?;
-            }
+        let Some((observed, revision)) = observed else {
+            return Ok(());
+        };
+        if mode != MultiSelectCommit::OnClose || binding.revision() != revision {
+            return Ok(());
         }
-        Ok(())
+        let draft = self.draft.get()?;
+        if draft == observed {
+            return Ok(());
+        }
+        binding.set(draft.clone())?;
+        self.report(cx, &draft)
+    }
+    /// Whether the dropdown lets the user change the value now.
+    fn is_writable(&self) -> Result<bool, RuntimeError> {
+        self.desc.borrow().writing().get()
     }
     /// Calls the application's handler with the newly written value.
     fn report(&self, cx: &mut EventContext, values: &[T]) -> Result<(), RuntimeError> {
@@ -350,12 +367,12 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
     /// Adds `value` to the chosen values, or removes it, from an event,
     /// without reporting the write; see `Toggled`.
     fn write_toggle(&self, value: &T) -> Result<Toggled<T>, RuntimeError> {
+        // A popup of a disabled or read-only dropdown refuses input.
+        if !self.is_writable()? {
+            return Ok(Toggled::Refused);
+        }
         let (target, commits) = {
             let desc = self.desc.borrow();
-            // A popup of a disabled or read-only dropdown refuses input.
-            if !desc.writing().get()? {
-                return Ok(Toggled::Refused);
-            }
             match desc.commit {
                 MultiSelectCommit::EachToggle => (desc.value.clone(), true),
                 MultiSelectCommit::OnClose => (self.draft.clone(), false),
@@ -410,7 +427,7 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
     }
     /// Removes `value` from the bound value, for a chip's remove request.
     fn remove(&self, cx: &mut EventContext, value: &T) -> Result<(), RuntimeError> {
-        if !self.desc.borrow().writing().get()? {
+        if !self.is_writable()? {
             return Ok(());
         }
         let binding = self.desc.borrow().value.clone();
@@ -435,13 +452,7 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
         let (filtered, current) = if validate(&options.get()?).is_ok() {
             (chain.filtered.get()?, chain.highlighted.get()?)
         } else if let Some(filtered) = self.last_valid.borrow().clone() {
-            let highlight = self.highlight.get()?;
-            let enabled = filtered.enabled_keys();
-            let current = highlight
-                .as_deref()
-                .filter(|key| enabled.contains(key))
-                .or_else(|| enabled.first().copied())
-                .map(str::to_owned);
+            let current = filtered.highlighted(self.highlight.get()?.as_deref());
             (filtered, current)
         } else {
             return Ok(());
@@ -463,14 +474,8 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
             .and_then(|current| enabled.iter().position(|key| *key == current))
             .unwrap_or(0);
         let next = match key {
-            SearchKey::Up => index.checked_sub(1).unwrap_or(last),
-            SearchKey::Down => {
-                if index == last {
-                    0
-                } else {
-                    index + 1
-                }
-            }
+            SearchKey::Up => wrapping_step(index, enabled.len(), false),
+            SearchKey::Down => wrapping_step(index, enabled.len(), true),
             SearchKey::PageUp => index.saturating_sub(SHOWN_ROWS),
             SearchKey::PageDown => (index + SHOWN_ROWS).min(last),
             _ => return Ok(()),
@@ -523,12 +528,7 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
         })?;
         let highlighted =
             ReadSignal::combine((&self.highlight, &filtered), |(highlight, filtered)| {
-                let enabled = filtered.enabled_keys();
-                highlight
-                    .as_deref()
-                    .filter(|key| enabled.contains(key))
-                    .or_else(|| enabled.first().copied())
-                    .map(str::to_owned)
+                filtered.highlighted(highlight.as_deref())
             })?;
         Ok(Chain {
             options,
@@ -698,7 +698,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
             - 2.0 * m.metric(MetricRole::ControlPaddingX)
             - m.metric(MetricRole::IconSize)
             - m.metric(MetricRole::IconGap);
-        let (text, shown) = crate::shared::caption::fit_line(
+        let (text, shown) = fit_line(
             m,
             &self.content,
             None,
@@ -822,7 +822,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         details
             .properties
             .insert("highlighted".into(), InspectValue::Bool(self.highlighted));
-        crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut details);
+        report_fit(self.shortened.borrow().as_deref(), &mut details);
         details.semantics = Some(
             Semantics::new(SemanticRole::Checkbox)
                 .name(self.label.as_str())
@@ -864,10 +864,7 @@ impl<T: Clone + Eq + Hash + 'static> Panel<T> {
 }
 impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
     fn reconcile(&mut self, _next: Self) -> Option<Invalidation> {
-        (self.seen != self.shared.generation.get()).then(|| {
-            self.seen = self.shared.generation.get();
-            Invalidation::Layout
-        })
+        adopt(&mut self.seen, self.shared.generation.get()).then_some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let (options, search_placeholder, enablement) = {
@@ -1103,7 +1100,7 @@ struct Trigger<T> {
     placeholder: RichText,
     prepared: RefCell<Option<(TextLayout, TextLayout)>>,
     /// The colors the last paint used, which inspection reports.
-    painted: RefCell<Option<crate::shared::chrome::Painted>>,
+    painted: RefCell<Option<Painted>>,
 }
 impl<T: Clone + Eq + Hash + 'static> Trigger<T> {
     /// Leading padding before chips, trailing padding with the chevron, and
@@ -1137,10 +1134,9 @@ impl<T: Clone + Eq + Hash + 'static> Trigger<T> {
 }
 impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
     fn reconcile(&mut self, _next: Self) -> Option<Invalidation> {
-        if self.seen == self.shared.generation.get() {
+        if !adopt(&mut self.seen, self.shared.generation.get()) {
             return None;
         }
-        self.seen = self.shared.generation.get();
         self.press.end();
         Some(Invalidation::Layout)
     }
@@ -1239,7 +1235,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
                     .any(|item| matches!(item.state, ChipState::Removable))
             });
             let inset = if removable {
-                vertical.max(crate::shared::support::text_focus_inset(cx))
+                vertical.max(text_focus_inset(cx))
             } else {
                 vertical
             };
@@ -1261,7 +1257,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         )?;
         let frame = crate::ControlBox::new(m, crate::ControlBoxKind::Framed).content_rect(s)?;
         let width = frame.width() - chevron.size().width() - m.metric(MetricRole::IconGap);
-        let (placeholder, _) = crate::shared::caption::fit_line(
+        let (placeholder, _) = fit_line(
             m,
             &self.placeholder,
             None,
@@ -1327,7 +1323,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         // A disabled anchor uses the inactive-control frame a disabled Button
         // uses, and a read-only one the same frame at the text's full contrast,
         // as Select does.
-        let mut painted = crate::shared::chrome::control_frame(
+        let mut painted = control_frame(
             p,
             frame,
             if !self.mode.is_editable() {
@@ -1366,10 +1362,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        crate::shared::chrome::Painted::report(
-            self.painted.borrow().as_ref(),
-            &mut details.box_model,
-        );
+        Painted::report(self.painted.borrow().as_ref(), &mut details.box_model);
         let labels: Vec<&str> = self
             .chips
             .iter()
@@ -1870,16 +1863,9 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
             self.shared.on_change.adopt(&next.shared.on_change);
         }
         self.shared.adopt(&next.shared);
-        (self.seen != self.shared.generation.get()).then(|| {
-            self.seen = self.shared.generation.get();
-            Invalidation::Layout
-        })
+        adopt(&mut self.seen, self.shared.generation.get()).then_some(Invalidation::Layout)
     }
     fn take_children(&mut self) -> Vec<Element> {
-        // The trigger's update resolves the shown text, from the string table
-        // when the application gave none.
-        // The trigger reads its placeholder in its update.
-        let placeholder = RichText::default();
         let trigger = Trigger {
             shared: self.shared.clone(),
             seen: 0,
@@ -1889,7 +1875,9 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
             chips: None,
             options: Vec::new(),
             chosen: Vec::new(),
-            placeholder,
+            // The trigger's update reads it, from the string table when the
+            // application gave none.
+            placeholder: RichText::default(),
             prepared: RefCell::new(None),
             painted: RefCell::new(None),
         };
@@ -1912,7 +1900,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
                 .expose_part("control"),
             Element::new(
                 "popup",
-                crate::shared::surface::transient_panel(Element::new("panel", panel).structural())
+                transient_panel(Element::new("panel", panel).structural())
                     .padding(MetricRole::ControlPaddingX),
             )
             .structural(),
@@ -1965,13 +1953,13 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
         finished
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        crate::shared::surface::measure_anchor(cx, a)
+        measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        crate::shared::surface::arrange_surface(cx, size)
+        arrange_surface(cx, size)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

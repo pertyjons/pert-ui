@@ -135,8 +135,9 @@ impl Access {
         binding: Mode,
     ) -> Result<Mode, RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
-        self.editable = self.editability.read_paint(cx)?;
+        let editable = self.editability.read_paint(cx)?;
         self.enabled = enabled;
+        self.editable = editable;
         self.binding = binding;
         Ok(self.mode())
     }

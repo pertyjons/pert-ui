@@ -408,9 +408,7 @@ impl NumberLocale {
     /// Validates locale text and returns it in Rust's plain form.
     fn canonical(self, text: &str, decimal_allowed: bool) -> Result<String, NumberInputError> {
         let text = text.trim();
-        let (negative, rest) = if let Some(rest) = text.strip_prefix('-') {
-            (true, rest)
-        } else if let Some(rest) = text.strip_prefix('\u{2212}') {
+        let (negative, rest) = if let Some(rest) = text.strip_prefix(['-', '\u{2212}']) {
             (true, rest)
         } else if let Some(rest) = text.strip_prefix('+') {
             (false, rest)
@@ -510,12 +508,12 @@ impl NumberFormat<i64> {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 /// The whole number that `number` is, unless it lies between two or beyond `i64`.
 pub(crate) fn whole(number: f64) -> Option<i64> {
     // -2^63 is exact, and 2^63 is the first number beyond the type.
     const END: f64 = 9_223_372_036_854_775_808.0;
     (number.fract() == 0.0 && (-END..END).contains(&number)).then_some(number as i64)
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,7 @@
 //! Inline family members that are not numeric: latched toggles with their own
 //! accessible name and delayed help.
 
-use crate::shared::caption::{measure_line, offered_width};
+use crate::shared::caption::{fit_line, measure_line, offered_width, report_fit};
 use crate::shared::keys::opens_text;
 use crate::*;
 use crate::{
@@ -77,23 +77,33 @@ pub struct InlineToggle {
     name_source: TextSource,
     /// The plain name shown by inspection and the help child.
     name: Rc<RefCell<String>>,
-    /// The name follows the parameter's name. The glyph follows the shown name
-    /// unless an icon or glyph was chosen.
+    /// The name follows the parameter's name.
     follows_name: bool,
-    explicit_content: bool,
+    face: Face,
     content: RichText,
-    icon_only: bool,
     help: HelpTimer,
     prepared: RefCell<Option<TextLayout>>,
     /// What a glyph of two characters shows when it was shortened.
     shortened: RefCell<Option<String>>,
 }
 description_debug!(InlineToggle);
+/// Where an [`InlineToggle`]'s content comes from.
+#[derive(Clone, Copy, PartialEq)]
+enum Face {
+    /// The first character of the shown name, which it follows.
+    Initial,
+    Glyph,
+    Icon,
+}
 /// The first `count` grapheme clusters of `text`, so an emoji or a letter
 /// with combining marks stays whole.
 fn leading_clusters(text: &str, count: usize) -> String {
     use unicode_segmentation::UnicodeSegmentation;
     text.graphemes(true).take(count).collect()
+}
+/// The plain text of a fixed name. Another source is empty until it is read.
+fn fixed_name(source: &TextSource) -> String {
+    source.fixed().map(RichText::plain_text).unwrap_or_default()
 }
 fn first_glyph(name: &str) -> RichText {
     RichText::from(leading_clusters(name, 1))
@@ -124,6 +134,37 @@ impl InlineToggle {
         let rest = contrast(fill);
         let readable = rest > 0.0 && contrast(moved) >= rest.min(4.5);
         Ok(if readable { moved } else { fill })
+    }
+    /// The surface of a toggle filled with `role`.
+    ///
+    /// A toggle that is on already has the accent, so it answers the pointer by
+    /// a step away from its own foreground. A press color of its own is kept as
+    /// it is.
+    fn surface(&self, p: &Painter, role: ColorRole) -> Result<ShapeStyle, DrawError> {
+        let press = &self.value.bound.press;
+        let color = p.color(role);
+        let accented =
+            self.value.checked && self.mode().is_editable() && color == p.color(ColorRole::Primary);
+        let step = match (press.pressed(), press.hovered()) {
+            (true, _) => PRESS_STEP,
+            (false, true) => HOVER_STEP,
+            (false, false) => 0.0,
+        };
+        if !accented || step == 0.0 {
+            return Ok(ShapeStyle::fill(color));
+        }
+        let stepped = self.stepped(p, color, step)?;
+        let style = ShapeStyle::fill(stepped);
+        let ring = p.metric(MetricRole::FocusWidth);
+        if !press.focused() || ring <= 0.0 || stepped == color {
+            return Ok(style);
+        }
+        // The step may come close to the focus ring's color, so the resting
+        // fill stays as a band beside the ring, twice the ring across, or of a
+        // one-pixel one if it is thinner.
+        let half = 0.5 * p.size().width().min(p.size().height());
+        let band = (2.0 * ring.max(1.0)).min(half);
+        Ok(style.with_border(Length::new(band)?, color))
     }
     /// Creates an enabled toggle named `name`, showing the name's first
     /// character (grapheme cluster) until [`Self::icon`] or [`Self::glyph`] replaces it.
@@ -202,18 +243,14 @@ impl InlineToggle {
         toggle
     }
     fn with_value(value: BooleanValue, name_source: TextSource) -> Self {
-        let name = name_source
-            .fixed()
-            .map(RichText::plain_text)
-            .unwrap_or_default();
+        let name = fixed_name(&name_source);
         Self {
             value,
             content: first_glyph(&name),
             name_source,
             name: Rc::new(RefCell::new(name)),
             follows_name: false,
-            explicit_content: false,
-            icon_only: false,
+            face: Face::Initial,
             help: HelpTimer::default(),
             prepared: RefCell::new(None),
             shortened: RefCell::default(),
@@ -226,8 +263,8 @@ impl InlineToggle {
     /// the new name.
     pub fn name(mut self, name: impl Into<TextSource>) -> Self {
         let name = name.into();
-        let text = name.fixed().map(RichText::plain_text).unwrap_or_default();
-        if !self.explicit_content {
+        let text = fixed_name(&name);
+        if self.face == Face::Initial {
             self.content = first_glyph(&text);
         }
         *self.name.borrow_mut() = text;
@@ -238,8 +275,7 @@ impl InlineToggle {
     /// Shows an icon instead of text; the control becomes ControlHeight square.
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.content = RichText::new().icon(icon);
-        self.icon_only = true;
-        self.explicit_content = true;
+        self.face = Face::Icon;
         self
     }
     /// Shows up to two characters of text; longer input keeps its first two.
@@ -248,8 +284,7 @@ impl InlineToggle {
     pub fn glyph(mut self, glyph: impl Into<String>) -> Self {
         let glyph = leading_clusters(&glyph.into(), 2);
         self.content = RichText::from(glyph);
-        self.icon_only = false;
-        self.explicit_content = true;
+        self.face = Face::Glyph;
         self
     }
     /// Disables user edits and automatic focus; the external value remains visible.
@@ -314,9 +349,8 @@ impl Component for InlineToggle {
             name_source,
             name: _,
             follows_name,
-            explicit_content,
+            face,
             content,
-            icon_only,
             help: _,
             prepared: _,
             shortened: _,
@@ -331,24 +365,21 @@ impl Component for InlineToggle {
         paint |= name_changed;
         if !follows_name && name_changed {
             // A new binding is empty until the coming update reads it.
-            let name = self
-                .name_source
-                .fixed()
-                .map(RichText::plain_text)
-                .unwrap_or_default();
+            let name = fixed_name(&self.name_source);
             if *self.name.borrow() != name {
                 *self.name.borrow_mut() = name;
                 self.help.restart();
             }
         }
-        // Without explicit content the glyph follows the shown name.
-        let content = if explicit_content {
-            content
-        } else {
+        let content = if face == Face::Initial {
             first_glyph(&self.name.borrow())
+        } else {
+            content
         };
-        let layout = adopt(&mut self.content, content) | adopt(&mut self.icon_only, icon_only);
-        self.explicit_content = explicit_content;
+        // Only an icon is measured otherwise, and it never equals a glyph, so
+        // comparing the content covers a change of the face.
+        let layout = adopt(&mut self.content, content);
+        self.face = face;
         invalidation(layout, paint)
     }
     fn take_children(&mut self) -> Vec<Element> {
@@ -407,7 +438,7 @@ impl Component for InlineToggle {
         if let Some(name) = name
             && *self.name.borrow() != name
         {
-            if !self.explicit_content {
+            if self.face == Face::Initial {
                 self.content = first_glyph(&name);
                 cx.request_layout();
             }
@@ -427,7 +458,7 @@ impl Component for InlineToggle {
         let text = measure_line(cx, &self.content, None, None, offered, TextStyle::Body)?;
         // At least square, so a letter and an icon are the same button.
         let band = control.height(text.height());
-        let width = if self.icon_only {
+        let width = if self.face == Face::Icon {
             band
         } else {
             let natural = control.width(text.width());
@@ -440,7 +471,7 @@ impl Component for InlineToggle {
         let plain = self.content.as_plain();
         let (text, shown) = if plain.is_some_and(|glyph| leading_clusters(glyph, 1) != glyph) {
             let control = crate::ControlBox::new(m, crate::ControlBoxKind::Inline);
-            crate::shared::caption::fit_line(
+            fit_line(
                 m,
                 &self.content,
                 None,
@@ -495,31 +526,7 @@ impl Component for InlineToggle {
             (_, false) => None,
         };
         if let Some(role) = fill {
-            let color = p.color(role);
-            // A toggle that is on already has the accent, so it answers the
-            // pointer by a step away from its own foreground. A press color of
-            // its own is kept as it is.
-            let accented = checked && mode.is_editable() && color == p.color(ColorRole::Primary);
-            let step = match (pressed, hovered) {
-                _ if !accented => 0.0,
-                (true, _) => PRESS_STEP,
-                (false, true) => HOVER_STEP,
-                (false, false) => 0.0,
-            };
-            let mut style = ShapeStyle::fill(color);
-            if step > 0.0 {
-                let stepped = self.stepped(p, color, step)?;
-                style = ShapeStyle::fill(stepped);
-                let ring = p.metric(MetricRole::FocusWidth);
-                if press.focused() && ring > 0.0 && stepped != color {
-                    // The step may come close to the focus ring's color, so the
-                    // resting fill stays as a band beside the ring, twice the
-                    // ring across, or of a one-pixel one if it is thinner.
-                    let half = 0.5 * size.width().min(size.height());
-                    let band = (2.0 * ring.max(1.0)).min(half);
-                    style = style.with_border(Length::new(band)?, color);
-                }
-            }
+            let style = self.surface(p, role)?;
             p.draw_shape(rect, shape, style)?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
@@ -549,10 +556,10 @@ impl Component for InlineToggle {
         let name = self.name.borrow().clone();
         d.properties
             .insert("text".into(), InspectValue::Text(name.clone()));
-        if let Some(glyph) = self.content.as_plain().filter(|_| !self.icon_only) {
+        if let Some(glyph) = self.content.as_plain() {
             d.properties
                 .insert("glyph".into(), InspectValue::Text(glyph.to_owned()));
-            crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut d);
+            report_fit(self.shortened.borrow().as_deref(), &mut d);
         }
         d.properties
             .insert("checked".into(), InspectValue::Bool(self.value.checked));

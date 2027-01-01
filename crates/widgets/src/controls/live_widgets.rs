@@ -7,12 +7,14 @@
 //! component, so a hidden, paused or unmounted widget drains nothing.
 use crate::shared::{
     adopt::{adopt, adopt_source},
+    axis::Axis,
     caption::offered_width,
+    chrome::mark_thickness,
     support::{invalidation, leaf},
 };
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, InspectValue,
-    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Orientation, Paint, Painter,
+    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Orientation, Painter,
     ParameterSpec, ReadSignal, Rect, RuntimeError, ScaleGradient, SemanticRole, SemanticValue,
     Semantics, SeriesSource, Size, UpdateContext,
 };
@@ -129,7 +131,7 @@ fn is_running(
 pub struct LevelMeter {
     source: SeriesSource<f32>,
     scale: ParameterSpec<f32>,
-    axis: Orientation,
+    axis: Axis,
     color: ColorRole,
     running: Option<ReadSignal<bool>>,
     hold: Option<Duration>,
@@ -155,7 +157,7 @@ impl LevelMeter {
         Self {
             source,
             scale,
-            axis: Orientation::Horizontal,
+            axis: Axis::Horizontal,
             color: ColorRole::Primary,
             running: None,
             hold: None,
@@ -174,7 +176,7 @@ impl LevelMeter {
     /// Chooses the direction the bar grows in: from the left edge toward the
     /// right, the default, or from the bottom edge upward.
     pub fn orientation(mut self, axis: Orientation) -> Self {
-        self.axis = axis;
+        self.axis = axis.into();
         self
     }
     /// Chooses the role the level is drawn in. The track and marker keep theirs.
@@ -271,16 +273,67 @@ impl LevelMeter {
             ColorRole::Muted
         }
     }
-    fn length(&self, size: Size) -> f32 {
-        match self.axis {
-            Orientation::Horizontal => size.width(),
-            Orientation::Vertical => size.height(),
-        }
-    }
     fn shown(&self) -> f32 {
         self.level
             .filter(|_| self.available)
             .unwrap_or_else(|| self.scale.default_value())
+    }
+    /// Takes the highest of the values delivered since the last update as the
+    /// level.
+    fn read_level(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let folded_through = self.folded_through;
+        let (peak, available) = cx.read_series(&self.source, |telemetry, window| {
+            let mut peak: Option<f32> = None;
+            let mut newest = None;
+            for entry in window.iter() {
+                let sequence = entry.sample.sequence.get();
+                if folded_through.is_some_and(|folded| sequence <= folded) {
+                    continue;
+                }
+                newest = Some(sequence);
+                let value = entry.sample.value;
+                if value.is_finite() {
+                    peak = Some(peak.map_or(value, |high| high.max(value)));
+                }
+            }
+            (
+                newest.map(|newest| (peak, newest)),
+                telemetry.latest.is_some() && !telemetry.disconnected,
+            )
+        })?;
+        self.available = available;
+        if let Some((peak, newest)) = peak {
+            self.folded_through = Some(newest);
+            if peak.is_some() {
+                self.level = peak;
+            }
+        }
+        Ok(())
+    }
+    /// Holds the highest level for `hold`, and wakes to let it go.
+    fn hold_peak(&mut self, cx: &mut UpdateContext, hold: Duration) -> Result<(), RuntimeError> {
+        let now = cx.now();
+        let level = self.level.filter(|_| self.available);
+        let expired = self.peak.is_none_or(|(_, release)| release <= now);
+        let exceeded = level
+            .zip(self.peak)
+            .is_some_and(|(level, (held, _))| level >= held);
+        if expired || exceeded {
+            self.peak = match level {
+                Some(level) => {
+                    let release = now.checked_add(hold).ok_or(RuntimeError::Exhausted)?;
+                    Some((level, release))
+                }
+                None => None,
+            };
+        }
+        // A marker above the level has to come down even if the data stops.
+        if let Some((held, release)) = self.peak
+            && level.is_some_and(|level| held > level)
+        {
+            cx.wake_after(release.saturating_sub(now).max(Duration::from_nanos(1)))?;
+        }
+        Ok(())
     }
 }
 impl Component for LevelMeter {
@@ -319,53 +372,10 @@ impl Component for LevelMeter {
         if !is_running(cx, self.running.as_ref())? {
             return self.settle(cx);
         }
-        let folded_through = self.folded_through;
-        let (peak, available) = cx.read_series(&self.source, |telemetry, window| {
-            let mut peak: Option<f32> = None;
-            let mut newest = None;
-            for entry in window.iter() {
-                let sequence = entry.sample.sequence.get();
-                if folded_through.is_some_and(|folded| sequence <= folded) {
-                    continue;
-                }
-                newest = Some(sequence);
-                let value = entry.sample.value;
-                if value.is_finite() {
-                    peak = Some(peak.map_or(value, |high| high.max(value)));
-                }
-            }
-            (
-                newest.map(|newest| (peak, newest)),
-                telemetry.latest.is_some() && !telemetry.disconnected,
-            )
-        })?;
-        self.available = available;
-        if let Some((peak, newest)) = peak {
-            self.folded_through = Some(newest);
-            if peak.is_some() {
-                self.level = peak;
-            }
-        }
+        self.read_level(cx)?;
         self.settle(cx)?;
-        let now = cx.now();
         if let Some(hold) = self.hold {
-            let level = self.level.filter(|_| self.available);
-            let expired = self.peak.is_none_or(|(_, release)| release <= now);
-            let exceeded = level
-                .zip(self.peak)
-                .is_some_and(|(level, (held, _))| level >= held);
-            if expired || exceeded {
-                self.peak = level
-                    .map(|level| now.checked_add(hold).map(|release| (level, release)))
-                    .map(|peak| peak.ok_or(RuntimeError::Exhausted))
-                    .transpose()?;
-            }
-            // A marker above the level has to come down even if the data stops.
-            if let Some((held, release)) = self.peak
-                && level.is_some_and(|level| held > level)
-            {
-                cx.wake_after(release.saturating_sub(now).max(Duration::from_nanos(1)))?;
-            }
+            self.hold_peak(cx, hold)?;
         }
         Ok(())
     }
@@ -379,25 +389,19 @@ impl Component for LevelMeter {
             .thickness
             .map_or_else(|| cx.metric(MetricRole::MeterThickness), Length::get);
         let fit = |limit: Option<f32>| limit.map_or(length, |limit| limit.min(length));
-        Ok(match self.axis {
-            Orientation::Horizontal => Size::new(fit(available.width()), thickness)?,
-            Orientation::Vertical => Size::new(thickness, fit(available.height()))?,
-        })
+        Ok(self.axis.size(fit(self.axis.bound(available)), thickness)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         leaf(cx)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
-        let across = match self.axis {
-            Orientation::Horizontal => size.height(),
-            Orientation::Vertical => size.width(),
-        };
+        let length = self.axis.along(size);
         let thickness = self
             .thickness
             .map_or_else(|| painter.metric(MetricRole::MeterThickness), Length::get)
-            .min(across);
-        if self.length(size) <= 0.0 || thickness <= 0.0 {
+            .min(self.axis.across(size));
+        if length <= 0.0 || thickness <= 0.0 {
             return Ok(());
         }
         let level = self.end();
@@ -409,7 +413,6 @@ impl Component for LevelMeter {
             let peaks = [level, held.unwrap_or(0.0)];
             return self.paint_segments(painter, count.get(), peaks, thickness);
         }
-        let length = self.length(size);
         let filled = length * level;
         let remainder = length - filled;
         let gap = if filled > 0.0 {
@@ -421,9 +424,13 @@ impl Component for LevelMeter {
             let track = self.part(size, thickness, [filled + gap, length])?;
             painter.fill_rect(track, painter.color(ColorRole::Outline));
         }
-        self.paint_zones(painter, level, thickness)?;
+        if let Some(gradient) = self.gradient.as_ref().filter(|_| self.available) {
+            self.paint_gradient(painter, gradient, level, thickness)?;
+        } else {
+            self.paint_zones(painter, level, thickness)?;
+        }
         if let Some(held) = held {
-            let stroke = crate::shared::chrome::mark_thickness(painter, 1.0);
+            let stroke = mark_thickness(painter, 1.0);
             // The marker ends at the peak, and stays inside at the scale's start.
             let from = (length * held - stroke).max(0.0);
             let to = from + stroke.min(length);
@@ -612,6 +619,21 @@ impl Trace {
         self.running = Some(running);
         self
     }
+    /// The lowest and the highest place of the points from `first` to `end`,
+    /// which one column of pixels draws.
+    fn span(&self, first: usize, end: usize) -> Option<(f32, f32)> {
+        // Join to the previous column's last point unless a break or a value
+        // that is not a number separates them. Breaks inside one column are
+        // narrower than a pixel and are not drawn.
+        let (value, parted) = self.points[first];
+        let joined = first > 0 && !parted && position(&self.scale, value).is_some();
+        let from = if joined { first - 1 } else { first };
+        self.points[from..end]
+            .iter()
+            .filter_map(|&(value, _)| position(&self.scale, value))
+            .map(|place| (place, place))
+            .reduce(|(low, high), (place, _)| (low.min(place), high.max(place)))
+    }
 }
 impl Component for Trace {
     /// Applies every property of the new description. A new source clears the
@@ -685,30 +707,11 @@ impl Component for Trace {
                 return Ok(());
             }
         }
-        let ink = if colors.is_empty() {
-            Paint::from(color)
-        } else {
-            smooth::rising(&colors, size.height())?.into()
-        };
+        let ink = smooth::ink(color, &colors, size.height())?;
         for column in 0..columns {
             let first = share(column, count, columns);
             let end = share(column + 1, count, columns);
-            // Join to the previous column's last point unless a break or a
-            // value that is not a number separates them. Breaks inside one
-            // column are narrower than a pixel and are not drawn.
-            let joined = first > 0
-                && !self.points[first].1
-                && position(&self.scale, self.points[first].0).is_some();
-            let from = if joined { first - 1 } else { first };
-            let span = self.points[from..end]
-                .iter()
-                .filter_map(|&(value, _)| position(&self.scale, value))
-                .fold(None, |span: Option<(f32, f32)>, point| {
-                    Some(span.map_or((point, point), |(low, high)| {
-                        (low.min(point), high.max(point))
-                    }))
-                });
-            let Some((low, high)) = span else {
+            let Some((low, high)) = self.span(first, end) else {
                 continue;
             };
             let top = (1.0 - high) * size.height();

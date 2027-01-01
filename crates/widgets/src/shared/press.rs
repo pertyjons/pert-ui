@@ -2,6 +2,9 @@
 
 use crate::{shared::ended::Ended, *};
 
+/// What a control runs when it is activated.
+pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
+
 /// A pointer or key press that activates its control on release, with the
 /// control's hover and focus.
 ///

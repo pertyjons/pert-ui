@@ -2,6 +2,12 @@
 use crate::{CursorIcon, GeometryError, Length, Point, Rect, Size, SizeLimits};
 use std::time::Duration;
 
+// A drag resting this close to an edge of an overflowing list scrolls it.
+pub(crate) const AUTOSCROLL_ZONE: f32 = 24.0;
+// The fastest autoscroll, reached at the edge itself, per tick.
+pub(crate) const AUTOSCROLL_STEP: f32 = 12.0;
+pub(crate) const AUTOSCROLL_INTERVAL: Duration = Duration::from_millis(30);
+
 /// Independent alignment guides chosen for a moving anchor in logical pixels.
 /// An absent coordinate leaves that axis free. Draw a vertical line for
 /// [`Self::x`] and a horizontal one for [`Self::y`].
@@ -261,9 +267,3 @@ impl EdgeScroll {
 
 #[cfg(test)]
 mod tests;
-
-// A drag resting this close to an edge of an overflowing list scrolls it.
-pub(crate) const AUTOSCROLL_ZONE: f32 = 24.0;
-// The fastest autoscroll, reached at the edge itself, per tick.
-pub(crate) const AUTOSCROLL_STEP: f32 = 12.0;
-pub(crate) const AUTOSCROLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(30);

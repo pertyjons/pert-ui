@@ -3,14 +3,14 @@ use crate::shared::caption::offered_width;
 use crate::shared::{
     access::Access,
     chrome::{LineAlign, paint_line, rounded},
+    hover::set_hovered,
     name::OptionalName,
-    press::Press,
+    press::{ActivateFn, Press},
     support::{centered, invalidation, leaf, text_focus_inset},
 };
 use crate::*;
 use std::cell::RefCell;
 
-type RemoveFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 /// The label layout, and the area of the remove button and its icon.
 struct Prepared {
     label: TextLayout,
@@ -82,7 +82,7 @@ struct Prepared {
 #[must_use]
 pub struct Chip {
     caption: Caption,
-    remove: Option<RemoveFn>,
+    remove: Option<ActivateFn>,
     /// The application's remove name, or `None` for the string table's
     /// message naming the chip.
     remove_name: OptionalName,
@@ -333,8 +333,8 @@ impl Component for Chip {
         Ok(())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && std::mem::take(&mut self.hovered_remove) {
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            set_hovered(cx, &mut self.hovered_remove, false);
         }
     }
     fn pointer_input(
@@ -345,16 +345,13 @@ impl Component for Chip {
         if !self.can_remove() {
             return Ok(InputOutcome::Ignored);
         }
-        let over = match (cx.size(), cx.to_local(event.position())) {
-            (Some(_), Some(point)) if !event.is_outside() => {
-                self.remove_area().is_some_and(|rect| rect.contains(point))
-            }
-            _ => false,
-        };
-        if over != self.hovered_remove {
-            self.hovered_remove = over;
-            cx.invalidate(Invalidation::Paint);
-        }
+        let over = !event.is_outside()
+            && cx.size().is_some()
+            && cx
+                .to_local(event.position())
+                .zip(self.remove_area())
+                .is_some_and(|(point, area)| area.contains(point));
+        set_hovered(cx, &mut self.hovered_remove, over);
         // Beside the button the chip answers the pointer without a press.
         if self.press.pressed()
             || (over && event.kind() == PointerKind::Press(PointerButton::Primary))

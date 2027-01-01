@@ -1,11 +1,13 @@
 //! A retained color sample, optionally activatable to open an editor.
 use crate::shared::{
-    access::Access, chrome::control_shape, name::OptionalName, press::Press, support::leaf,
+    access::Access,
+    chrome::control_shape,
+    name::OptionalName,
+    press::{ActivateFn, Press},
+    support::leaf,
     value_source::ValueSource,
 };
 use crate::*;
-
-type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 
 // Fixed neutral checkerboard behind translucent colors, as gamma-encoded
 // #cccccc and #999999 in linear light. They do not follow the theme, so a

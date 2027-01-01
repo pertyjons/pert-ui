@@ -55,14 +55,13 @@ impl<F: ?Sized> HandlerSlot<F> {
     /// already. It is put back afterwards, also after an error, unless it was
     /// replaced or removed meanwhile.
     pub(crate) fn try_call<R>(&self, run: impl FnOnce(&mut F) -> R) -> Option<R> {
-        let mut slot = self.0.borrow_mut();
-        if !matches!(*slot, Slot::Ready(_)) {
-            return None;
-        }
-        let Slot::Ready(mut handler) = std::mem::replace(&mut *slot, Slot::Running) else {
-            return None;
+        let mut handler = match self.0.replace(Slot::Running) {
+            Slot::Ready(handler) => handler,
+            other => {
+                self.0.replace(other);
+                return None;
+            }
         };
-        drop(slot);
         let result = run(&mut handler);
         let mut slot = self.0.borrow_mut();
         if matches!(*slot, Slot::Running) {

@@ -1,6 +1,6 @@
 //! A name the application may give a control.
 
-use crate::shared::adopt::SameSource;
+use crate::shared::adopt::{SameSource, adopt};
 use crate::{Caption, RuntimeError, Semantics, TextSource, UpdateContext};
 
 /// A name from the application, for a control that has one of its own when it
@@ -73,7 +73,7 @@ impl DefaultedName {
     }
     /// Takes over another description's name, and returns whether it changed.
     pub(crate) fn reconcile(&mut self, next: Self) -> bool {
-        let chosen = std::mem::replace(&mut self.chosen, next.chosen) != next.chosen;
+        let chosen = adopt(&mut self.chosen, next.chosen);
         self.caption.reconcile(next.caption) | chosen
     }
     /// Reads a bound name. It is not drawn, so a change only repaints.

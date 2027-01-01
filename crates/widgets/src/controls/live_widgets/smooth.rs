@@ -19,9 +19,9 @@ impl Trace {
         // window keeps the lowest and the highest of each column.
         let dense = count > columns.saturating_mul(2).max(2);
         let groups = if dense { columns.max(1) } else { count };
-        // Adds the lowest and the highest reading of a group to the latest run.
-        let flush = |runs: &mut Vec<Vec<Point>>, extremes: &mut Option<[(usize, f32); 2]>| {
-            let Some([low, high]) = extremes.take() else {
+        // Adds the lowest and the highest reading of a group to a run.
+        let add = |run: &mut Vec<Point>, extremes: Option<[(usize, f32); 2]>| {
+            let Some([low, high]) = extremes else {
                 return Ok(());
             };
             let (first, second) = if low.0 <= high.0 {
@@ -29,17 +29,18 @@ impl Trace {
             } else {
                 (high, low)
             };
-            let one = first.0 == second.0;
-            for (index, place) in [first, second].into_iter().take(if one { 1 } else { 2 }) {
+            let point = |(index, place): (usize, f32)| {
                 let x = index as f32 / last * size.width();
-                let point = Point::new(x, inset + (1. - place) * height)?;
-                if let Some(run) = runs.last_mut() {
-                    run.push(point);
-                }
+                Point::new(x, inset + (1. - place) * height)
+            };
+            run.push(point(first)?);
+            if second.0 != first.0 {
+                run.push(point(second)?);
             }
             Ok::<_, DrawError>(())
         };
-        let mut runs = vec![Vec::new()];
+        let mut runs = Vec::new();
+        let mut run = Vec::new();
         for group in 0..groups {
             let mut extremes = None;
             let mut parted = false;
@@ -50,9 +51,9 @@ impl Trace {
                 // further ones in the same column are narrower than a pixel
                 // and are not drawn.
                 if (gap || place.is_none()) && !parted {
-                    flush(&mut runs, &mut extremes)?;
-                    if runs.last().is_some_and(|run| !run.is_empty()) {
-                        runs.push(Vec::new());
+                    add(&mut run, extremes.take())?;
+                    if !run.is_empty() {
+                        runs.push(std::mem::take(&mut run));
                         parted = true;
                     }
                 }
@@ -66,9 +67,11 @@ impl Trace {
                     }
                 }
             }
-            flush(&mut runs, &mut extremes)?;
+            add(&mut run, extremes)?;
         }
-        runs.retain(|run| !run.is_empty());
+        if !run.is_empty() {
+            runs.push(run);
+        }
         Ok(runs)
     }
 
@@ -98,11 +101,7 @@ impl Trace {
         if width <= 0. {
             return Ok(());
         }
-        let ink = if colors.is_empty() {
-            Paint::from(color)
-        } else {
-            rising(colors, size.height())?.into()
-        };
+        let ink = ink(color, colors, size.height())?;
         let stroke = StrokeStyle::new(Length::new(width)?).with_cap(LineCap::Round);
         for run in &runs {
             if let [point] = run.as_slice() {
@@ -117,10 +116,14 @@ impl Trace {
     }
 }
 
-/// The scale's colors from the bottom of the trace to the top.
-pub(super) fn rising(colors: &[(f32, Color)], height: f32) -> Result<Gradient, DrawError> {
+/// The scale's `colors` from the bottom of the trace to the top, or `color`
+/// without any.
+pub(super) fn ink(color: Color, colors: &[(f32, Color)], height: f32) -> Result<Paint, DrawError> {
+    if colors.is_empty() {
+        return Ok(color.into());
+    }
     let bottom = Point::new(0., height)?;
-    Ok(Gradient::linear(bottom, Point::default(), colors)?)
+    Ok(Gradient::linear(bottom, Point::default(), colors)?.into())
 }
 
 /// Faint at the level `down` from the top, stronger away from it.

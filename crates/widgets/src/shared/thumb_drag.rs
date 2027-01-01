@@ -2,7 +2,8 @@
 
 use crate::{
     EventContext, Invalidation, Painter, Point, PointerButton, PointerEvent, PointerKind,
-    RuntimeError, ScrollbarGeometry, ScrollbarGrab, shared::hover::resting_point,
+    RuntimeError, ScrollbarGeometry, ScrollbarGrab,
+    shared::hover::{resting_point, set_hovered},
 };
 
 /// A scrollbar thumb held by the pointer, and the bar the pointer rests over.
@@ -100,17 +101,12 @@ impl<B: Copy + PartialEq> ThumbDrag<B> {
         true
     }
     fn point(&mut self, cx: &mut EventContext, bars: impl Bars<B>) {
-        self.set_pointed(cx, bar_under_pointer(cx, bars).map(|(bar, ..)| bar));
+        let pointed = bar_under_pointer(cx, bars).map(|(bar, ..)| bar);
+        set_hovered(cx, &mut self.pointed, pointed);
     }
     /// The pointer is over none of the bars.
     pub(crate) fn leave(&mut self, cx: &mut EventContext) {
-        self.set_pointed(cx, None);
-    }
-    fn set_pointed(&mut self, cx: &mut EventContext, pointed: Option<B>) {
-        if self.pointed != pointed {
-            self.pointed = pointed;
-            cx.invalidate(Invalidation::Paint);
-        }
+        set_hovered(cx, &mut self.pointed, None);
     }
     /// Draws the bars.
     pub(crate) fn paint(&self, painter: &mut Painter, bars: impl Bars<B>) {

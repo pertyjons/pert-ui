@@ -49,9 +49,8 @@ impl<T: Clone + Eq + 'static> InlineChoice<T> {
         choices: impl IntoIterator<Item = Choice<T>>,
     ) -> Result<Self, ChoiceError> {
         let value: Signal<T> = value.into();
-        let mut group = RadioGroup::new(value, choices)?;
-        group.look = Look::InlineSegments;
-        Ok(Self(group))
+        let group = RadioGroup::new(value, choices)?;
+        Ok(Self(group.with_look(Look::InlineSegments)))
     }
     /// Creates an inline group over reactive choices, with the validation,
     /// ownership, cancellation and redescription rules of [`RadioGroup::bound`].
@@ -61,9 +60,7 @@ impl<T: Clone + Eq + 'static> InlineChoice<T> {
     ) -> Self {
         let value: Signal<T> = value.into();
         let choices: ReadSignal<Vec<Choice<T>>> = choices.into();
-        let mut group = RadioGroup::bound(value, choices);
-        group.look = Look::InlineSegments;
-        Self(group)
+        Self(RadioGroup::bound(value, choices).with_look(Look::InlineSegments))
     }
     /// Disables input/focus for the group while still displaying external selection.
     pub fn disabled(self) -> Self {
@@ -104,9 +101,7 @@ impl InlineChoice<ChoiceId> {
     /// [`RadioGroup::for_parameter`]. Option labels name the segments and their
     /// help; icon-only presentation needs the signal-bound constructor.
     pub fn for_parameter(parameter: Parameter<ChoiceId>) -> Self {
-        let mut group = RadioGroup::for_parameter(parameter);
-        group.look = Look::InlineSegments;
-        Self(group)
+        Self(RadioGroup::for_parameter(parameter).with_look(Look::InlineSegments))
     }
 }
 impl<T: Clone + Eq + 'static> Component for InlineChoice<T> {

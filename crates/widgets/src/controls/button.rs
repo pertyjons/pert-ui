@@ -6,13 +6,12 @@ use crate::shared::{
     adopt::adopt,
     caption::adorned_content,
     chrome::{LineAlign, Painted, control_frame, control_shape, paint_line},
-    press::Press,
+    press::{ActivateFn, Press},
     support::{invalidation, leaf},
 };
 use crate::*;
 use std::cell::RefCell;
 
-pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 /// A standard action button with pointer capture, visible focus and keyboard activation.
 ///
 /// Default is enabled, at least 64×32 logical pixels at Standard density, with body text and themed

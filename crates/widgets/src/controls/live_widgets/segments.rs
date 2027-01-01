@@ -1,9 +1,9 @@
 //! The level meter's zones, segments and falling bar.
 use super::{LevelMeter, position};
-use crate::shared::scale_gradient::color_at;
+use crate::shared::{axis::Axis, scale_gradient::color_at};
 use crate::{
-    ColorRole, DrawError, Gradient, Length, MotionPreference, Orientation, Painter, Point, Rect,
-    RuntimeError, Shape, Size, UpdateContext,
+    ColorRole, DrawError, Gradient, Length, MotionPreference, Painter, Point, Rect, RuntimeError,
+    ScaleGradient, Shape, Size, UpdateContext,
 };
 use std::time::Duration;
 
@@ -22,8 +22,11 @@ pub(super) struct Bar {
 impl LevelMeter {
     /// Where the bar ends: at the level, or above it while it falls.
     pub(super) fn end(&self) -> f32 {
-        let level = || position(&self.scale, self.shown()).unwrap_or(0.);
-        self.bar.map_or_else(level, |bar| bar.place)
+        self.bar.map_or_else(|| self.place(), |bar| bar.place)
+    }
+    /// Where the level is on the scale.
+    fn place(&self) -> f32 {
+        position(&self.scale, self.shown()).unwrap_or(0.)
     }
 
     /// Moves the falling bar to the current time.
@@ -37,7 +40,7 @@ impl LevelMeter {
             self.bar = None;
             return Ok(());
         }
-        let level = position(&self.scale, self.shown()).unwrap_or(0.);
+        let level = self.place();
         let bar = match self.bar {
             Some(bar) if bar.place > level => {
                 // A bar at rest starts now, however long it has rested.
@@ -77,16 +80,36 @@ impl LevelMeter {
         thickness: f32,
         [from, to]: [f32; 2],
     ) -> Result<Rect, crate::GeometryError> {
-        match self.axis {
-            Orientation::Horizontal => {
-                let y = (size.height() - thickness) / 2.;
-                Rect::new(from, y, to - from, thickness)
-            }
-            Orientation::Vertical => {
-                let x = (size.width() - thickness) / 2.;
-                Rect::new(x, size.height() - to, thickness, to - from)
-            }
+        // A vertical meter grows from its bottom edge.
+        let start = match self.axis {
+            Axis::Horizontal => from,
+            Axis::Vertical => size.height() - to,
+        };
+        let across = (self.axis.across(size) - thickness) / 2.;
+        self.axis.rect((start, across), (to - from, thickness))
+    }
+
+    /// The level as one bar that reveals the colors along the scale.
+    pub(super) fn paint_gradient(
+        &self,
+        painter: &mut Painter,
+        gradient: &ScaleGradient,
+        level: f32,
+        thickness: f32,
+    ) -> Result<(), DrawError> {
+        if level <= 0. {
+            return Ok(());
         }
+        let size = painter.size();
+        let length = self.axis.along(size);
+        let (start, end) = match self.axis {
+            Axis::Horizontal => (Point::default(), Point::new(length, 0.)?),
+            Axis::Vertical => (Point::new(0., length)?, Point::default()),
+        };
+        let paint = Gradient::linear(start, end, gradient.colors(painter))?;
+        let part = self.part(size, thickness, [0., level * length])?;
+        painter.fill_rect(part, paint);
+        Ok(())
     }
 
     /// The level as one bar, in the color of each zone it passes.
@@ -97,19 +120,7 @@ impl LevelMeter {
         thickness: f32,
     ) -> Result<(), DrawError> {
         let size = painter.size();
-        let length = self.length(size);
-        if let Some(gradient) = self.gradient.as_ref().filter(|_| self.available) {
-            if level > 0. {
-                let end = match self.axis {
-                    Orientation::Horizontal => [Point::default(), Point::new(length, 0.)?],
-                    Orientation::Vertical => [Point::new(0., length)?, Point::default()],
-                };
-                let paint = Gradient::linear(end[0], end[1], gradient.colors(painter))?;
-                let part = self.part(size, thickness, [0., level * length])?;
-                painter.fill_rect(part, paint);
-            }
-            return Ok(());
-        }
+        let length = self.axis.along(size);
         let mut from = 0.;
         let mut role = self.color;
         let zones = self.bands.iter().map(|&(start, role)| (start.get(), role));
@@ -134,7 +145,7 @@ impl LevelMeter {
         thickness: f32,
     ) -> Result<(), DrawError> {
         let size = painter.size();
-        let length = self.length(size);
+        let length = self.axis.along(size);
         let count = f32::from(count).min((length / SHORTEST).floor()).max(1.);
         let pitch = length / count;
         let gap = if count > 1. {
@@ -145,8 +156,7 @@ impl LevelMeter {
         let round = Length::new(((pitch - gap) / 2.).min(thickness / 2.).min(2.))?;
         let gradient = self.gradient.as_ref().filter(|_| self.available);
         let colors = gradient.map_or_else(Vec::new, |gradient| gradient.colors(painter));
-        let mut index = 0.;
-        while index < count {
+        for index in (0..count as u16).map(f32::from) {
             let start = index / count;
             let end = (index + 1.) / count;
             let color = color_at(&colors, start)?
@@ -160,7 +170,6 @@ impl LevelMeter {
             let from = index * pitch + gap / 2.;
             let part = self.part(size, thickness, [from, from + pitch - gap])?;
             painter.fill_shape(part, Shape::rounded(round), color)?;
-            index += 1.;
         }
         Ok(())
     }

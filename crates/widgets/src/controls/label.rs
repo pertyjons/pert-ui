@@ -1,6 +1,7 @@
 //! A retained text label.
 
 use crate::shared::adopt::adopt;
+use crate::shared::caption::{fit_adorned_plain, refused, report_fit};
 use crate::shared::chrome::{PanelShadow, ShadowColor};
 use crate::shared::support::invalidation;
 use crate::shared::surface::{HelpTimer, arrange_help, help_label, help_panel};
@@ -62,7 +63,7 @@ pub struct Label {
     color: Option<Color>,
     role: ColorRole,
     turn: QuarterTurn,
-    painted_color: std::cell::Cell<Option<Color>>,
+    painted_color: Cell<Option<Color>>,
     overflow: TextOverflow,
     /// The text shown when the last arrangement truncated it.
     shown: RefCell<Option<String>>,
@@ -106,7 +107,7 @@ impl Label {
             color: None,
             role: ColorRole::OnSurface,
             turn: QuarterTurn::None,
-            painted_color: std::cell::Cell::new(None),
+            painted_color: Cell::new(None),
             prepared: RefCell::new(None),
             overflow: TextOverflow::Wrap,
             shown: RefCell::new(None),
@@ -315,7 +316,7 @@ impl Label {
             ));
         }
         if let Some(plain) = self.caption.as_plain() {
-            return crate::shared::caption::fit_adorned_plain(
+            return fit_adorned_plain(
                 cx,
                 plain,
                 self.caption.leading.as_ref(),
@@ -507,7 +508,7 @@ impl Component for Label {
         let layout = match self.prepare(cx, line) {
             Ok((layout, _)) => layout,
             // A refused text measures as the last one prepared did.
-            Err(error) if crate::shared::caption::refused(&error) => {
+            Err(error) if refused(&error) => {
                 return Ok(if self.clears_refused {
                     Size::ZERO
                 } else {
@@ -538,7 +539,7 @@ impl Component for Label {
             }
             // The last prepared text and its truncation stay together, or are
             // cleared together for help.
-            Err(error) if crate::shared::caption::refused(&error) => {
+            Err(error) if refused(&error) => {
                 if self.clears_refused {
                     self.prepared.replace(None);
                     self.shown.replace(None);
@@ -567,52 +568,54 @@ impl Component for Label {
         arrange_help(cx, size)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        if let Some(text) = self.prepared.borrow().as_ref() {
-            let color = self.color.unwrap_or_else(|| painter.color(self.role));
-            self.painted_color.set(Some(color));
-            // A refused label keeps an earlier text, which may be larger
-            // than its allocation now.
-            let refused = self.refusal.borrow().is_some();
-            let clipped = self.overflow != TextOverflow::Wrap || refused;
-            let bounds = match self.arranged.get() {
-                Some(size) if clipped => Some(Rect::new(0.0, 0.0, size.width(), size.height())?),
-                _ => None,
+        let prepared = self.prepared.borrow();
+        let Some(text) = prepared.as_ref() else {
+            return Ok(());
+        };
+        let color = self.color.unwrap_or_else(|| painter.color(self.role));
+        self.painted_color.set(Some(color));
+        // A refused label keeps an earlier text, which may be larger
+        // than its allocation now.
+        let is_refused = self.refusal.borrow().is_some();
+        let clipped = self.overflow != TextOverflow::Wrap || is_refused;
+        let bounds = match self.arranged.get() {
+            Some(size) if clipped => Some(Rect::from_size(size)),
+            _ => None,
+        };
+        // A text that fits its allocation casts its shadow past it, up
+        // to the ancestor clip. One that does not (rich content cut at
+        // the edge, an ellipsis wider than the allocation, or a refused
+        // text kept from earlier) is clipped with its shadow, so glyphs
+        // the clip hides cast nothing.
+        let overflows = |bounds: Rect| {
+            let drawn = self.turn.turned(text.size());
+            is_refused
+                || drawn.width() > bounds.width() + 0.01
+                || drawn.height() > bounds.height() + 0.01
+        };
+        if let Some((shadow, shadow_color)) = self.shadow {
+            let shadow_color = shadow_color.resolve(painter);
+            let cast = |painter: &mut Painter| {
+                text.paint_shadow_turned(
+                    painter,
+                    crate::Point::ZERO,
+                    self.turn,
+                    shadow,
+                    shadow_color,
+                )
             };
-            // A text that fits its allocation casts its shadow past it, up
-            // to the ancestor clip. One that does not (rich content cut at
-            // the edge, an ellipsis wider than the allocation, or a refused
-            // text kept from earlier) is clipped with its shadow, so glyphs
-            // the clip hides cast nothing.
-            let overflows = |bounds: Rect| {
-                let drawn = self.turn.turned(text.size());
-                refused
-                    || drawn.width() > bounds.width() + 0.01
-                    || drawn.height() > bounds.height() + 0.01
-            };
-            if let Some((shadow, shadow_color)) = self.shadow {
-                let shadow_color = shadow_color.resolve(painter);
-                let cast = |painter: &mut Painter| {
-                    text.paint_shadow_turned(
-                        painter,
-                        crate::Point::ZERO,
-                        self.turn,
-                        shadow,
-                        shadow_color,
-                    )
-                };
-                match bounds {
-                    Some(bounds) if overflows(bounds) => painter.with_clip(bounds, cast)?,
-                    _ => cast(painter)?,
-                }
-            }
             match bounds {
-                Some(bounds) => painter.with_clip(bounds, |painter| {
-                    text.paint_turned(painter, crate::Point::ZERO, self.turn, color)
-                })?,
-                None => text.paint_turned(painter, crate::Point::ZERO, self.turn, color)?,
+                Some(bounds) if overflows(bounds) => painter.with_clip(bounds, cast)?,
+                _ => cast(painter)?,
             }
         }
-        Ok(())
+        let draw = |painter: &mut Painter| {
+            text.paint_turned(painter, crate::Point::ZERO, self.turn, color)
+        };
+        match bounds {
+            Some(bounds) => painter.with_clip(bounds, draw),
+            None => draw(painter),
+        }
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
@@ -621,7 +624,7 @@ impl Component for Label {
             InspectValue::Text(self.caption.text().to_owned()),
         );
         if self.overflow != TextOverflow::Wrap {
-            crate::shared::caption::report_fit(self.shown.borrow().as_deref(), &mut details);
+            report_fit(self.shown.borrow().as_deref(), &mut details);
             details
                 .properties
                 .insert("help_open".into(), InspectValue::Bool(self.help.shown()));
