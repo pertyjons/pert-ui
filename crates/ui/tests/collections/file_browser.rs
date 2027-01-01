@@ -2238,3 +2238,138 @@ fn browser_filters_follow_their_panes_and_edit_separate_queries() -> TestResult 
     assert_eq!(controller.filter().get()?, "wav");
     Ok(())
 }
+
+/// The platform's key for listing the current folder again.
+fn press_refresh(ui: &mut Runtime) -> TestResult {
+    if cfg!(target_os = "macos") {
+        ui.key_input(KeyCode::primary(), KeyAction::Press)?;
+        press(ui, KeyCode::KeyR);
+        ui.key_input(KeyCode::primary(), KeyAction::Release)?;
+    } else {
+        press(ui, KeyCode::F5);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_browser_with_actions_refreshes_by_button_and_key_and_keeps_the_selection() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let queue = requests.clone();
+    let controller = FileBrowserController::new(
+        &ui,
+        ListSelection::new(&ui, SelectionMode::Single),
+        ["/r"],
+        move |request| queue.borrow_mut().push(request),
+    )?;
+    let offered = ui.signal(true);
+    let browser = FileBrowser::new(&controller, 24.)?.actions(offered.read_only());
+    let root = ui.mount_tree(Element::new("root", Container::new(browser.key("browser"))))?;
+    let answer = |ui: &mut Runtime| -> TestResult {
+        let request: DirectoryRequest = requests.borrow_mut().remove(0);
+        controller.deliver(request.respond(Ok(vec![file("/r/a.txt"), file("/r/b.txt")])))?;
+        settle(ui);
+        Ok(())
+    };
+    for width in [800., 240.] {
+        ui.set_viewport(Viewport::new(width, 500., 1.25)?)?;
+        settle(&mut ui);
+        let bar = ui.bounds(&widget(&ui, &root, "bar"))?.unwrap();
+        let path = ui.bounds(&widget(&ui, &root, "path"))?.unwrap();
+        let button = ui.bounds(&widget(&ui, &root, "refresh"))?.unwrap();
+        assert!(path.x() + path.width() <= button.x(), "{width}");
+        assert!(
+            (button.x() + button.width() - bar.x() - bar.width()).abs() < 1.,
+            "{width}"
+        );
+    }
+    answer(&mut ui)?;
+    assert!(controller.select_entry("/r/b.txt")?);
+
+    let button = widget(&ui, &root, "refresh");
+    let center = ui.bounds(&button)?.unwrap().center();
+    support::click_at(&mut ui, center);
+    assert_eq!(requests.borrow().len(), 1);
+    answer(&mut ui)?;
+    // From the search field as from the list.
+    for part in ["filter", "entries"] {
+        let part = widget(&ui, &root, part);
+        ui.focus(&part)?;
+        press_refresh(&mut ui)?;
+        assert_eq!(requests.borrow().len(), 1);
+        answer(&mut ui)?;
+    }
+    assert_eq!(controller.selected_paths()?, [PathBuf::from("/r/b.txt")]);
+
+    // A denial takes the button and the key away, and so does a description
+    // without the actions.
+    let shows = |ui: &Runtime| {
+        let components = ui.inspect().components;
+        components
+            .iter()
+            .any(|shown| shown.key == "refresh" && shown.visible)
+    };
+    offered.set(false)?;
+    settle(&mut ui);
+    assert!(!shows(&ui));
+    press_refresh(&mut ui)?;
+    assert!(requests.borrow().is_empty());
+    offered.set(true)?;
+    settle(&mut ui);
+    assert!(shows(&ui));
+    let without = FileBrowser::new(&controller, 24.)?.key("browser");
+    ui.reconcile_children(&root, vec![without])?;
+    settle(&mut ui);
+    assert!(!shows(&ui));
+    press_refresh(&mut ui)?;
+    assert!(requests.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_refresh_key_is_the_applications_in_a_browser_without_actions() -> TestResult {
+    for actions in [false, true] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(800., 500., 1.)?)?;
+        let requests = Rc::new(RefCell::new(0));
+        let counted = requests.clone();
+        let controller = FileBrowserController::new(
+            &ui,
+            ListSelection::new(&ui, SelectionMode::Single),
+            ["/r"],
+            move |_| *counted.borrow_mut() += 1,
+        )?;
+        let ran = ui.signal(0);
+        let runs = ran.clone();
+        let chord = if cfg!(target_os = "macos") {
+            KeyChord::primary('r')
+        } else {
+            KeyChord::named(KeyCode::F5)
+        };
+        ui.register_command(
+            "Run",
+            CommandScope::Application,
+            vec![chord],
+            move |_, _| runs.update(|n| *n += 1),
+        )?;
+        let browser = FileBrowser::new(&controller, 24.)?;
+        let browser = if actions {
+            browser.actions(true)
+        } else {
+            browser
+        };
+        let root = ui.mount_tree(browser.key("browser"))?;
+        settle(&mut ui);
+        let entries = widget(&ui, &root, "entries");
+        ui.focus(&entries)?;
+        let physical = if cfg!(target_os = "macos") {
+            KeyCode::KeyR
+        } else {
+            KeyCode::F5
+        };
+        Driver::new(&mut ui).chord(chord, physical)?;
+        let expected = if actions { (0, 2) } else { (1, 1) };
+        assert_eq!((ran.get()?, *requests.borrow()), expected);
+    }
+    Ok(())
+}

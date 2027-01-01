@@ -191,6 +191,8 @@ crate::tables::roles! {
         FilterName = "Filter",
         /// The name of the file browser's folder filter field.
         FileBrowserFolderFilter = "Filter folders",
+        /// The file browser's button that lists the current folder again.
+        FileBrowserRefresh = "Refresh",
         /// The tool window options submenu that holds the items moving a tool
         /// window to another edge, to a stripe group and within its group.
         ToolWindowMove = "Move",

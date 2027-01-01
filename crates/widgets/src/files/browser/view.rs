@@ -1,4 +1,5 @@
 //! The browser's components: the composed browser, its path bar and its rows.
+use super::actions::{Actions, action_key};
 use super::controller::Hooks;
 use super::{
     DirectoryEntry, EntryColumn, EntryKind, EntrySort, FileBrowserController, LinkTarget,
@@ -8,7 +9,7 @@ use crate::{
     ArrangeContext, Breadcrumb, BreadcrumbSegment, ColorRole, Column, Component, ComponentDetails,
     Constraints, Element, EventContext, Icon, InputOutcome, InspectValue, Invalidation, KeyCode,
     KeyEvent, KeyTransition, KeyboardState, Label, MeasureContext, PointerButton, PointerEvent,
-    PointerKind, Rect, RegionLayout, RuntimeError, SearchField, SemanticRole, SemanticValue,
+    PointerKind, Rect, RegionLayout, Row, RuntimeError, SearchField, SemanticRole, SemanticValue,
     Semantics, Size, SizeLimits, SplitAxis, SplitPane, SplitSizing, TextStyle, Tree, UpdateContext,
     VirtualList,
 };
@@ -72,6 +73,10 @@ use std::rc::Rc;
 /// lives under `files` above the column titles. Without this option it
 /// lives under `bar` below the path.
 ///
+/// With [`Self::actions`] a button beside the path asks the host for the
+/// current folder again, and so does F5 (Cmd+R on macOS) anywhere in the
+/// browser. The button is keyed `refresh` under `actions`.
+///
 /// The tree and the titles with the list (key `files`) sit in a
 /// [`SplitPane`] (key `panes`), which the user can resize and the workspace
 /// remembers. Backspace in the tree or the list
@@ -91,6 +96,7 @@ use std::rc::Rc;
 /// part of the browser's structure, fixed when it mounts; a browser mounted
 /// with [`Self::folder_filter`] follows the permission of each later
 /// description, and one without `folder_filter` denies it, hiding the field.
+/// [`Self::actions`] follows the same rule.
 /// Its generated parts mount even while hidden,
 /// so content search and workspace capture include them before first reveal.
 /// Breadcrumbs, list rows and tree rows show names consisting only of
@@ -109,6 +115,7 @@ pub struct FileBrowser {
     controller: FileBrowserController,
     row_height: crate::RowHeight,
     folder_filter: Option<crate::Permission>,
+    actions: Option<crate::Permission>,
     sizing: SplitSizing,
     name: Caption,
     current: String,
@@ -140,6 +147,7 @@ impl FileBrowser {
             controller: controller.clone(),
             row_height,
             folder_filter: None,
+            actions: None,
             sizing: SplitSizing::EQUAL,
             name: Caption::new(controller.text(StringRole::FileBrowserName)),
             current: String::new(),
@@ -185,6 +193,31 @@ impl FileBrowser {
         self.folder_filter = Some(self.folder_filter.take().unwrap_or_default().and(offered));
         self
     }
+    /// Offers a button beside the path, and its key, that asks the host for
+    /// the current folder again, as
+    /// [`FileBrowserController::refresh`](super::FileBrowserController::refresh)
+    /// does: F5, or Cmd+R on macOS, while focus is anywhere in the browser.
+    /// Without this option the browser has neither, and the key is left to the
+    /// application's own commands.
+    ///
+    /// While the permission denies it, the button is hidden and the key is left
+    /// alone. Repeated calls combine restrictions. Whether the browser has the
+    /// button is fixed when it mounts; a later description of a browser mounted
+    /// with it replaces the permission, and one without it denies it.
+    ///
+    /// ```
+    /// use pert_ui_widgets::{FileBrowser, FileBrowserController, IntoElement, ListSelection,
+    ///     Runtime, SelectionMode};
+    /// let ui = Runtime::with_fonts(pert_ui_widgets::FontSource::none());
+    /// let files = FileBrowserController::new(&ui,
+    ///     ListSelection::new(&ui, SelectionMode::Single), ["/"], |_| {})?;
+    /// let _browser = FileBrowser::new(&files, 24.0)?.actions(true).key("files");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn actions(mut self, offered: impl Into<crate::Permission>) -> Self {
+        self.actions = Some(self.actions.take().unwrap_or_default().and(offered));
+        self
+    }
     /// The browser's layout, whose texts follow the installed string table.
     fn parts(&self) -> Result<Element, crate::GeometryError> {
         let (controller, row_height) = (&self.controller, self.row_height);
@@ -193,7 +226,15 @@ impl FileBrowser {
         let list = VirtualList::new(controller.entries(), row_height)?
             .selection(controller.selection())
             .on_activate(move |cx, key| activate.activate(cx, key));
-        let mut bar = vec![Element::new("path", PathBar::new(controller))];
+        let path = Element::new("path", PathBar::new(controller));
+        let mut bar = vec![match &self.actions {
+            None => path,
+            Some(offered) => {
+                let actions = Actions::new(controller, offered.clone());
+                let row = Row::new([path.with_grow(1), Element::new("actions", actions)]);
+                Element::new("path-row", row).structural()
+            }
+        }];
         let filter = Element::new(
             "filter",
             SearchField::new(controller.filter())
@@ -266,12 +307,18 @@ impl Component for FileBrowser {
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The controller and row height stay, and so does whether the parts
-        // hold the folder filter field. Where they do, its offer follows the
-        // description, and a description without one denies it.
+        // hold the folder filter field and the actions. Where they do, the
+        // offer follows the description, and a description without one denies
+        // it.
         let mut changed = adopt(&mut self.sizing, next.sizing);
-        if let Some(mine) = &mut self.folder_filter {
-            let offered = next.folder_filter.unwrap_or_else(crate::Permission::denied);
-            changed |= adopt_source(mine, offered);
+        for (mine, next) in [
+            (&mut self.folder_filter, next.folder_filter),
+            (&mut self.actions, next.actions),
+        ] {
+            if let Some(mine) = mine {
+                let offered = next.unwrap_or_else(crate::Permission::denied);
+                changed |= adopt_source(mine, offered);
+            }
         }
         self.redescribed |= changed;
         changed.then_some(Invalidation::Paint)
@@ -309,7 +356,10 @@ impl Component for FileBrowser {
             self.controller.navigate_up()?;
             return Ok(InputOutcome::Handled);
         }
-        Ok(InputOutcome::Ignored)
+        match &self.actions {
+            Some(offered) if offered.get()? => action_key(&self.controller, event, keyboard),
+            _ => Ok(InputOutcome::Ignored),
+        }
     }
     fn inspect(&self) -> ComponentDetails {
         ComponentDetails {

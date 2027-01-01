@@ -6,6 +6,12 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.6 (2027-01-01): Refresh a file dialog
+
+- `FileBrowser::actions` offers a button beside the path, and F5 (Cmd+R on macOS),
+  that lists the current folder again. `FileDialog` always has both; the key works
+  anywhere in the dialog. The button's name is `StringRole::FileBrowserRefresh`.
+
 ## 0.4.5 (2027-01-01): Overlays that stay until focus leaves them
 
 - A tool window that becomes an overlay while focus is elsewhere stays open, also when

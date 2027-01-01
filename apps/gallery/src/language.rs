@@ -77,6 +77,7 @@ pub(crate) fn swedish() -> Result<UiStrings, RuntimeError> {
         (SplitterName, "Ändra storlek på paneler"),
         (FilterName, "Filtrera"),
         (FileBrowserFolderFilter, "Filtrera mappar"),
+        (FileBrowserRefresh, "Uppdatera"),
         (ToolWindowMove, "Flytta"),
         (ToolWindowMoveLeft, "Vänsterkanten"),
         (ToolWindowMoveRight, "Högerkanten"),

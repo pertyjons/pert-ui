@@ -3,7 +3,7 @@ use super::{
     FileDialogController, FileDialogError, FileDialogMode, FileDialogOutcome, FileDialogStatus,
     FilePlace, Step,
 };
-use crate::files::browser::display_name;
+use crate::files::browser::{action_key, display_name};
 use crate::shared::{
     adopt::adopt,
     owner::OwnerToken,
@@ -11,8 +11,9 @@ use crate::shared::{
 };
 use crate::{
     ArrangeContext, Button, Column, Component, Constraints, Dialog, Dynamic, Element, EventContext,
-    FileBrowser, Label, MeasureContext, MetricRole, Notifier, RuntimeError, ScrollArea, ScrollAxes,
-    Select, Size, SizeLimits, StringRole, TextField, UpdateContext,
+    FileBrowser, InputOutcome, KeyEvent, KeyboardState, Label, MeasureContext, MetricRole,
+    Notifier, RuntimeError, ScrollArea, ScrollAxes, Select, Size, SizeLimits, StringRole,
+    TextField, UpdateContext,
 };
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -57,7 +58,8 @@ enum Scope {
 /// the request offers types and does not ask for a folder, a line for refusals, and cancel and confirm
 /// buttons. Escape cancels; Enter and double click on an entry, and Enter in
 /// the name field, confirm; Backspace inside the browser opens the parent
-/// folder. Before an existing file is replaced, the content shows the
+/// folder. A button beside the path, or F5 (Cmd+R on macOS) anywhere in the
+/// dialog, lists the folder again. Before an existing file is replaced, the content shows the
 /// question in place of the browser, with Back and Replace; a request that
 /// [replaces no file](crate::FileDialogRequest::replace_existing) refuses the name.
 ///
@@ -261,7 +263,7 @@ impl FileDialog {
         // The row height was validated when it was set; a failure here would
         // be the default's, and leaves the dialog without a browser.
         if let Ok(browser) = FileBrowser::new(&inner.browser, self.row_height) {
-            parts.push(Element::new("browser", browser));
+            parts.push(Element::new("browser", browser.actions(true)));
         }
         parts.extend([
             Element::new("shortcuts", shortcuts(controller)),
@@ -720,6 +722,19 @@ impl Component for Picker {
             return Ok(());
         }
         self.controller.observed(change)
+    }
+    fn keyboard_event(
+        &mut self,
+        _: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        // The browser handles its keys while focus is inside it. Here they
+        // work from the other parts too, as long as the browser shows.
+        if self.shows.question {
+            return Ok(InputOutcome::Ignored);
+        }
+        action_key(&self.controller.0.browser, event, keyboard)
     }
     fn child_visible(&self, key: &str) -> bool {
         match key {

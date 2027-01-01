@@ -3008,3 +3008,43 @@ fn a_dialog_opens_with_its_folder_in_view_in_the_tree() {
         names(&stage.ui)
     );
 }
+
+#[test]
+fn the_refresh_key_lists_the_folder_again_from_every_part() -> TestResult {
+    fn refresh(ui: &mut Runtime) -> TestResult {
+        if cfg!(target_os = "macos") {
+            ui.key_input(KeyCode::primary(), KeyAction::Press)?;
+            press(ui, KeyCode::KeyR);
+            ui.key_input(KeyCode::primary(), KeyAction::Release)?;
+        } else {
+            press(ui, KeyCode::F5);
+        }
+        Ok(())
+    }
+    let waiting = |stage: &Stage| {
+        let requests = stage.requests.borrow();
+        let root = |request: &&DirectoryRequest| request.directory() == Path::new("/r");
+        requests.iter().filter(root).count()
+    };
+    let mut stage = stage();
+    stage.opened(request(FileDialogMode::SaveFile).suggested_name("a.txt")?);
+    stage.requests.borrow_mut().clear();
+    let entries = widget(&stage.ui, &stage.root, "entries");
+    for part in [stage.part("name"), stage.part("cancel"), entries] {
+        stage.ui.focus(&part)?;
+        refresh(&mut stage.ui)?;
+        assert_eq!(waiting(&stage), 1);
+        let mut entries = listing();
+        entries.push(file("/r/new.txt"));
+        stage.answer("/r", entries);
+    }
+    assert_eq!(stage.text_of("refusal"), "");
+    // The question is about a file already found; the browser is not shown.
+    stage.confirm();
+    let cancel = stage.part("cancel");
+    stage.ui.focus(&cancel)?;
+    refresh(&mut stage.ui)?;
+    assert_eq!(waiting(&stage), 0);
+    assert_eq!(stage.status(), FileDialogStatus::Open);
+    Ok(())
+}

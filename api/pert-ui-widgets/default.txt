@@ -2657,6 +2657,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::FieldHandle
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::FieldHandle
 pub struct pert_ui_widgets::prelude::FileBrowser
 impl pert_ui_widgets::FileBrowser
+pub fn pert_ui_widgets::FileBrowser::actions(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::FileBrowser::folder_filter(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::FileBrowser::new(&pert_ui_widgets::FileBrowserController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::FileBrowser::sizing(self, pert_ui_widgets::SplitSizing) -> Self
@@ -9049,6 +9050,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::FieldHandle
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::FieldHandle
 pub struct pert_ui_widgets::FileBrowser
 impl pert_ui_widgets::FileBrowser
+pub fn pert_ui_widgets::FileBrowser::actions(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::FileBrowser::folder_filter(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::FileBrowser::new(&pert_ui_widgets::FileBrowserController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::FileBrowser::sizing(self, pert_ui_widgets::SplitSizing) -> Self

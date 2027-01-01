@@ -11,9 +11,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+mod actions;
 mod controller;
 mod view;
 
+pub(in crate::files) use actions::action_key;
 pub use controller::FileBrowserController;
 pub use view::FileBrowser;
 
