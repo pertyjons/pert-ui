@@ -73,7 +73,8 @@ with them hidden. This changes what existing dialogs show and goes in the
 changelog.
 
 **Memory.** A session starts from `FileDialogRequest::show_hidden(bool)` if
-given, then from the memory, then hidden. Like the sort, the choice is written
+given, then from the memory, then hidden. Without a memory it starts as the last
+session ended, as the sort does. Like the sort, the choice is written
 by an accepted session only if it changed there, and holds for every context.
 `FileDialogMemory::SCHEMA_VERSION` becomes 3, with one new line. Versions 1 and
 2 are still read by their own grammar and remember no choice.
@@ -132,7 +133,7 @@ before merging.
    routing in the dialog. Check that an application's own command on the same key
    still runs when the browser has no actions, and that focus in the name field
    works.
-2. **Hidden files.** The flag, `list_directory`, the controller, tree, dialog
+2. **Hidden files.** Done in 0.4.7. The flag, `list_directory`, the controller, tree, dialog
    request and memory version 3.
 3. **Find by typing.** `VirtualList` and `Tree`, then the browser.
 4. **Type a path.** First the request and answer rules in the controller, tested

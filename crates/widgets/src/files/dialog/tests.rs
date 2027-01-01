@@ -53,7 +53,7 @@ fn a_copied_names_origin_does_not_return_with_its_file() {
 fn a_request_the_user_made_for_the_sought_folder_ends_the_search() {
     let ui = crate::noto_runtime();
     let memory = FileDialogMemory::new();
-    assert!(memory.record(None, Path::new("/r/a/b"), None, None));
+    assert!(memory.record(None, Path::new("/r/a/b"), None, Default::default()));
     let (dialog, requests) = controller(&ui);
     let dialog = dialog.with_memory(&memory);
     dialog

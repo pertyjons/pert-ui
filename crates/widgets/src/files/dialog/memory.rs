@@ -76,10 +76,18 @@ impl Remembered {
     }
 }
 
+/// How the entry list shows a folder, as far as the user has chosen it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct View {
+    pub(super) sort: Option<EntrySort>,
+    /// Whether hidden entries show.
+    pub(super) show_hidden: Option<bool>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Data {
-    /// The entry list's sort, shared by every context.
-    sort: Option<EntrySort>,
+    /// Shared by every context.
+    view: View,
     /// For requests without a context.
     default: Remembered,
     /// Most recently used first.
@@ -90,7 +98,7 @@ struct Data {
 
 /// Where the user was in earlier file dialog sessions: per purpose the last
 /// folder and file type, and for every purpose the folders used most
-/// recently and the entry list's sort.
+/// recently, the entry list's sort and whether hidden files show.
 ///
 /// The application owns it and gives it to any number of controllers with
 /// [`FileDialogController::with_memory`](super::FileDialogController::with_memory);
@@ -109,9 +117,10 @@ struct Data {
 /// changes nothing. The write merges into the memory as it is at that
 /// moment, so two dialogs sharing a memory do not erase each other's
 /// contexts; for one context the later accept wins. The entry list's
-/// [sort](crate::FileBrowserController::sort) is written only by a session in
-/// which it changed, so a session never writes back the sort it started
-/// with, and a session starts with the remembered sort.
+/// [sort](crate::FileBrowserController::sort) and whether it
+/// [shows hidden files](crate::FileBrowserController::show_hidden) are each
+/// written only by a session in which they changed, so a session never writes
+/// back what it started with, and a session starts with what is remembered.
 ///
 /// At most [`Self::MAX_CONTEXTS`] contexts and [`Self::MAX_RECENT`] recent
 /// folders are kept; the least recently used is dropped. A file type is
@@ -138,8 +147,9 @@ struct Data {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{EntryColumn, EntrySort, FileDialogMemory, SortDirection};
 ///
-/// let stored = "pert-ui-file-dialog-memory 2\n\
+/// let stored = "pert-ui-file-dialog-memory 3\n\
 ///               sort modified descending\n\
+///               hidden shown\n\
 ///               context \"open-project\" folder=\"/home/ada/projects\" filter=\"pert\"\n\
 ///               recent \"/home/ada/projects\"\n";
 /// let memory = FileDialogMemory::decode(stored)?;
@@ -152,6 +162,7 @@ struct Data {
 ///     memory.last_sort(),
 ///     Some(EntrySort::new(EntryColumn::Modified, SortDirection::Descending))
 /// );
+/// assert_eq!(memory.last_show_hidden(), Some(true));
 /// assert_eq!(memory.encode(), stored);
 /// # Ok::<(), pert_ui::FileDialogMemoryError>(())
 /// ```
@@ -195,7 +206,7 @@ impl FileDialogMemory {
     /// The schema revision [`Self::encode`] writes. [`Self::decode`] reads
     /// it and every earlier one; see there. It is independent of the crate
     /// version.
-    pub const SCHEMA_VERSION: u32 = 2;
+    pub const SCHEMA_VERSION: u32 = 3;
     /// The most contexts kept, besides the unnamed one.
     pub const MAX_CONTEXTS: usize = 64;
     /// The most recent folders kept.
@@ -240,7 +251,13 @@ impl FileDialogMemory {
     /// with, for every context.
     #[must_use]
     pub fn last_sort(&self) -> Option<EntrySort> {
-        self.0.borrow().sort
+        self.0.borrow().view.sort
+    }
+    /// Whether the last accepted session that changed it showed hidden files,
+    /// for every context; `None` until one has.
+    #[must_use]
+    pub fn last_show_hidden(&self) -> Option<bool> {
+        self.0.borrow().view.show_hidden
     }
     /// Forgets everything, for every handle to this memory.
     pub fn clear(&self) {
@@ -259,23 +276,24 @@ impl FileDialogMemory {
     }
 
     /// Merges an accepted session into the memory: `folder` and `filter`
-    /// under `context`, the folder among the recent ones and a `sort` the
-    /// session changed. Returns whether the folder could be stored. A
-    /// missing filter leaves the context's remembered one, and a missing
-    /// sort the remembered sort.
+    /// under `context`, the folder among the recent ones and what the session
+    /// changed of the `view`. Returns whether the folder could be stored. A
+    /// missing filter leaves the context's remembered one, and so does each
+    /// missing part of the view.
     pub(super) fn record(
         &self,
         context: Option<&str>,
         folder: &Path,
         filter: Option<&str>,
-        sort: Option<EntrySort>,
+        view: View,
     ) -> bool {
         let folder = storable(folder).map(str::to_owned);
         let mut data = self.0.borrow_mut();
         let data = &mut *data;
-        if sort.is_some() {
-            data.sort = sort;
-        }
+        data.view = View {
+            sort: view.sort.or(data.view.sort),
+            show_hidden: view.show_hidden.or(data.view.show_hidden),
+        };
         let mut remembered = match context {
             None => std::mem::take(&mut data.default),
             Some(key) => data
@@ -318,7 +336,8 @@ impl FileDialogMemory {
     /// The first line names the format and [`Self::SCHEMA_VERSION`]. Then
     /// follow, each only when there is something to say, a `sort` line with
     /// the column (`name`, `size` or `modified`) and the direction
-    /// (`ascending` or `descending`), a `default` line for the unnamed
+    /// (`ascending` or `descending`), a `hidden` line that says whether hidden
+    /// files are `shown` or `omitted`, a `default` line for the unnamed
     /// context, one `context` line per named context and one `recent` line
     /// per recent folder, the lists most recent first. Text is quoted with
     /// the escapes `\"` and `\\`, and every line ends with `\n`.
@@ -340,7 +359,7 @@ impl FileDialogMemory {
         }
         let data = self.0.borrow();
         let mut out = format!("{MAGIC} {}\n", Self::SCHEMA_VERSION);
-        if let Some(sort) = data.sort {
+        if let Some(sort) = data.view.sort {
             out.push_str("sort ");
             out.push_str(sort.column.word());
             out.push(' ');
@@ -349,6 +368,13 @@ impl FileDialogMemory {
                 SortDirection::Descending => "descending",
             });
             out.push('\n');
+        }
+        if let Some(shown) = data.view.show_hidden {
+            out.push_str(if shown {
+                "hidden shown\n"
+            } else {
+                "hidden omitted\n"
+            });
         }
         if !data.default.is_empty() {
             out.push_str("default");
@@ -371,16 +397,16 @@ impl FileDialogMemory {
     /// before returning.
     ///
     /// Tokens have the one spelling [`Self::encode`] writes, and the lines
-    /// its order: `sort` first, then `default`, then `context` lines, then
+    /// its order: `sort` first, then `hidden`, `default`, `context` lines, then
     /// `recent` lines, with at least one space between a line's tokens. The line
     /// layout is tolerated where a text transport may change it: `\r\n`
     /// line endings, blank lines, a missing final newline and extra spaces
     /// between tokens. One invalid line rejects the document;
     /// nothing of it is kept.
     ///
-    /// A document of schema version 1, written before the sort was
-    /// remembered, is read by its own grammar, which has no `sort` line: it
-    /// keeps its folders and file types and remembers no sort, and
+    /// A document of an earlier schema version is read by its own grammar:
+    /// version 1 has no `sort` line, and versions 1 and 2 have no `hidden` line.
+    /// It keeps what it has, remembers nothing of the rest, and
     /// [`Self::encode`] then writes the current version.
     ///
     /// # Errors
@@ -399,7 +425,7 @@ impl FileDialogMemory {
     /// use pert_ui::{FileDialogMemory, FileDialogMemoryError};
     /// assert_eq!(
     ///     FileDialogMemory::decode("pert-ui-file-dialog-memory 7\n"),
-    ///     Err(FileDialogMemoryError::UnsupportedVersion { found: 7, supported: 2 }),
+    ///     Err(FileDialogMemoryError::UnsupportedVersion { found: 7, supported: 3 }),
     /// );
     /// ```
     pub fn decode(text: &str) -> Result<Self, FileDialogMemoryError> {
@@ -420,7 +446,14 @@ impl FileDialogMemory {
                 "sort" if last < Section::Sort => {
                     last = Section::Sort;
                     separated(&scanner)?;
-                    data.sort = Some(decode_sort(&mut scanner)?);
+                    data.view.sort = Some(decode_sort(&mut scanner)?);
+                }
+                // Nor have versions 1 and 2 a `hidden` line.
+                "hidden" if version < 3 => return Err(malformed("unknown line `hidden`")),
+                "hidden" if last < Section::Hidden => {
+                    last = Section::Hidden;
+                    separated(&scanner)?;
+                    data.view.show_hidden = Some(decode_hidden(&mut scanner)?);
                 }
                 "default" if last < Section::Default => {
                     last = Section::Default;
@@ -466,7 +499,7 @@ impl FileDialogMemory {
                     }
                     data.recent.push(folder);
                 }
-                line @ ("sort" | "default" | "context") => {
+                line @ ("sort" | "hidden" | "default" | "context") => {
                     return Err(malformed(&format!("misplaced `{line}` line")));
                 }
                 other => return Err(malformed(&format!("unknown line `{other}`"))),
@@ -482,6 +515,7 @@ impl FileDialogMemory {
 enum Section {
     Header,
     Sort,
+    Hidden,
     Default,
     Contexts,
     Recents,
@@ -527,6 +561,24 @@ fn decode_sort(scanner: &mut Scanner<'_>) -> Result<EntrySort, FileDialogMemoryE
         return Err(malformed("text after the sort"));
     }
     Ok(EntrySort::new(column, direction))
+}
+
+/// Whether a `hidden` line says that hidden files show, and nothing after it.
+fn decode_hidden(scanner: &mut Scanner<'_>) -> Result<bool, FileDialogMemoryError> {
+    let shown = match scan(scanner.word())? {
+        "shown" => true,
+        "omitted" => false,
+        other => {
+            return Err(malformed(&format!(
+                "unknown choice of hidden files `{other}`"
+            )));
+        }
+    };
+    separated(scanner)?;
+    if !scanner.at_end() {
+        return Err(malformed("text after the choice of hidden files"));
+    }
+    Ok(shown)
 }
 
 /// Tokens are separated by spaces: a token that runs into the next one is

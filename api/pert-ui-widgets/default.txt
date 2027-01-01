@@ -2425,6 +2425,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DialogController
 pub struct pert_ui_widgets::prelude::DirectoryEntry
 impl pert_ui_widgets::DirectoryEntry
 pub fn pert_ui_widgets::DirectoryEntry::error(&self) -> core::option::Option<&pert_ui_widgets::ListingError>
+pub fn pert_ui_widgets::DirectoryEntry::is_hidden(&self) -> bool
 pub fn pert_ui_widgets::DirectoryEntry::kind(&self) -> pert_ui_widgets::EntryKind
 pub fn pert_ui_widgets::DirectoryEntry::modified(&self) -> core::option::Option<std::time::SystemTime>
 pub fn pert_ui_widgets::DirectoryEntry::name(&self) -> &std::ffi::os_str::OsStr
@@ -2433,6 +2434,7 @@ pub fn pert_ui_widgets::DirectoryEntry::opens_as_directory(&self) -> bool
 pub fn pert_ui_widgets::DirectoryEntry::path(&self) -> &std::path::Path
 pub fn pert_ui_widgets::DirectoryEntry::size(&self) -> core::option::Option<u64>
 pub fn pert_ui_widgets::DirectoryEntry::unreadable(impl core::convert::Into<std::path::PathBuf>, pert_ui_widgets::ListingError) -> Self
+pub fn pert_ui_widgets::DirectoryEntry::with_hidden(self, bool) -> Self
 pub fn pert_ui_widgets::DirectoryEntry::with_modified(self, std::time::SystemTime) -> Self
 pub fn pert_ui_widgets::DirectoryEntry::with_size(self, u64) -> Self
 impl core::clone::Clone for pert_ui_widgets::DirectoryEntry
@@ -2700,7 +2702,9 @@ pub fn pert_ui_widgets::FileBrowserController::select_entry(&self, impl core::co
 pub fn pert_ui_widgets::FileBrowserController::selected_paths(&self) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileBrowserController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::FileBrowserController::set_entry_predicate(&self, impl core::ops::function::Fn(&pert_ui_widgets::DirectoryEntry) -> bool + 'static) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::FileBrowserController::set_show_hidden(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileBrowserController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::FileBrowserController::show_hidden(&self) -> pert_ui_runtime::signal::ReadSignal<bool>
 pub fn pert_ui_widgets::FileBrowserController::shown_entries(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::EntryList>
 pub fn pert_ui_widgets::FileBrowserController::sort(&self) -> pert_ui_runtime::signal::Signal<pert_ui_widgets::EntrySort>
 impl core::clone::Clone for pert_ui_widgets::FileBrowserController
@@ -2782,6 +2786,7 @@ pub fn pert_ui_widgets::FileDialogMemory::decode(&str) -> core::result::Result<S
 pub fn pert_ui_widgets::FileDialogMemory::encode(&self) -> alloc::string::String
 pub fn pert_ui_widgets::FileDialogMemory::last_filter(&self, core::option::Option<&str>) -> core::option::Option<alloc::string::String>
 pub fn pert_ui_widgets::FileDialogMemory::last_folder(&self, core::option::Option<&str>) -> core::option::Option<std::path::PathBuf>
+pub fn pert_ui_widgets::FileDialogMemory::last_show_hidden(&self) -> core::option::Option<bool>
 pub fn pert_ui_widgets::FileDialogMemory::last_sort(&self) -> core::option::Option<pert_ui_widgets::EntrySort>
 pub fn pert_ui_widgets::FileDialogMemory::new() -> Self
 pub fn pert_ui_widgets::FileDialogMemory::recent_folders(&self) -> alloc::vec::Vec<std::path::PathBuf>
@@ -2818,6 +2823,8 @@ pub fn pert_ui_widgets::FileDialogRequest::name(&self) -> &str
 pub fn pert_ui_widgets::FileDialogRequest::new(pert_ui_widgets::FileDialogMode) -> Self
 pub fn pert_ui_widgets::FileDialogRequest::replace_existing(self, bool) -> Self
 pub fn pert_ui_widgets::FileDialogRequest::replaces_existing(&self) -> bool
+pub fn pert_ui_widgets::FileDialogRequest::show_hidden(self, bool) -> Self
+pub fn pert_ui_widgets::FileDialogRequest::shows_hidden(&self) -> core::option::Option<bool>
 pub fn pert_ui_widgets::FileDialogRequest::start(&self) -> core::option::Option<&std::path::Path>
 pub fn pert_ui_widgets::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogRequest::suggested_name(self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
@@ -8624,6 +8631,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DialogController
 pub struct pert_ui_widgets::DirectoryEntry
 impl pert_ui_widgets::DirectoryEntry
 pub fn pert_ui_widgets::DirectoryEntry::error(&self) -> core::option::Option<&pert_ui_widgets::ListingError>
+pub fn pert_ui_widgets::DirectoryEntry::is_hidden(&self) -> bool
 pub fn pert_ui_widgets::DirectoryEntry::kind(&self) -> pert_ui_widgets::EntryKind
 pub fn pert_ui_widgets::DirectoryEntry::modified(&self) -> core::option::Option<std::time::SystemTime>
 pub fn pert_ui_widgets::DirectoryEntry::name(&self) -> &std::ffi::os_str::OsStr
@@ -8632,6 +8640,7 @@ pub fn pert_ui_widgets::DirectoryEntry::opens_as_directory(&self) -> bool
 pub fn pert_ui_widgets::DirectoryEntry::path(&self) -> &std::path::Path
 pub fn pert_ui_widgets::DirectoryEntry::size(&self) -> core::option::Option<u64>
 pub fn pert_ui_widgets::DirectoryEntry::unreadable(impl core::convert::Into<std::path::PathBuf>, pert_ui_widgets::ListingError) -> Self
+pub fn pert_ui_widgets::DirectoryEntry::with_hidden(self, bool) -> Self
 pub fn pert_ui_widgets::DirectoryEntry::with_modified(self, std::time::SystemTime) -> Self
 pub fn pert_ui_widgets::DirectoryEntry::with_size(self, u64) -> Self
 impl core::clone::Clone for pert_ui_widgets::DirectoryEntry
@@ -9093,7 +9102,9 @@ pub fn pert_ui_widgets::FileBrowserController::select_entry(&self, impl core::co
 pub fn pert_ui_widgets::FileBrowserController::selected_paths(&self) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileBrowserController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::FileBrowserController::set_entry_predicate(&self, impl core::ops::function::Fn(&pert_ui_widgets::DirectoryEntry) -> bool + 'static) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::FileBrowserController::set_show_hidden(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileBrowserController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::FileBrowserController::show_hidden(&self) -> pert_ui_runtime::signal::ReadSignal<bool>
 pub fn pert_ui_widgets::FileBrowserController::shown_entries(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::EntryList>
 pub fn pert_ui_widgets::FileBrowserController::sort(&self) -> pert_ui_runtime::signal::Signal<pert_ui_widgets::EntrySort>
 impl core::clone::Clone for pert_ui_widgets::FileBrowserController
@@ -9175,6 +9186,7 @@ pub fn pert_ui_widgets::FileDialogMemory::decode(&str) -> core::result::Result<S
 pub fn pert_ui_widgets::FileDialogMemory::encode(&self) -> alloc::string::String
 pub fn pert_ui_widgets::FileDialogMemory::last_filter(&self, core::option::Option<&str>) -> core::option::Option<alloc::string::String>
 pub fn pert_ui_widgets::FileDialogMemory::last_folder(&self, core::option::Option<&str>) -> core::option::Option<std::path::PathBuf>
+pub fn pert_ui_widgets::FileDialogMemory::last_show_hidden(&self) -> core::option::Option<bool>
 pub fn pert_ui_widgets::FileDialogMemory::last_sort(&self) -> core::option::Option<pert_ui_widgets::EntrySort>
 pub fn pert_ui_widgets::FileDialogMemory::new() -> Self
 pub fn pert_ui_widgets::FileDialogMemory::recent_folders(&self) -> alloc::vec::Vec<std::path::PathBuf>
@@ -9211,6 +9223,8 @@ pub fn pert_ui_widgets::FileDialogRequest::name(&self) -> &str
 pub fn pert_ui_widgets::FileDialogRequest::new(pert_ui_widgets::FileDialogMode) -> Self
 pub fn pert_ui_widgets::FileDialogRequest::replace_existing(self, bool) -> Self
 pub fn pert_ui_widgets::FileDialogRequest::replaces_existing(&self) -> bool
+pub fn pert_ui_widgets::FileDialogRequest::show_hidden(self, bool) -> Self
+pub fn pert_ui_widgets::FileDialogRequest::shows_hidden(&self) -> core::option::Option<bool>
 pub fn pert_ui_widgets::FileDialogRequest::start(&self) -> core::option::Option<&std::path::Path>
 pub fn pert_ui_widgets::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogRequest::suggested_name(self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>

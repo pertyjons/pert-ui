@@ -1,15 +1,17 @@
 //! The actions beside the path: their buttons and their keys.
 use super::FileBrowserController;
 use crate::{
-    Button, Component, Element, Icon, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyTransition,
-    KeyboardState, MeasureContext, Modifiers, Permission, Presence, Row, RuntimeError, SizeLimits,
-    StringRole, Tooltip, UpdateContext,
+    Button, Component, Dynamic, Element, Icon, InlineToggle, InputOutcome, Invalidation, KeyCode,
+    KeyEvent, KeyTransition, KeyboardState, MeasureContext, Modifiers, Permission, Presence, Row,
+    RuntimeError, SizeLimits, StringRole, Tooltip, UpdateContext,
     shared::{adopt::adopt_source, support::only_child_limits},
 };
 
 /// What a user can do with the folder shown, by button or key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
+    /// Show the hidden entries or leave them out.
+    ShowHidden,
     /// Ask the host for the folder's listing again.
     Refresh,
 }
@@ -17,31 +19,55 @@ impl Action {
     /// The action of a key that is down, if it has one.
     fn of(event: KeyEvent, keyboard: &KeyboardState) -> Option<Self> {
         let modifiers = keyboard.chord_modifiers(event);
-        let refreshes = if cfg!(target_os = "macos") {
-            event.code == KeyCode::KeyR && modifiers == Modifiers::PRIMARY
-        } else {
-            keyboard.control_key(event) == KeyCode::F5 && modifiers == Modifiers::default()
+        let plain = modifiers == Modifiers::default();
+        let primary = modifiers == Modifiers::PRIMARY;
+        let shifted = Modifiers {
+            shift: true,
+            ..Modifiers::PRIMARY
         };
-        refreshes.then_some(Self::Refresh)
+        // On macOS Cmd+H hides the application.
+        if cfg!(target_os = "macos") {
+            return match event.code {
+                KeyCode::KeyR if primary => Some(Self::Refresh),
+                KeyCode::Period if modifiers == shifted => Some(Self::ShowHidden),
+                _ => None,
+            };
+        }
+        match keyboard.control_key(event) {
+            KeyCode::F5 if plain => Some(Self::Refresh),
+            KeyCode::KeyH if primary => Some(Self::ShowHidden),
+            _ => None,
+        }
     }
     fn perform(self, controller: &FileBrowserController) -> Result<(), RuntimeError> {
         match self {
+            Self::ShowHidden => controller.set_show_hidden(!controller.show_hidden().get()?),
             Self::Refresh => controller.refresh(),
         }
     }
-    fn button(self, controller: &FileBrowserController) -> Element {
-        let (key, icon, name) = match self {
-            Self::Refresh => ("refresh", Icon::Refresh, StringRole::FileBrowserRefresh),
-        };
-        let name = controller.text(name);
-        let acting = controller.clone();
-        let button = Button::icon(icon, name.clone(), move |_| self.perform(&acting)).frameless();
-        Element::new(
-            format!("{key}-tip"),
-            Tooltip::new(Element::new(key, button), name),
-        )
-        .structural()
-    }
+}
+
+/// The switch for hidden entries, which shows the controller's choice.
+fn hidden_switch(controller: &FileBrowserController) -> Element {
+    let switched = controller.clone();
+    let switch = Dynamic::new(controller.show_hidden(), move |_, &shown| {
+        let name = switched.text(StringRole::FileBrowserShowHidden);
+        let acting = switched.clone();
+        let toggle =
+            InlineToggle::controlled(shown, name, move |_, shown| acting.set_show_hidden(shown));
+        Element::new("show-hidden", toggle.icon(Icon::Visibility))
+    });
+    Element::new("hidden", switch).structural()
+}
+/// The button that lists the folder again.
+fn refresh_button(controller: &FileBrowserController) -> Element {
+    let name = controller.text(StringRole::FileBrowserRefresh);
+    let acting = controller.clone();
+    let button = Button::icon(Icon::Refresh, name.clone(), move |_| {
+        Action::Refresh.perform(&acting)
+    });
+    let button = Element::new("refresh", button.frameless());
+    Element::new("refresh-tip", Tooltip::new(button, name)).structural()
 }
 
 /// Does what `event` asks of the folder `controller` shows. Every key that has
@@ -68,7 +94,7 @@ pub(super) struct Actions {
 }
 impl Actions {
     pub(super) fn new(controller: &FileBrowserController, offered: Permission) -> Self {
-        let buttons = [Action::Refresh].map(|action| action.button(controller));
+        let buttons = [hidden_switch(controller), refresh_button(controller)];
         Self {
             buttons: Some(Element::new("buttons", Row::new(buttons)).structural()),
             offered,

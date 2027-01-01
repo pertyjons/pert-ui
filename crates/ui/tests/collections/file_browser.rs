@@ -921,6 +921,13 @@ fn list_directory_reports_every_entry_and_links() {
         );
         assert!(named("broken").modified().is_some());
     }
+    #[cfg(not(windows))]
+    {
+        std::fs::write(base.join(".dotted"), b"x").unwrap();
+        for entry in list_directory(&base).unwrap() {
+            assert_eq!(entry.is_hidden(), entry.name() == ".dotted", "{entry:?}");
+        }
+    }
     let missing = list_directory(&base.join("nope")).unwrap_err();
     assert_eq!(missing.kind(), ListingErrorKind::NotFound);
     // The error names the directory it could not read; the browser's row
@@ -2372,4 +2379,50 @@ fn the_refresh_key_is_the_applications_in_a_browser_without_actions() -> TestRes
         assert_eq!((ran.get()?, *requests.borrow()), expected);
     }
     Ok(())
+}
+
+#[test]
+fn a_browser_shows_hidden_entries_until_the_application_leaves_them_out() {
+    let mut stage = stage(SelectionMode::Multiple);
+    let all = vec![
+        dir("/r/.git").with_hidden(true),
+        dir("/r/src"),
+        file("/r/.env").with_hidden(true),
+        file("/r/a.txt"),
+    ];
+    stage.answer("/r", all.clone());
+    let folders = widget(&stage.ui, &stage.browser, "folders");
+    stage.ui.focus(&folders).unwrap();
+    press(&mut stage.ui, KeyCode::ArrowRight);
+    assert_eq!(stage.entries().len(), 4);
+    assert_eq!(stage.folders(), ["/r", "/r/.git", "/r/src"]);
+    assert!(stage.controller.select_entry("/r/.env").unwrap());
+    stage.controller.set_show_hidden(false).unwrap();
+    settle(&mut stage.ui);
+    assert_eq!(stage.entries(), ["/r/src", "/r/a.txt"]);
+    assert_eq!(stage.folders(), ["/r", "/r/src"]);
+    // Nothing was asked for, the listing is whole and the selection is kept.
+    assert!(stage.requested().is_empty());
+    let CurrentListing::Loaded(listed) = stage.controller.listing().get().unwrap() else {
+        panic!("loaded");
+    };
+    assert_eq!(listed.len(), all.len());
+    assert_eq!(
+        stage.controller.selected_paths().unwrap(),
+        [PathBuf::from("/r/.env")]
+    );
+    // A folder whose subfolders are all hidden has nothing to expand.
+    stage.controller.navigate("/r/src").unwrap();
+    settle(&mut stage.ui);
+    stage.answer("/r/src", vec![dir("/r/src/.cache").with_hidden(true)]);
+    let expanded = |stage: &Stage| {
+        // The tree reports it for its active folder, the current one.
+        let tree = widget(&stage.ui, &stage.browser, "folders");
+        support::semantics_of(&stage.ui, &tree).and_then(|semantics| semantics.expanded)
+    };
+    assert_eq!(expanded(&stage), None);
+    stage.controller.set_show_hidden(true).unwrap();
+    settle(&mut stage.ui);
+    assert_eq!(expanded(&stage), Some(false));
+    assert_eq!(stage.folders(), ["/r", "/r/.git", "/r/src"]);
 }

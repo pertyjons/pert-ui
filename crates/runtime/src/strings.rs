@@ -193,6 +193,10 @@ crate::tables::roles! {
         FileBrowserFolderFilter = "Filter folders",
         /// The file browser's button that lists the current folder again.
         FileBrowserRefresh = "Refresh",
+        /// The file browser's switch for entries the platform hides.
+        FileBrowserShowHidden = "Show hidden files",
+        /// The row shown when every entry that could show is hidden.
+        FileBrowserOnlyHidden = "Only hidden entries",
         /// The tool window options submenu that holds the items moving a tool
         /// window to another edge, to a stripe group and within its group.
         ToolWindowMove = "Move",

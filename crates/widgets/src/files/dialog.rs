@@ -376,6 +376,7 @@ pub struct FileDialogRequest {
     name: String,
     append_extension: bool,
     replace_existing: bool,
+    show_hidden: Option<bool>,
 }
 impl FileDialogRequest {
     /// The most characters a context key or a filter identity can have.
@@ -395,6 +396,7 @@ impl FileDialogRequest {
             name: String::new(),
             append_extension: true,
             replace_existing: true,
+            show_hidden: None,
         }
     }
     /// Names the dialog. Without it the title is the mode's text from the
@@ -516,6 +518,28 @@ impl FileDialogRequest {
         self.replace_existing = replace;
         self
     }
+    /// Whether the session starts with [hidden](DirectoryEntry::is_hidden) files
+    /// and folders shown. Without it the session starts with what the
+    /// controller's [`FileDialogMemory`] remembers, and leaves them out when
+    /// that remembers nothing; without a memory it starts as the controller's
+    /// last session ended, and the first leaves them out. The user can change
+    /// it at any time.
+    ///
+    /// A hidden file counts as an existing one also while it is left out, so
+    /// saving under its name asks before replacing it.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{FileDialogMode, FileDialogRequest};
+    ///
+    /// // Settings files usually start with a dot.
+    /// let settings = FileDialogRequest::new(FileDialogMode::OpenFile).show_hidden(true);
+    /// assert_eq!(settings.shows_hidden(), Some(true));
+    /// ```
+    pub fn show_hidden(mut self, shown: bool) -> Self {
+        self.show_hidden = Some(shown);
+        self
+    }
     /// What the request asks for.
     #[must_use]
     pub fn mode(&self) -> FileDialogMode {
@@ -561,6 +585,12 @@ impl FileDialogRequest {
     #[must_use]
     pub fn replaces_existing(&self) -> bool {
         self.replace_existing
+    }
+    /// Whether the session starts with hidden files shown, when the request
+    /// says so; see [`Self::show_hidden`].
+    #[must_use]
+    pub fn shows_hidden(&self) -> Option<bool> {
+        self.show_hidden
     }
 }
 
@@ -856,6 +886,9 @@ struct Session {
     /// The entry list's sort when the session started, so an accept writes
     /// the sort only when the session changed it.
     sort: crate::EntrySort,
+    /// Whether hidden entries showed when the session started, for the same
+    /// reason.
+    show_hidden: bool,
     /// The listed file the name field's text was copied from.
     origin: Option<Origin>,
     /// The accepted selection.
@@ -1205,10 +1238,13 @@ fn active_entry<'a>(
 /// so does the user opening a folder, the one shown included, so an answer
 /// that arrives late never moves the browser. A session with a memory also
 /// starts with its entry list [sort](FileBrowserController::sort), or by name
-/// ascending when the memory has none; without a memory the browser keeps the
-/// sort the last session left. An accepted session is
-/// written to the memory before its outcome can be taken, its sort only when
-/// the session changed it; no other ending writes.
+/// ascending when the memory has none, and with its choice to show hidden
+/// files, unless the request [makes it](FileDialogRequest::show_hidden), or
+/// without them when the memory has none; without a memory the browser keeps
+/// what the last session left. An accepted session is
+/// written to the memory before its outcome can be taken, its sort and its
+/// choice of hidden files only when the session changed them; no other ending
+/// writes.
 ///
 /// The dialog lists the memory's recent folders, as they were when the
 /// session opened, and the application's [places](Self::places) beside the
@@ -1224,7 +1260,8 @@ fn active_entry<'a>(
 /// sent twice. Back returns to the browser, and so does opening another
 /// folder; either makes a later answer stale. The host's answer arrives
 /// through [`Self::deliver_operation`]: after a success the folder is listed
-/// again and the new folder made active when that listing shows it, and a
+/// again and the new folder made active when that listing shows it (hidden
+/// files are shown for a new folder that is hidden), and a
 /// failure is shown with the name kept. An answer the dialog no longer
 /// waits for changes nothing. Starting to name a folder ends the search for
 /// a remembered folder. Creating a folder never ends a session and writes
@@ -1308,6 +1345,7 @@ impl FileDialogController {
         let first_root = roots.first().cloned().ok_or(FileDialogError::NoRoots)?;
         let selection = ListSelection::new(ui, SelectionMode::Single);
         let browser = FileBrowserController::new_idle(ui, selection, roots, request)?;
+        browser.set_show_hidden(false)?;
         let dialog = DialogController::new(ui);
         let config = ui.signal(Config(Rc::new(FileDialogRequest::new(
             FileDialogMode::OpenFile,
@@ -1602,16 +1640,20 @@ impl FileDialogController {
         Ok(())
     }
     /// Makes a created folder active when the listing its creation asked for
-    /// shows it as a folder. That listing ends the wait whatever it holds, so
+    /// has it as a folder. That listing ends the wait whatever it holds, so
     /// a failed or changed folder is shown as it is and nothing is created
     /// again.
     fn reveal(&self, created: &Path) -> Result<(), RuntimeError> {
         let browser = &self.0.browser;
-        let shown = browser.shown_entries().get()?;
-        if shown
-            .iter()
-            .any(|entry| entry.path() == created && is_folder(entry))
-        {
+        let Some(entries) = self.listed()? else {
+            return Ok(());
+        };
+        let found = entries.iter().find(|entry| entry.path() == created);
+        if let Some(folder) = found.filter(|entry| is_folder(entry)) {
+            // The user asked for this folder, so it must not vanish.
+            if folder.is_hidden() {
+                browser.set_show_hidden(true)?;
+            }
             browser.select_entry(created)?;
         }
         Ok(())
@@ -1686,10 +1728,18 @@ impl FileDialogController {
                 .set(memory.last_sort().unwrap_or_default())?;
         }
         let sort = inner.browser.sort().get()?;
+        let remembered = memory
+            .as_ref()
+            .map(|memory| memory.last_show_hidden().unwrap_or(false));
+        if let Some(shown) = request.show_hidden.or(remembered) {
+            inner.browser.set_show_hidden(shown)?;
+        }
+        let show_hidden = inner.browser.show_hidden().get()?;
         {
             let mut session = inner.session.borrow_mut();
             session.memory.clone_from(&memory);
             session.sort = sort;
+            session.show_hidden = show_hidden;
         }
         let context = request.context.as_deref();
         let last_filter = memory
@@ -1983,6 +2033,7 @@ impl FileDialogController {
         let current = self.0.browser.current().get()?;
         let config = self.0.config.get()?;
         let sort = self.0.browser.sort().get()?;
+        let show_hidden = self.0.browser.show_hidden().get()?;
         self.0.session.borrow_mut().selection = Some(FileDialogSelection {
             paths,
             filter,
@@ -1999,9 +2050,12 @@ impl FileDialogController {
         // take the outcome.
         if let (Some(selection), Some(memory)) = (&mut session.selection, &session.memory) {
             let context = config.0.context_key();
-            let sort = Some(sort).filter(|sort| *sort != session.sort);
+            let view = memory::View {
+                sort: Some(sort).filter(|sort| *sort != session.sort),
+                show_hidden: Some(show_hidden).filter(|shown| *shown != session.show_hidden),
+            };
             selection.remembered =
-                memory.record(context, &current, selection.filter.as_deref(), sort);
+                memory.record(context, &current, selection.filter.as_deref(), view);
         }
         accepted
     }

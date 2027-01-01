@@ -2,7 +2,8 @@
 use super::view::{EntryRow, FolderRow, failure, notice};
 use super::{
     CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn, EntryList,
-    EntrySort, FileBrowserError, ListingDelivery, ListingError, folders_up, parent_folder, root_of,
+    EntrySort, FileBrowserError, ListingDelivery, ListingError, folders_up, parent_folder,
+    path_starts_with, root_of,
 };
 use crate::{
     EventContext, ListItems, ListSelection, ListSource, ReadSignal, RequestTracker, RuntimeError,
@@ -79,14 +80,21 @@ impl Paths {
     }
 }
 
+/// A subdirectory as the folder tree knows it.
+#[derive(Clone, Debug)]
+struct Subfolder {
+    path: PathBuf,
+    hidden: bool,
+}
+
 /// What the browser knows about one directory.
 #[derive(Clone, Debug)]
 enum Listing {
     /// Its entries in display order, and the subdirectories the folder tree
-    /// shows, in the same order.
+    /// can show, in the same order.
     Loaded {
         entries: Rc<[DirectoryEntry]>,
-        folders: Rc<[PathBuf]>,
+        folders: Rc<[Subfolder]>,
     },
     /// Why it could not be listed.
     Failed(ListingError),
@@ -114,7 +122,10 @@ impl Listing {
         let folders = entries
             .iter()
             .filter(|entry| entry.kind == super::EntryKind::Directory)
-            .map(|entry| entry.path.clone())
+            .map(|entry| Subfolder {
+                path: entry.path.clone(),
+                hidden: entry.hidden,
+            })
             .collect();
         Self::Loaded {
             entries: entries.into(),
@@ -155,25 +166,52 @@ struct EntryQuery {
     /// under.
     revision: u64,
     sort: EntrySort,
+    /// Whether hidden entries show.
+    hidden: bool,
+}
+
+/// Which hidden folders the tree shows.
+#[derive(Clone)]
+enum HiddenFolders {
+    All,
+    /// Only those on the way to the folder shown, so the tree always has a row
+    /// for it.
+    Above(PathBuf),
 }
 
 /// The folder tree over the listings at one moment.
 struct Folders {
     parts: Rc<RowParts>,
     listings: Listings,
+    hidden: HiddenFolders,
+}
+impl Folders {
+    fn shows(&self, folder: &Subfolder) -> bool {
+        !folder.hidden
+            || match &self.hidden {
+                HiddenFolders::All => true,
+                HiddenFolders::Above(current) => path_starts_with(current, &folder.path),
+            }
+    }
+    /// The row keys of the `folders` the tree shows, in their order.
+    fn keys(&self, folders: &[Subfolder]) -> Vec<String> {
+        let shown = folders.iter().filter(|folder| self.shows(folder));
+        self.parts.keys(shown.map(|folder| folder.path.as_path()))
+    }
 }
 const LOADING: &str = "loading:";
 const FAILED: &str = "error:";
 impl TreeItems for Folders {
     fn roots(&self) -> Vec<String> {
-        self.parts.keys(&self.parts.roots)
+        self.parts
+            .keys(self.parts.roots.iter().map(PathBuf::as_path))
     }
     fn children(&self, key: &str) -> Vec<String> {
         let Some(path) = self.parts.path(key) else {
             return Vec::new();
         };
         match self.listings.0.get(&path) {
-            Some(Listing::Loaded { folders, .. }) => self.parts.keys(folders),
+            Some(Listing::Loaded { folders, .. }) => self.keys(folders),
             Some(Listing::Failed(_)) => vec![format!("{FAILED}{key}")],
             None => {
                 self.parts.wanted.borrow_mut().insert(path);
@@ -188,7 +226,7 @@ impl TreeItems for Folders {
         let Some(path) = paths.path(key) else {
             return false;
         };
-        !matches!(self.listings.0.get(path), Some(Listing::Loaded { folders, .. }) if folders.is_empty())
+        !matches!(self.listings.0.get(path), Some(Listing::Loaded { folders, .. }) if !folders.iter().any(|folder| self.shows(folder)))
     }
     fn text(&self, key: &str) -> Option<String> {
         // Placeholder rows are not folders and match nothing.
@@ -200,7 +238,7 @@ impl TreeItems for Folders {
         // asked for, so filtering starts no request.
         let path = self.parts.path(key)?;
         Some(match self.listings.0.get(&path)? {
-            Listing::Loaded { folders, .. } => self.parts.keys(folders),
+            Listing::Loaded { folders, .. } => self.keys(folders),
             Listing::Failed(_) => Vec::new(),
         })
     }
@@ -320,18 +358,19 @@ impl RowParts {
         self.settings.library_text(None, role)
     }
     /// The row keys of `paths`, in their order.
-    fn keys(&self, paths: &[PathBuf]) -> Vec<String> {
+    fn keys<'a>(&self, paths: impl Iterator<Item = &'a Path>) -> Vec<String> {
         let mut known = self.paths.borrow_mut();
-        paths.iter().map(|path| known.key(path)).collect()
+        paths.map(|path| known.key(path)).collect()
     }
     /// The path a row key names; none for a placeholder row.
     fn path(&self, key: &str) -> Option<PathBuf> {
         self.paths.borrow().path(key).cloned()
     }
-    fn folders(self: &Rc<Self>, listings: Listings) -> TreeSource {
+    fn folders(self: &Rc<Self>, listings: Listings, hidden: HiddenFolders) -> TreeSource {
         TreeSource::new(Folders {
             parts: self.clone(),
             listings,
+            hidden,
         })
     }
     /// The size and modified texts of `entry`'s row; an unreadable entry's row
@@ -351,8 +390,8 @@ impl RowParts {
         ]
     }
     /// The entries of `listing` that pass the filter and the predicate, in the
-    /// order of the sort.
-    fn passing(&self, listing: &Rc<[DirectoryEntry]>, query: &EntryQuery) -> EntryList {
+    /// order of the sort, and whether hidden ones that pass were left out.
+    fn passing(&self, listing: &Rc<[DirectoryEntry]>, query: &EntryQuery) -> (EntryList, bool) {
         let needle = query.filter.trim().to_lowercase();
         let predicate = self.predicate.borrow().clone();
         let named = |entry: &DirectoryEntry| {
@@ -368,18 +407,21 @@ impl RowParts {
             .filter(|entry| predicate.as_ref().is_none_or(|passes| passes(entry)) && named(entry))
             .cloned()
             .collect();
+        let found = passing.len();
+        passing.retain(|entry| query.hidden || !entry.hidden);
+        let left_out = passing.len() < found;
         // The listing's own allocation when the list shows it unchanged.
         if passing.len() == listing.len() && query.sort == EntrySort::default() {
-            return EntryList(listing.clone());
+            return (EntryList(listing.clone()), left_out);
         }
         sort_entries(&mut passing, query.sort);
-        EntryList(passing.into())
+        (EntryList(passing.into()), left_out)
     }
     /// The entry list's rows for `query`.
     fn view(&self, query: &EntryQuery) -> EntryView {
-        let shown = match &query.listing {
+        let (shown, left_out) = match &query.listing {
             Some(Listing::Loaded { entries, .. }) => self.passing(entries, query),
-            Some(Listing::Failed(_)) | None => EntryList::default(),
+            Some(Listing::Failed(_)) | None => Default::default(),
         };
         let instead = |key, role| {
             let text = self.text(role);
@@ -390,6 +432,9 @@ impl RowParts {
             Some(Listing::Failed(error)) => vec![EntryLine::Failure(error.clone())],
             Some(Listing::Loaded { entries, .. }) if entries.is_empty() => {
                 instead("empty", StringRole::FileBrowserEmptyFolder)
+            }
+            Some(Listing::Loaded { .. }) if shown.is_empty() && left_out => {
+                instead("empty", StringRole::FileBrowserOnlyHidden)
             }
             Some(Listing::Loaded { .. }) if shown.is_empty() => {
                 instead("empty", StringRole::FileBrowserNoMatches)
@@ -467,6 +512,7 @@ pub(super) struct Inner {
     /// Advances when a predicate or a time format is installed or cleared.
     revision: Signal<u64>,
     sort: Signal<EntrySort>,
+    show_hidden: Signal<bool>,
     /// The latest request for each directory still wanted, its generation and
     /// this controller's identity in its requests.
     requests: RequestTracker<PathBuf>,
@@ -642,21 +688,23 @@ impl FileBrowserController {
         let tree = TreeController::new(
             ui,
             ListSelection::new(ui, SelectionMode::Single),
-            parts.folders(Listings::default()),
+            parts.folders(Listings::default(), HiddenFolders::All),
         )?;
         let revision = ui.signal(0_u64);
         let sort = ui.signal(EntrySort::default());
+        let show_hidden = ui.signal(true);
         let last: RefCell<Option<(EntryQuery, EntryView)>> = RefCell::new(None);
         let rows = parts.clone();
         let view = ReadSignal::combine(
-            (&current, &listings, &filter, &revision, &sort),
-            move |(directory, listings, filter, revision, sort)| {
+            (&current, &listings, &filter, &revision, &sort, &show_hidden),
+            move |(directory, listings, filter, revision, sort, hidden)| {
                 let query = EntryQuery {
                     directory: directory.clone(),
                     listing: listings.0.get(directory).cloned(),
                     filter: filter.clone(),
                     revision: *revision,
                     sort: *sort,
+                    hidden: *hidden,
                 };
                 if let Some((held, view)) = last.borrow().as_ref()
                     && *held == query
@@ -693,6 +741,7 @@ impl FileBrowserController {
             listing,
             revision,
             sort,
+            show_hidden,
             requests: RequestTracker::new(),
             queue: RefCell::new(Vec::new()),
             request: RefCell::new(Box::new(request)),
@@ -826,6 +875,37 @@ impl FileBrowserController {
         self.0.sort.clone()
     }
 
+    /// Whether the entry list and the folder tree show the entries marked as
+    /// [hidden](DirectoryEntry::is_hidden). They do until
+    /// [`Self::set_show_hidden`] says otherwise, by the application or by the
+    /// user, where the browser offers its [actions](super::FileBrowser::actions).
+    #[must_use]
+    pub fn show_hidden(&self) -> ReadSignal<bool> {
+        self.0.show_hidden.read_only()
+    }
+    /// Shows or leaves out the entries marked as
+    /// [hidden](DirectoryEntry::is_hidden), in the entry list and the folder
+    /// tree. It asks the host for no new listing, and [`Self::listing`] still
+    /// has every entry. The choice stays when the user opens another folder.
+    ///
+    /// While they are left out, the tree still shows the hidden folders on the
+    /// way to the current one, and a folder whose matching entries are all
+    /// hidden says so in the list. The selection is left as it is, so a selected
+    /// entry may become hidden ([`Self::shown_entries`] has the visible ones).
+    ///
+    /// # Errors
+    /// The signal writes' failures, such as `WriteDuringUpdate`; nothing has
+    /// then changed. `Exhausted` if request generations run out while a folder
+    /// that shows again needs its listing; the choice is then made.
+    pub fn set_show_hidden(&self, shown: bool) -> Result<(), RuntimeError> {
+        if self.0.show_hidden.get()? == shown {
+            return self.0.show_hidden.check_writable();
+        }
+        self.0.show_hidden.set(shown)?;
+        self.update_tree()?;
+        self.dispatch()
+    }
+
     /// Shows modification times in the modified column with `format`,
     /// replacing an earlier format. Without one the column shows UTC as
     /// `YYYY-MM-DD HH:MM`, since the library knows no time zone; an
@@ -938,12 +1018,20 @@ impl FileBrowserController {
         // The ticket comes first: when generations have run out, nothing
         // changes, so the browser never shows a folder loading that no
         // request will ever answer.
-        let leaving = self.0.current.get()? != directory;
+        let left = self.0.current.get()?;
+        let leaving = left != directory;
         let ticket = self.request(directory.clone())?;
         if leaving {
             self.0.selection.clear()?;
             self.0.filter.set(String::new())?;
             self.0.current.set(directory.clone())?;
+            // The tree shows other hidden folders when the ones above the
+            // current folder differ.
+            if !self.0.show_hidden.get()?
+                && self.hidden_above(&left)? != self.hidden_above(&directory)?
+            {
+                self.update_tree()?;
+            }
             self.select_in_tree(&directory)?;
         }
         Ok(ticket)
@@ -1004,15 +1092,42 @@ impl FileBrowserController {
         let mut map = (*self.0.listings.get()?.0).clone();
         map.insert(directory.clone(), listing);
         let listings = Listings(Rc::new(map));
-        self.0.listings.set(listings.clone())?;
+        self.0.listings.set(listings)?;
         if let Some(present) = present {
             self.prune_selection(&present)?;
         }
         self.0.requests.complete(&ticket);
         self.0.parts.wanted.borrow_mut().remove(&directory);
-        self.0.tree.set_source(self.0.parts.folders(listings))?;
+        self.update_tree()?;
         self.dispatch()?;
         Ok(ListingDelivery::Applied)
+    }
+
+    /// Gives the folder tree the listings and the choice of hidden folders as
+    /// they are now.
+    fn update_tree(&self) -> Result<(), RuntimeError> {
+        let hidden = if self.0.show_hidden.get()? {
+            HiddenFolders::All
+        } else {
+            HiddenFolders::Above(self.0.current.get()?)
+        };
+        let listings = self.0.listings.get()?;
+        self.0
+            .tree
+            .set_source(self.0.parts.folders(listings, hidden))
+    }
+    /// The hidden folders listed on the way from a root to `directory`, which
+    /// may be one itself.
+    fn hidden_above(&self, directory: &Path) -> Result<Vec<PathBuf>, RuntimeError> {
+        let listings = self.0.listings.get()?;
+        let root = root_of(directory, self.roots());
+        let hidden = |folder: &&Path| {
+            let listing = parent_folder(folder).and_then(|parent| listings.0.get(parent));
+            matches!(listing, Some(Listing::Loaded { folders, .. })
+                if folders.iter().any(|listed| listed.hidden && listed.path == **folder))
+        };
+        let folders = folders_up(directory, root).filter(hidden);
+        Ok(folders.map(Path::to_owned).collect())
     }
 
     /// The row keys a new listing of `directory` shows, when it is the

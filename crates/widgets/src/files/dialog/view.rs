@@ -33,8 +33,8 @@ pub(super) struct Change {
     pub(super) current: bool,
     /// Creating folders was forbidden while the user was creating one.
     pub(super) revoked: bool,
-    /// Another observed picker field changed (selection, entry filter, or
-    /// new-folder name), which still clears any stale refusal message.
+    /// Another observed picker field changed (selection, entry filter, hidden
+    /// entries or new-folder name), which still clears any stale refusal message.
     pub(super) other: bool,
 }
 
@@ -58,8 +58,10 @@ enum Scope {
 /// the request offers types and does not ask for a folder, a line for refusals, and cancel and confirm
 /// buttons. Escape cancels; Enter and double click on an entry, and Enter in
 /// the name field, confirm; Backspace inside the browser opens the parent
-/// folder. A button beside the path, or F5 (Cmd+R on macOS) anywhere in the
-/// dialog, lists the folder again. Before an existing file is replaced, the content shows the
+/// folder. Hidden files are left out until the user shows them, with the switch
+/// beside the path or Ctrl+H (Cmd+Shift+. on macOS). The button beside it, or F5
+/// (Cmd+R on macOS), lists the folder again. Both keys work anywhere in the
+/// dialog. Before an existing file is replaced, the content shows the
 /// question in place of the browser, with Back and Replace; a request that
 /// [replaces no file](crate::FileDialogRequest::replace_existing) refuses the name.
 ///
@@ -522,6 +524,7 @@ struct Seen {
     active: Option<String>,
     selected: Rc<BTreeSet<String>>,
     text_filter: String,
+    hidden: bool,
     filter: String,
     name: String,
     folder_name: String,
@@ -640,6 +643,7 @@ impl Component for Picker {
             active: cx.read(&selection.active())?,
             selected: cx.read(&selection.selected())?,
             text_filter: cx.read(&inner.browser.filter().read_only())?,
+            hidden: cx.read(&inner.browser.show_hidden())?,
             filter: cx.read(&inner.filter.read_only())?,
             name: cx.read(&inner.name.read_only())?,
             folder_name: cx.read(&inner.folder_name.read_only())?,
@@ -700,6 +704,7 @@ impl Component for Picker {
             self.pending.current |= previous.current != seen.current;
             self.pending.other |= previous.selected != seen.selected
                 || previous.text_filter != seen.text_filter
+                || previous.hidden != seen.hidden
                 || previous.folder_name != seen.folder_name;
             notify = true;
         }

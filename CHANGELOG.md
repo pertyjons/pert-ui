@@ -6,6 +6,21 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.7 (2027-01-01): Hidden files in the file dialog
+
+- **Changed:** `FileDialog` leaves out the hidden files and folders that
+  `list_directory` reports. The user shows them with a switch beside the path or
+  Ctrl+H (Cmd+Shift+. on macOS). To start with them shown, use
+  `FileDialogRequest::show_hidden(true)`.
+- `DirectoryEntry::with_hidden` and `is_hidden`. `list_directory` marks names that
+  start with a dot on Unix, entries with the hidden attribute on Windows, and on macOS
+  also those with the hidden flag. A host that makes its own entries marks them itself.
+- `FileBrowserController::show_hidden` and `set_show_hidden`. A browser shows hidden
+  entries unless told otherwise, as before; `FileBrowser::actions` adds the same switch
+  and key. New texts: `StringRole::FileBrowserShowHidden` and `FileBrowserOnlyHidden`.
+- `FileDialogMemory` remembers the choice (`last_show_hidden`). Its documents have
+  schema version 3; versions 1 and 2 are still read.
+
 ## 0.4.6 (2027-01-01): Refresh a file dialog
 
 - `FileBrowser::actions` offers a button beside the path, and F5 (Cmd+R on macOS),

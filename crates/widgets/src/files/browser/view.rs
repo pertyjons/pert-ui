@@ -73,9 +73,10 @@ use std::rc::Rc;
 /// lives under `files` above the column titles. Without this option it
 /// lives under `bar` below the path.
 ///
-/// With [`Self::actions`] a button beside the path asks the host for the
-/// current folder again, and so does F5 (Cmd+R on macOS) anywhere in the
-/// browser. The button is keyed `refresh` under `actions`.
+/// With [`Self::actions`] a switch beside the path shows or leaves out hidden
+/// entries, a button asks the host for the current folder again, and both have
+/// a key that works anywhere in the browser. They are keyed `show-hidden` and
+/// `refresh` under `actions`.
 ///
 /// The tree and the titles with the list (key `files`) sit in a
 /// [`SplitPane`] (key `panes`), which the user can resize and the workspace
@@ -193,17 +194,23 @@ impl FileBrowser {
         self.folder_filter = Some(self.folder_filter.take().unwrap_or_default().and(offered));
         self
     }
-    /// Offers a button beside the path, and its key, that asks the host for
-    /// the current folder again, as
-    /// [`FileBrowserController::refresh`](super::FileBrowserController::refresh)
-    /// does: F5, or Cmd+R on macOS, while focus is anywhere in the browser.
-    /// Without this option the browser has neither, and the key is left to the
-    /// application's own commands.
+    /// Offers the actions beside the path, each with a key that works while
+    /// focus is anywhere in the browser:
     ///
-    /// While the permission denies it, the button is hidden and the key is left
-    /// alone. Repeated calls combine restrictions. Whether the browser has the
-    /// button is fixed when it mounts; a later description of a browser mounted
-    /// with it replaces the permission, and one without it denies it.
+    /// - Show or leave out hidden entries, as
+    ///   [`FileBrowserController::set_show_hidden`](super::FileBrowserController::set_show_hidden)
+    ///   does: Ctrl+H, or Cmd+Shift+. on macOS.
+    /// - Ask the host for the current folder again, as
+    ///   [`FileBrowserController::refresh`](super::FileBrowserController::refresh)
+    ///   does: F5, or Cmd+R on macOS.
+    ///
+    /// Without this option the browser has none of them, and the keys are left
+    /// to the application's own commands.
+    ///
+    /// While the permission denies them, they are not shown and their keys are
+    /// left alone. Repeated calls combine restrictions. Whether the browser has
+    /// them is fixed when it mounts; a later description of a browser mounted
+    /// with them replaces the permission, and one without them denies it.
     ///
     /// ```
     /// use pert_ui_widgets::{FileBrowser, FileBrowserController, IntoElement, ListSelection,

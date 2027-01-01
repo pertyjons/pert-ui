@@ -152,6 +152,10 @@ impl From<std::io::Error> for ListingError {
 /// (`Some(0)`) is distinct from an unknown size. The browser shows them in
 /// its size and modified columns and sorts by them, an unknown value after
 /// every known one.
+///
+/// An entry can be [marked as hidden](Self::with_hidden): one the platform
+/// keeps out of ordinary listings. The browser shows it only while it
+/// [shows hidden entries](FileBrowserController::show_hidden).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectoryEntry {
     path: PathBuf,
@@ -160,6 +164,7 @@ pub struct DirectoryEntry {
     error: Option<ListingError>,
     size: Option<u64>,
     modified: Option<SystemTime>,
+    hidden: bool,
 }
 impl DirectoryEntry {
     /// Creates an entry for `path`, named by its last component, or by the
@@ -176,6 +181,7 @@ impl DirectoryEntry {
             error: None,
             size: None,
             modified: None,
+            hidden: false,
         }
     }
     /// Gives the entry its size in bytes, replacing an earlier one. A
@@ -191,6 +197,15 @@ impl DirectoryEntry {
     #[must_use]
     pub fn with_modified(mut self, modified: SystemTime) -> Self {
         self.modified = Some(modified);
+        self
+    }
+    /// Marks the entry as one the platform keeps out of ordinary listings, or
+    /// takes the mark away. An entry is not hidden until it is marked:
+    /// [`list_directory`] marks what it lists, and a host that makes its own
+    /// entries decides itself. A name that starts with a dot marks nothing here.
+    #[must_use]
+    pub fn with_hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
         self
     }
     /// Creates an entry whose type could not be read. It is listed with kind
@@ -230,6 +245,11 @@ impl DirectoryEntry {
     #[must_use]
     pub fn modified(&self) -> Option<SystemTime> {
         self.modified
+    }
+    /// Whether the entry is marked as [hidden](Self::with_hidden).
+    #[must_use]
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
     }
     /// Whether activating the entry opens it as a directory: a directory, or a
     /// link that led to one.
@@ -398,6 +418,11 @@ pub enum FileBrowserError {
 /// kind does. An entry whose metadata cannot be read is still listed, without
 /// them, and an unreadable entry has neither.
 ///
+/// An entry is [hidden](DirectoryEntry::is_hidden) by the platform's own rule:
+/// on Windows when it has the hidden attribute, on macOS when its name starts
+/// with a dot or it has the hidden flag, and elsewhere when its name starts with
+/// a dot.
+///
 /// ```no_run
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::list_directory;
@@ -430,14 +455,17 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             Ok(_) => EntryKind::Other,
             Err(error) => {
                 let error = ListingError::from(error).with_path(&path);
-                entries.push(DirectoryEntry::unreadable(path, error));
+                let hidden = is_hidden(&entry.file_name(), entry.metadata().ok().as_ref());
+                entries.push(DirectoryEntry::unreadable(path, error).with_hidden(hidden));
                 continue;
             }
         };
         // `DirEntry::metadata` does not follow a link. A failure leaves the
         // entry without size and time rather than unlisted.
-        let mut listed = DirectoryEntry::new(path, kind);
-        if let Ok(metadata) = entry.metadata() {
+        let metadata = entry.metadata().ok();
+        let hidden = is_hidden(&entry.file_name(), metadata.as_ref());
+        let mut listed = DirectoryEntry::new(path, kind).with_hidden(hidden);
+        if let Some(metadata) = metadata {
             if kind != EntryKind::Directory {
                 listed = listed.with_size(metadata.len());
             }
@@ -448,6 +476,33 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
         entries.push(listed);
     }
     Ok(entries)
+}
+
+/// Whether the platform keeps an entry with this name and metadata out of
+/// ordinary listings.
+fn is_hidden(name: &std::ffi::OsStr, metadata: Option<&std::fs::Metadata>) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x0002;
+        let _ = name;
+        metadata.is_some_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        #[cfg(target_os = "macos")]
+        let flagged = {
+            use std::os::macos::fs::MetadataExt;
+            const UF_HIDDEN: u32 = 0x8000;
+            metadata.is_some_and(|metadata| metadata.st_flags() & UF_HIDDEN != 0)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let flagged = {
+            let _ = metadata;
+            false
+        };
+        flagged || name.as_encoded_bytes().starts_with(b".")
+    }
 }
 
 /// What the link at `path` leads to, found by following it.

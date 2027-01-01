@@ -195,8 +195,8 @@ arrives after its session ended. The one response that moves a session is the
 answer to the opening's own request for a remembered folder, described
 below.
 
-Confirm is judged from what the entry list shows: an entry hidden by the type
-filter or the filter text, and a placeholder row, count as absent, and several
+Confirm is judged from what the entry list shows: an entry left out by the type
+filter, the filter text or as a hidden file, and a placeholder row, count as absent, and several
 files are reported in display order. Confirm is unavailable while the shown
 folder is loading or failed. Refusals (an unusable entry, a selection that is
 not all files, text that is not one file name, a name several entries share)
@@ -239,13 +239,16 @@ folders are distinct as paths, the newest spelling kept. The entry list's sort
 is one value for all contexts: a session starts with the remembered sort and
 writes its sort only when the user changed it during the session, so an
 accept with the sort it opened with leaves another dialog's newer choice in
-place. The schema stores Unicode paths only: a folder that is not valid Unicode, holds
+place. Whether hidden files show follows the same rule, except that a session
+starts with the request's choice (`FileDialogRequest::show_hidden`) when it makes
+one, and leaves them out when neither says otherwise. The schema stores Unicode paths only: a folder that is not valid Unicode, holds
 a control character or exceeds `MAX_PATH_BYTES` is not stored, the context
 keeps its earlier folder, and `FileDialogSelection::folder_remembered`
-reports it. `encode` is deterministic and always writes schema version 2;
+reports it. `encode` is deterministic and always writes schema version 3;
 `decode` validates the whole document against the closed grammar of the
 version it names, rejecting it for one invalid line. Version 1, which has no
-sort, is read by its own grammar and comes back without a remembered sort; a
+sort, and version 2, which has no choice of hidden files, are read by their own
+grammar and come back without them; a
 version this build does not know is refused as unsupported. The host chooses
 storage.
 

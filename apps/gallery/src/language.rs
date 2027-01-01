@@ -78,6 +78,8 @@ pub(crate) fn swedish() -> Result<UiStrings, RuntimeError> {
         (FilterName, "Filtrera"),
         (FileBrowserFolderFilter, "Filtrera mappar"),
         (FileBrowserRefresh, "Uppdatera"),
+        (FileBrowserShowHidden, "Visa dolda filer"),
+        (FileBrowserOnlyHidden, "Bara dolda poster"),
         (ToolWindowMove, "Flytta"),
         (ToolWindowMoveLeft, "Vänsterkanten"),
         (ToolWindowMoveRight, "Högerkanten"),

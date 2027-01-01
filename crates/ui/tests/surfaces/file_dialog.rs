@@ -1604,7 +1604,7 @@ fn a_session_that_is_not_accepted_remembers_nothing() {
     assert!(stage.dialog.cancel().unwrap());
     assert_eq!(stage.outcome(), Some(FileDialogOutcome::Cancelled));
     assert_eq!(memory, FileDialogMemory::new());
-    assert_eq!(memory.encode(), "pert-ui-file-dialog-memory 2\n");
+    assert_eq!(memory.encode(), "pert-ui-file-dialog-memory 3\n");
 }
 
 #[test]
@@ -2015,7 +2015,7 @@ fn the_memory_document_round_trips_and_is_deterministic() {
     let text = memory.encode();
     assert_eq!(
         text,
-        "pert-ui-file-dialog-memory 2\n\
+        "pert-ui-file-dialog-memory 3\n\
          default folder=\"/r/plain\" filter=\"txt\"\n\
          context \"project\" folder=\"/r/a \\\"b\\\" \\\\c\" filter=\"txt\"\n\
          recent \"/r/a \\\"b\\\" \\\\c\"\n\
@@ -2038,7 +2038,7 @@ fn the_memory_document_round_trips_and_is_deterministic() {
 #[test]
 fn an_invalid_memory_document_is_rejected_whole() {
     use FileDialogMemoryError as E;
-    let head = "pert-ui-file-dialog-memory 2\n";
+    let head = "pert-ui-file-dialog-memory 3\n";
     let malformed = |body: &str| {
         let result = FileDialogMemory::decode(&format!("{head}{body}"));
         assert!(
@@ -2051,12 +2051,12 @@ fn an_invalid_memory_document_is_rejected_whole() {
         FileDialogMemory::decode("pert-ui-workspace 1\n"),
         Err(E::Malformed(_))
     ));
-    for version in ["0", "3"] {
+    for version in ["0", "4"] {
         assert_eq!(
             FileDialogMemory::decode(&format!("pert-ui-file-dialog-memory {version}\n")),
             Err(E::UnsupportedVersion {
                 found: version.parse().unwrap(),
-                supported: 2
+                supported: 3
             })
         );
     }
@@ -3047,4 +3047,217 @@ fn the_refresh_key_lists_the_folder_again_from_every_part() -> TestResult {
     assert_eq!(waiting(&stage), 0);
     assert_eq!(stage.status(), FileDialogStatus::Open);
     Ok(())
+}
+
+fn hidden(entry: DirectoryEntry) -> DirectoryEntry {
+    entry.with_hidden(true)
+}
+/// Presses the platform's key for showing or leaving out hidden files.
+fn press_hidden(ui: &mut Runtime) -> TestResult {
+    let (held, code) = if cfg!(target_os = "macos") {
+        (
+            vec![KeyCode::primary(), KeyCode::ShiftLeft],
+            KeyCode::Period,
+        )
+    } else {
+        (vec![KeyCode::primary()], KeyCode::KeyH)
+    };
+    for key in &held {
+        ui.key_input(*key, KeyAction::Press)?;
+    }
+    press(ui, code);
+    for key in &held {
+        ui.key_input(*key, KeyAction::Release)?;
+    }
+    settle(ui);
+    Ok(())
+}
+impl Stage {
+    /// How many rows the entry list shows.
+    fn rows(&self) -> usize {
+        let entries = widget(&self.ui, &self.root, "entries");
+        self.ui.children(&entries).unwrap().len()
+    }
+    /// Whether something visible says `text`.
+    fn says(&self, text: &str) -> bool {
+        self.ui.inspect().components.iter().any(|shown| {
+            let named = shown.details.semantics.as_ref();
+            shown.visible && named.is_some_and(|named| named.name.as_deref() == Some(text))
+        })
+    }
+    /// Expands the tree's root, which leaves focus in the tree.
+    fn expand_root(&mut self) {
+        let folders = widget(&self.ui, &self.root, "folders");
+        self.ui.focus(&folders).unwrap();
+        press(&mut self.ui, KeyCode::ArrowRight);
+        settle(&mut self.ui);
+    }
+    /// The folders the tree shows.
+    fn tree(&self) -> usize {
+        let folders = widget(&self.ui, &self.root, "folders");
+        self.ui.children(&folders).unwrap().len()
+    }
+    fn end(&mut self) -> Option<FileDialogOutcome> {
+        let outcome = self.outcome();
+        settle(&mut self.ui);
+        outcome
+    }
+}
+fn dotted() -> Vec<DirectoryEntry> {
+    vec![
+        hidden(dir("/r/.config")),
+        hidden(file("/r/.a.txt")),
+        file("/r/b.txt"),
+    ]
+}
+
+#[test]
+fn hidden_files_are_left_out_until_the_user_shows_them() -> TestResult {
+    let mut stage = stage();
+    stage.open(request(FileDialogMode::OpenFiles));
+    stage.answer("/r", dotted());
+    stage.requests.borrow_mut().clear();
+    assert_eq!(stage.rows(), 1);
+    press_hidden(&mut stage.ui)?;
+    stage.expand_root();
+    assert_eq!((stage.rows(), stage.tree()), (3, 2));
+    // The switch beside the path is the same choice.
+    let switch = widget(&stage.ui, &stage.root, "show-hidden");
+    let checked = |stage: &Stage, id: &WidgetId| {
+        support::semantics_of(&stage.ui, id).and_then(|semantics| semantics.value)
+    };
+    assert_eq!(checked(&stage, &switch), Some(SemanticValue::Bool(true)));
+    // A file that was selected and is hidden again is not accepted.
+    stage.click_row(1);
+    stage.ui.key_input(KeyCode::primary(), KeyAction::Press)?;
+    stage.click_row(2);
+    stage.ui.key_input(KeyCode::primary(), KeyAction::Release)?;
+    stage.click(&switch);
+    assert_eq!(checked(&stage, &switch), Some(SemanticValue::Bool(false)));
+    assert_eq!((stage.rows(), stage.tree()), (1, 1));
+    assert!(stage.awaited().is_empty() && stage.requests.borrow().is_empty());
+    assert!(stage.confirm());
+    assert_eq!(stage.accepted(), [PathBuf::from("/r/b.txt")]);
+    Ok(())
+}
+
+#[test]
+fn a_folder_with_only_hidden_entries_says_so() -> TestResult {
+    let mut stage = stage();
+    stage.open(request(FileDialogMode::OpenFile));
+    stage.answer("/r", vec![hidden(file("/r/.a.txt"))]);
+    assert!(stage.says("Only hidden entries"));
+    press_hidden(&mut stage.ui)?;
+    assert!(stage.says(".a.txt") && !stage.says("Only hidden entries"));
+    // A filter that nothing matches is another matter.
+    let filter = widget(&stage.ui, &stage.root, "filter");
+    stage.ui.focus(&filter)?;
+    stage.ui.text_input("zz")?;
+    settle(&mut stage.ui);
+    assert!(stage.says("No entries match the filter"));
+    Ok(())
+}
+
+#[test]
+fn a_hidden_starting_folder_keeps_its_row_and_shows_its_contents() -> TestResult {
+    let mut stage = stage();
+    stage.open(request(FileDialogMode::OpenFile).start_folder("/r/.config/app")?);
+    stage.answer("/r/.config/app", vec![file("/r/.config/app/set.toml")]);
+    stage.answer("/r", dotted());
+    stage.answer(
+        "/r/.config",
+        vec![dir("/r/.config/app"), hidden(dir("/r/.config/.x"))],
+    );
+    assert_eq!(stage.rows(), 1);
+    // The root, `.config` and `app`.
+    assert_eq!(stage.tree(), 3);
+    // Elsewhere the hidden folder is left out again.
+    let root = widget(&stage.ui, &stage.root, "folders");
+    let row = stage.ui.children(&root)?[0].clone();
+    stage.click(&row);
+    assert_eq!(stage.current(), PathBuf::from("/r"));
+    assert_eq!(stage.tree(), 1);
+    Ok(())
+}
+
+#[test]
+fn saving_under_a_hidden_files_name_asks_first() {
+    let mut stage = stage();
+    stage.open(request(FileDialogMode::SaveFile));
+    stage.answer("/r", dotted());
+    stage.type_name(".a.txt");
+    assert!(!stage.confirm());
+    assert!(stage.text_of("question").contains(".a.txt"));
+    assert!(stage.confirm());
+    assert_eq!(stage.accepted(), [PathBuf::from("/r/.a.txt")]);
+}
+
+#[test]
+fn the_choice_of_hidden_files_follows_the_request_then_the_memory() -> TestResult {
+    let memory = FileDialogMemory::new();
+    let mut stage = stage_with(&memory);
+    let choose = || request(FileDialogMode::ChooseFolder);
+    let shown = |stage: &Stage| stage.tree() == 2;
+    // A choice the session did not make is not written.
+    stage.open(choose().show_hidden(true));
+    stage.answer("/r", dotted());
+    stage.expand_root();
+    assert!(shown(&stage));
+    assert!(stage.confirm());
+    let _ = stage.end();
+    assert_eq!(memory.last_show_hidden(), None);
+    // Nor is one made in a session that is not accepted.
+    stage.open(choose());
+    assert!(!shown(&stage), "the memory has none");
+    press_hidden(&mut stage.ui)?;
+    assert!(shown(&stage));
+    stage.dialog.cancel()?;
+    let _ = stage.end();
+    assert_eq!(memory.last_show_hidden(), None);
+    // The user's choice in an accepted session is.
+    stage.open(choose());
+    stage.answer("/r", dotted());
+    press_hidden(&mut stage.ui)?;
+    assert!(stage.confirm());
+    let _ = stage.end();
+    assert_eq!(memory.last_show_hidden(), Some(true));
+    stage.open(choose());
+    assert!(shown(&stage));
+    stage.dialog.cancel()?;
+    let _ = stage.end();
+    stage.open(choose().show_hidden(false));
+    assert!(!shown(&stage), "the request comes first");
+    Ok(())
+}
+
+#[test]
+fn a_new_hidden_folder_is_shown() {
+    let created = Rc::new(RefCell::new(Vec::new()));
+    let queue = created.clone();
+    let mut stage = stage_built(Viewport::new(1000.0, 800.0, 1.0).unwrap(), |_, dialog| {
+        dialog
+            .on_file_operation(move |request| {
+                queue.borrow_mut().push(request);
+                Ok(())
+            })
+            .unwrap()
+    });
+    stage.open(request(FileDialogMode::ChooseFolder));
+    stage.answer("/r", vec![file("/r/b.txt")]);
+    let button = stage.part("new-folder");
+    stage.click(&button);
+    let name = stage.part("folder-name");
+    stage.ui.focus(&name).unwrap();
+    stage.ui.text_input(".new").unwrap();
+    settle(&mut stage.ui);
+    assert!(!stage.confirm());
+    let operation: FileOperationRequest = created.borrow_mut().remove(0);
+    stage
+        .dialog
+        .deliver_operation(operation.respond(Ok(())))
+        .unwrap();
+    settle(&mut stage.ui);
+    stage.answer("/r", vec![hidden(dir("/r/.new")), file("/r/b.txt")]);
+    assert!(stage.confirm());
+    assert_eq!(stage.accepted(), [PathBuf::from("/r/.new")]);
 }

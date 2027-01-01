@@ -16262,7 +16262,9 @@ pub pert_ui_runtime::StringRole::FileBrowserModifiedColumn
 pub pert_ui_runtime::StringRole::FileBrowserName
 pub pert_ui_runtime::StringRole::FileBrowserNameColumn
 pub pert_ui_runtime::StringRole::FileBrowserNoMatches
+pub pert_ui_runtime::StringRole::FileBrowserOnlyHidden
 pub pert_ui_runtime::StringRole::FileBrowserRefresh
+pub pert_ui_runtime::StringRole::FileBrowserShowHidden
 pub pert_ui_runtime::StringRole::FileBrowserSizeColumn
 pub pert_ui_runtime::StringRole::FileDialogAmbiguousName
 pub pert_ui_runtime::StringRole::FileDialogBack

@@ -1698,7 +1698,7 @@ as a projects directory, are offered as [`FilePlace`]s through
 use pert_ui::prelude::*;
 
 let ui = Runtime::with_fonts(FontSource::none());
-let memory = FileDialogMemory::decode("pert-ui-file-dialog-memory 2\nsort modified descending\n")?;
+let memory = FileDialogMemory::decode("pert-ui-file-dialog-memory 3\nsort modified descending\n")?;
 let files = FileDialogController::new(&ui, ["/projects"], |_request| {})?.with_memory(&memory);
 files.places().set(vec![FilePlace::new("Projects", "/projects")?])?;
 let request = FileDialogRequest::new(FileDialogMode::OpenFile).context("open-project")?;
