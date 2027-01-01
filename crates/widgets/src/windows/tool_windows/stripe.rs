@@ -301,6 +301,32 @@ impl Stripe {
         let after = members.last().map(|span| span.1);
         (group, index, before.or(after).unwrap_or(empty))
     }
+    /// `offset` scrolled so the current one of `buttons`, each with its length,
+    /// shows in a `viewport` of that length.
+    fn revealed<'a>(
+        &self,
+        offset: f32,
+        viewport: f32,
+        buttons: impl Iterator<Item = (&'a String, f32)>,
+    ) -> f32 {
+        let mut start = 0.0;
+        for (key, length) in buttons {
+            let end = start + length;
+            if self.active.as_ref() != Some(key) {
+                start = end;
+                continue;
+            }
+            // A button longer than the viewport reveals its leading edge.
+            return if length > viewport || start < offset {
+                start
+            } else if end > offset + viewport {
+                end - viewport
+            } else {
+                offset
+            };
+        }
+        offset
+    }
     fn button_at(&self, point: Point) -> Option<String> {
         if !Rect::from_size(self.size.get()).contains(point) {
             return None;
@@ -336,6 +362,30 @@ impl Stripe {
             None => Ok(()),
         }
     }
+    /// Turns the press that `armed` a button into a drag of it.
+    fn start_drag(&mut self, cx: &mut EventContext, armed: Armed) -> Result<(), RuntimeError> {
+        let model = self.link.model();
+        self.armed = None;
+        let title = self
+            .armed_window(&model.borrow(), &armed)
+            .map(|window| window.title.clone());
+        let Some(title) = title else {
+            cx.release_pointer();
+            return Ok(());
+        };
+        cx.start_drag(
+            DragPayload::new(ButtonDrag {
+                layout: Rc::downgrade(&model),
+                key: armed.key.clone(),
+                incarnation: armed.incarnation,
+            }),
+            DropOperation::Move,
+            DragPreview::element(Element::new("tool-window-drag", Label::new(title))),
+        )?;
+        self.dragging = Some(armed.key);
+        cx.invalidate(Invalidation::Paint);
+        Ok(())
+    }
     /// Moves the active button by an arrow, Home or End key.
     fn step(&mut self, cx: &mut EventContext, key: SetKey) -> bool {
         let (buttons, _) = self.buttons();
@@ -358,14 +408,6 @@ impl Stripe {
         }
         true
     }
-    /// Ends a pending press and drop indication. The button under the
-    /// pointer stays: cancelled input is not the pointer leaving, which
-    /// `hover_changed` and a leave event report, and help dismissed by a
-    /// press must not take it for that.
-    fn reset_input(&mut self) {
-        self.armed = None;
-        self.indicator = None;
-    }
 }
 
 /// `rect` drawn in by `by` on every side, or `rect` where it is too small.
@@ -374,6 +416,28 @@ fn inset(rect: Rect, by: f32) -> Result<Rect, DrawError> {
         return Ok(rect);
     }
     Ok(rect.inset(Length::new(by)?))
+}
+
+/// Places a horizontal stripe's own content at `x` in the `room` between its
+/// groups. Without room it keeps its measured box, with nothing of it visible in
+/// either direction.
+fn place_content(
+    cx: &mut ArrangeContext<'_>,
+    index: usize,
+    (x, room): (f32, f32),
+    across: f32,
+) -> Result<(), RuntimeError> {
+    let offered = (room > 0.0).then_some(room);
+    let natural = cx.measure(index, Constraints::new(offered, Some(across))?)?;
+    let width = offered.unwrap_or(natural.width());
+    let height = if offered.is_some() && natural.height() <= 0.0 {
+        across
+    } else {
+        natural.height().min(across)
+    };
+    let area = Rect::new(x, centered(across, height), width, height)?;
+    let tall = if offered.is_some() { across } else { 0.0 };
+    cx.place_clipped(index, area, Rect::new(x, 0.0, room, tall)?)
 }
 
 /// Theme measurements a button uses.
@@ -500,6 +564,47 @@ fn lay_out(
 }
 
 impl Stripe {
+    /// Names the button under the pointer, or the current one under keyboard
+    /// focus, by help; each button is its own anchor. A press, a drag and the open
+    /// context menu show none.
+    fn update_help(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let idle = self.dragging.is_none() && self.armed.is_none() && !self.menu_shown;
+        let part = self.help_button().cloned();
+        let subject = self.help_subject();
+        let other_part = part != self.help_part;
+        if *self.help_text.borrow() != subject || other_part {
+            *self.help_text.borrow_mut() = subject;
+            // A press or drag in progress shows no help, whichever button
+            // it passes.
+            if idle && other_part && self.hovered.is_some() && self.help_moved {
+                self.help.retarget();
+            } else {
+                self.help.restart();
+            }
+            // The help anchors to the button it names.
+            cx.request_layout();
+        }
+        self.help_moved = false;
+        self.help_part = part;
+        let hovered = self.hovered.is_some();
+        if !idle {
+            // As a press on any help anchor: no help until the pointer and
+            // focus have left.
+            self.help.dismiss();
+        }
+        if !idle || self.help_text.borrow().is_empty() {
+            // Nothing to show: no deadline is scheduled.
+            self.help.update_silent(hovered, self.focused);
+            Ok(())
+        } else {
+            self.help.update(cx, hovered, self.focused)
+        }
+    }
+    /// Tells the layout that one of its stripes holds focus.
+    fn take_focus(&mut self) {
+        self.owns_focus = true;
+        self.link.model().borrow_mut().stripe_focus = true;
+    }
     /// Clears the layout's `stripe_focus` this stripe set, and asks for a
     /// delivery so an overlay panel focus left for the stripe hides now if
     /// focus went elsewhere.
@@ -626,50 +731,17 @@ impl Component for Stripe {
                 cx.cancel_input();
             }
         }
-        let focused = cx.focused();
+        self.focused = cx.focused();
         if geometry_changed || self.active != old_active {
             self.reveal_active.set(true);
             cx.request_layout();
         }
-        self.focused = focused;
         // The context menu's bindings exist from the first update, so an
         // event can open it; reading them hides it again once a row, Escape
         // or an outside press closed it.
         self.menu.prepare(cx);
         self.menu_shown = self.menu.read(cx, &model, edge)?.is_some();
-        // Help names the button under the pointer, or the current one under
-        // keyboard focus; each button is its own anchor. A drag shows none.
-        let idle = self.dragging.is_none() && self.armed.is_none() && !self.menu_shown;
-        let part = self.help_button().cloned();
-        let subject = self.help_subject();
-        let other_part = part != self.help_part;
-        if *self.help_text.borrow() != subject || other_part {
-            *self.help_text.borrow_mut() = subject;
-            // A press or drag in progress shows no help, whichever button
-            // it passes.
-            if idle && other_part && self.hovered.is_some() && self.help_moved {
-                self.help.retarget();
-            } else {
-                self.help.restart();
-            }
-            // The help anchors to the button it names.
-            cx.request_layout();
-        }
-        self.help_moved = false;
-        self.help_part = part;
-        let hovered = self.hovered.is_some();
-        if !idle {
-            // As a press on any help anchor: no help until the pointer and
-            // focus have left.
-            self.help.dismiss();
-        }
-        if !idle || self.help_text.borrow().is_empty() {
-            // Nothing to show: no deadline is scheduled.
-            self.help.update_silent(hovered, focused);
-            Ok(())
-        } else {
-            self.help.update(cx, hovered, focused)
-        }
+        self.update_help(cx)
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let metrics = Metrics::read(cx);
@@ -702,20 +774,8 @@ impl Component for Stripe {
         if (self.reveal_active.replace(false) || self.focused && size != self.size.get())
             && overflow > 0.0
         {
-            let mut at = 0.0;
-            for (button, laid) in buttons.iter().zip(&laid) {
-                let end = at + length(laid);
-                if self.active.as_ref() == Some(&button.key) {
-                    // A button longer than the viewport reveals its leading edge.
-                    if length(laid) > total || at < scroll {
-                        scroll = at;
-                    } else if end > scroll + total {
-                        scroll = end - total;
-                    }
-                    break;
-                }
-                at = end;
-            }
+            let keys = buttons.iter().map(|button| &button.key);
+            scroll = self.revealed(scroll, total, keys.zip(laid.iter().map(length)));
         }
         self.offset.set(scroll.clamp(0.0, overflow));
         let ends: f32 = buttons
@@ -794,23 +854,7 @@ impl Component for Stripe {
             match cx.measurement().key(index)? {
                 "help" => place_help(cx, index, size)?,
                 "menu" => cx.place(index, Rect::from_size(size))?,
-                _ => {
-                    // Without room it keeps its measured box, with nothing of
-                    // it visible in either direction.
-                    let offered = (room > 0.0).then_some(room);
-                    let natural = cx.measure(index, Constraints::new(offered, Some(across))?)?;
-                    let width = offered.unwrap_or(natural.width());
-                    let height = if offered.is_some() && natural.height() <= 0.0 {
-                        across
-                    } else {
-                        natural.height().min(across)
-                    };
-                    let y = centered(across, height);
-                    let area = Rect::new(content_x, y, width, height)?;
-                    let tall = if offered.is_some() { across } else { 0.0 };
-                    let clip = Rect::new(content_x, 0.0, room, tall)?;
-                    cx.place_clipped(index, area, clip)?;
-                }
+                _ => place_content(cx, index, (content_x, room), across)?,
             }
         }
         Ok(())
@@ -957,15 +1001,14 @@ impl Component for Stripe {
                 Ok(InputOutcome::Handled)
             }
             PointerKind::Release(PointerButton::Primary) => {
-                let Some((armed, expanded, can_toggle)) =
-                    self.armed.clone().and_then(|armed| match armed.by {
-                        Press::Pointer {
-                            expanded,
-                            can_toggle,
-                            ..
-                        } => Some((armed, expanded, can_toggle)),
-                        Press::Key(_) => None,
-                    })
+                let Some(armed) = self.armed.clone() else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                let Press::Pointer {
+                    expanded,
+                    can_toggle,
+                    ..
+                } = armed.by
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
@@ -988,26 +1031,7 @@ impl Component for Stripe {
                     return Ok(InputOutcome::Ignored);
                 };
                 if self.may_drag(&armed.key) && event.position().distance(at) >= DRAG_THRESHOLD {
-                    let model = self.link.model();
-                    self.armed = None;
-                    let title = self
-                        .armed_window(&model.borrow(), &armed)
-                        .map(|window| window.title.clone());
-                    let Some(title) = title else {
-                        cx.release_pointer();
-                        return Ok(InputOutcome::Handled);
-                    };
-                    cx.start_drag(
-                        DragPayload::new(ButtonDrag {
-                            layout: Rc::downgrade(&model),
-                            key: armed.key.clone(),
-                            incarnation: armed.incarnation,
-                        }),
-                        DropOperation::Move,
-                        DragPreview::element(Element::new("tool-window-drag", Label::new(title))),
-                    )?;
-                    self.dragging = Some(armed.key);
-                    cx.invalidate(Invalidation::Paint);
+                    self.start_drag(cx, armed)?;
                 }
                 Ok(InputOutcome::Handled)
             }
@@ -1177,12 +1201,16 @@ impl Component for Stripe {
         }
     }
     fn input_reset(&mut self) {
-        self.reset_input();
+        // Ends a pending press and drop indication. The button under the
+        // pointer stays: cancelled input is not the pointer leaving, which
+        // `hover_changed` and a leave event report, and help dismissed by a
+        // press must not take it for that.
+        self.armed = None;
+        self.indicator = None;
     }
     fn focus_gained(&mut self, _: &mut EventContext) {
         self.focused = true;
-        self.owns_focus = true;
-        self.link.model().borrow_mut().stripe_focus = true;
+        self.take_focus();
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         self.focused = false;
@@ -1203,8 +1231,7 @@ impl Component for Stripe {
         // Only focus on the stripe's own buttons or open context menu keeps
         // overlays open; focus inside inline stripe content dismisses them.
         if within && (self.focused || self.menu.is_open()?) {
-            self.owns_focus = true;
-            self.link.model().borrow_mut().stripe_focus = true;
+            self.take_focus();
         } else {
             self.give_up_focus();
         }

@@ -486,6 +486,84 @@ impl Model {
             panels: BTreeMap::new(),
         }
     }
+    /// Takes over the new description `next` of the same layout: its settings,
+    /// and its tool windows, of which those that stay keep what was chosen.
+    pub(super) fn describe(&mut self, next: Self) {
+        // The maximized tool window, when it has the button.
+        let offered = self
+            .maximized
+            .clone()
+            .filter(|key| self.offers_maximize(key));
+        self.describe_windows(next.windows, &next.edges);
+        self.edges = next.edges;
+        self.center_min_width = next.center_min_width;
+        self.center_min_height = next.center_min_height;
+        self.described_split = next.described_split;
+        self.permissions = next.permissions;
+        self.option_icons = next.option_icons;
+        // A maximized tool window that is gone or in window mode now, or
+        // whose button the description took away, fills the layout no more.
+        let withdrawn = offered.is_some_and(|key| !self.offers_maximize(&key));
+        let unable = self
+            .maximized
+            .as_deref()
+            .is_some_and(|key| !self.can_maximize(key));
+        if withdrawn || unable {
+            self.end_maximized(ChangeOrigin::Redescription);
+        }
+        // A removed tool window leaves nothing for one that later has its key.
+        let keys: BTreeSet<&String> = self.windows.iter().map(|window| &window.key).collect();
+        self.panels.retain(|key, _| keys.contains(key));
+        self.detaching.retain(|key, _| keys.contains(key));
+        self.redocking.retain(|key, _| keys.contains(key));
+        for key in self.surplus_in_groups() {
+            self.set_expanded(&key, false, ChangeOrigin::Redescription);
+        }
+    }
+    /// Takes over the described tool windows `next`, on a layout whose edges
+    /// hold `edges`. Those that stay keep their state and incarnation.
+    fn describe_windows(&mut self, next: Vec<Window>, edges: &PerEdge<EdgeMode>) {
+        let mut previous = std::mem::take(&mut self.windows);
+        let order: Vec<String> = previous.iter().map(|old| old.key.clone()).collect();
+        let mut windows = Vec::with_capacity(next.len());
+        for mut window in next {
+            match previous.iter().position(|old| old.key == window.key) {
+                Some(old) => {
+                    let mut old = previous.swap_remove(old);
+                    old.describe(window, edges);
+                    windows.push(old);
+                }
+                None => {
+                    window.incarnation = self.alloc_incarnation();
+                    windows.push(window);
+                }
+            }
+        }
+        self.windows = if self.reordered {
+            in_chosen_order(windows, &order)
+        } else {
+            windows
+        };
+    }
+    /// The docked tool windows that are expanded beside another one in their edge
+    /// group, which shows only the first in the layout's order.
+    fn surplus_in_groups(&self) -> Vec<String> {
+        let mut shown = BTreeSet::new();
+        self.windows
+            .iter()
+            .filter(|window| window.is_at_edge() && !shown.insert((window.edge, window.group)))
+            .map(|window| window.key.clone())
+            .collect()
+    }
+    /// Lets each edge group of a new description start with one expanded tool
+    /// window, which is no change to report.
+    pub(super) fn start_groups(&mut self) {
+        for key in self.surplus_in_groups() {
+            if let Some(window) = self.window_mut(&key) {
+                window.expanded = false;
+            }
+        }
+    }
     pub(super) fn window(&self, key: &str) -> Option<&Window> {
         self.windows.iter().find(|window| window.key == key)
     }
@@ -559,14 +637,6 @@ impl Model {
         self.windows_on(edge, |window| {
             window.is_at_edge() && window.overlay == overlay
         })
-    }
-    /// The tool windows of one edge group in stripe order.
-    pub(super) fn group_keys(&self, edge: ToolEdge, group: StripeGroup) -> Vec<String> {
-        self.windows
-            .iter()
-            .filter(|window| window.edge == edge && window.group == group)
-            .map(|window| window.key.clone())
-            .collect()
     }
     /// The position of `window` in its edge group, and how many share the group.
     pub(super) fn place_in_group(&self, window: &Window) -> (usize, usize) {
@@ -816,24 +886,18 @@ impl Model {
         let Some(from) = self.windows.iter().position(|window| window.key == key) else {
             return false;
         };
-        let (old_edge, old_group, expanded) = {
-            let window = &self.windows[from];
-            (window.edge, window.group, window.is_at_edge())
-        };
-        let before = self.group_keys(edge, group);
-        let moved = old_edge != edge || old_group != group;
-        if !moved {
-            let target = index
-                .unwrap_or_else(|| before.len().saturating_sub(1))
-                .min(before.len().saturating_sub(1));
-            if before.iter().position(|existing| existing == key) == Some(target) {
-                return false;
-            }
+        let window = &self.windows[from];
+        let moved = (window.edge, window.group) != (edge, group);
+        let at_edge = window.is_at_edge();
+        let (position, count) = self.place_in_group(window);
+        if !moved && position == index.unwrap_or(count).min(count - 1) {
+            return false;
         }
         self.uncover(key, origin);
         let mut window = self.windows.remove(from);
         window.edge = edge;
         window.group = group;
+        window.placed |= moved;
         // Before the `index`-th remaining member of the target group, or
         // after its last member; every other tool window keeps its order.
         let members: Vec<usize> = self
@@ -847,15 +911,9 @@ impl Model {
             Some(index) if index < members.len() => members[index],
             _ => members.last().map_or(self.windows.len(), |last| last + 1),
         };
-        self.windows.insert(at.min(self.windows.len()), window);
-        if !moved && before == self.group_keys(edge, group) {
-            return false;
-        }
-        if moved && let Some(window) = self.window_mut(key) {
-            window.placed = true;
-        }
+        self.windows.insert(at, window);
         self.reordered = true;
-        if moved && expanded {
+        if moved && at_edge {
             self.collapse_group_peers(key, edge, group, origin);
         }
         self.record(key, ToolWindowChangeKind::Placement, origin);
@@ -1298,6 +1356,25 @@ impl Model {
                 .window(key)
                 .is_none_or(|window| !window.expanded || window.mode != ToolWindowMode::Window)
     }
+}
+
+/// The described `windows` with those in `order`, the chosen order, following it
+/// among the positions they hold. New ones keep their described place.
+fn in_chosen_order(windows: Vec<Window>, order: &[String]) -> Vec<Window> {
+    let rank = |window: &Window| order.iter().position(|key| *key == window.key);
+    let stays: Vec<bool> = windows
+        .iter()
+        .map(|window| rank(window).is_some())
+        .collect();
+    let (mut staying, new): (Vec<_>, Vec<_>) = windows
+        .into_iter()
+        .partition(|window| rank(window).is_some());
+    staying.sort_by_key(rank);
+    let (mut staying, mut new) = (staying.into_iter(), new.into_iter());
+    stays
+        .into_iter()
+        .filter_map(|stays| if stays { staying.next() } else { new.next() })
+        .collect()
 }
 
 /// Whether a detached panel's request to return was turned down.

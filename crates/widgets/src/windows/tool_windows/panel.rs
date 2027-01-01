@@ -50,15 +50,50 @@ pub(super) fn header_key(key: &str) -> bool {
     HEADER_KEYS.contains(&key)
 }
 
-/// The width `controls` take side by side, and the gap before them when any
-/// of them shows.
-fn control_room(controls: &[HeaderControl], gap: f32) -> (f32, f32) {
-    let mut gaps = Gaps::new(gap);
-    let widths = controls
-        .iter()
-        .map(|control| gaps.before(control.spaced) + control.size.width());
-    let any = controls.iter().any(|control| control.spaced);
-    (widths.sum(), if any { gap } else { 0.0 })
+/// The controls of a header, in the order they lie.
+struct HeaderControls {
+    kept: Vec<HeaderControl>,
+    /// Those the header is too narrow for.
+    dropped: Vec<HeaderControl>,
+}
+impl HeaderControls {
+    fn measure(cx: &MeasureContext<'_>) -> Result<Self, RuntimeError> {
+        let mut kept = Vec::new();
+        for key in HEADER_KEYS {
+            if let Some(index) = child_index(cx, key)? {
+                kept.push(HeaderControl {
+                    key,
+                    index,
+                    size: cx.measure(index, Constraints::default())?,
+                    spaced: cx.presence(index)? == Presence::Shown,
+                });
+            }
+        }
+        Ok(Self {
+            kept,
+            dropped: Vec::new(),
+        })
+    }
+    /// The width the kept controls take side by side, and the gap before them
+    /// when any of them shows.
+    fn room(&self, gap: f32) -> (f32, f32) {
+        let mut gaps = Gaps::new(gap);
+        let widths = self
+            .kept
+            .iter()
+            .map(|control| gaps.before(control.spaced) + control.size.width());
+        let any = self.kept.iter().any(|control| control.spaced);
+        (widths.sum(), if any { gap } else { 0.0 })
+    }
+    fn keeps(&self, key: &str) -> bool {
+        self.kept.iter().any(|control| control.key == key)
+    }
+    /// Gives up the control with `key`, if there is one.
+    fn give_up(&mut self, key: &str) {
+        if let Some(at) = self.kept.iter().position(|control| control.key == key) {
+            self.dropped.push(self.kept.remove(at));
+        }
+    }
 }
 
 pub(super) struct Panel {
@@ -426,23 +461,23 @@ impl Component for Panel {
             model.panel_pending.remove(&self.key);
             model.wants_return(&self.key)
         };
-        if wants_return {
-            let result = cx.redock_window().map(|receipt| {
-                let mut model = model.borrow_mut();
-                model.redocking.insert(self.key.clone(), receipt);
-            });
-            // Queue saturation or refusal leaves the native window open:
-            // reconcile the model back to reality so the user or application
-            // can retry cleanly once space is available.
-            if result.is_err() {
-                model.borrow_mut().stay_detached(&self.key);
-            }
-            // The shared revision makes this detached panel's own `update`
-            // follow the receipt even while the owning layout is hidden.
-            model::touch(&model)?;
-            return result;
+        if !wants_return {
+            return Ok(());
         }
-        Ok(())
+        let result = cx.redock_window().map(|receipt| {
+            let mut model = model.borrow_mut();
+            model.redocking.insert(self.key.clone(), receipt);
+        });
+        // Queue saturation or refusal leaves the native window open: reconcile
+        // the model back to reality so the user or application can retry
+        // cleanly once space is available.
+        if result.is_err() {
+            model.borrow_mut().stay_detached(&self.key);
+        }
+        // The shared revision makes this detached panel's own `update` follow
+        // the receipt even while the owning layout is hidden.
+        model::touch(&model)?;
+        result
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
         if !self.floating_frame() {
@@ -530,9 +565,7 @@ impl Component for Panel {
             self.focus_within = false;
             let model = self.link.model();
             let mut model = model.borrow_mut();
-            if model.focused_panel.as_deref() == Some(self.key.as_str()) {
-                model.focused_panel = None;
-            }
+            model.focused_panel.take_if(|key| *key == self.key);
         }
     }
     fn focus_within_changed(
@@ -551,9 +584,7 @@ impl Component for Panel {
                 window.focus_entered = true;
             }
         } else {
-            if model.focused_panel.as_deref() == Some(self.key.as_str()) {
-                model.focused_panel = None;
-            }
+            model.focused_panel.take_if(|key| *key == self.key);
             // An overlay panel hides at the next delivery when focus is in
             // neither it nor a stripe; focus is already elsewhere, so it does
             // not return to the center.
@@ -591,17 +622,7 @@ impl Component for Panel {
         let padding_y = m.metric(MetricRole::ControlPaddingY);
         let icon = m.metric(MetricRole::IconSize);
         let gap = m.metric(MetricRole::IconGap);
-        let mut kept = Vec::new();
-        for key in HEADER_KEYS {
-            if let Some(index) = child_index(m, key)? {
-                kept.push(HeaderControl {
-                    key,
-                    index,
-                    size: m.measure(index, Constraints::default())?,
-                    spaced: m.presence(index)? == Presence::Shown,
-                });
-            }
-        }
+        let mut controls = HeaderControls::measure(m)?;
         // A header too narrow for all of its parts gives them up in a fixed
         // order, so none is drawn over another: application actions go first
         // before squeezing the title below a readable width, then the title
@@ -614,61 +635,57 @@ impl Component for Panel {
             let (natural, _) = crate::shared::caption::natural_plain(m, title, TextStyle::Body)?;
             natural.size().width().min(2.0 * control)
         };
-        let mut dropped = Vec::new();
-        let mut drop_unless = |fits: bool, key: &str, kept: &mut Vec<HeaderControl>| {
-            if !fits && let Some(at) = kept.iter().position(|control| control.key == key) {
-                dropped.push(kept.remove(at));
-            }
-        };
         let has_icon = self.icon.is_some();
         // Drop application actions first if keeping them would squeeze out the
         // icon or the readable title minimum (or overflow the header).
         let inner = size.width() - 2.0 * padding_x;
-        let (controls, before) = control_room(&kept, gap);
+        let (room, before) = controls.room(gap);
         let beside = match (readable_title > 0.0, has_icon) {
             (true, true) => icon + gap + readable_title + before,
             (true, false) => readable_title + before,
             (false, true) => icon + before,
             (false, false) => 0.0,
         };
-        drop_unless(beside + controls <= inner, "actions", &mut kept);
-        // Drop options if the remaining controls still do not fit.
-        let (controls, _) = control_room(&kept, gap);
-        drop_unless(controls <= inner, "options", &mut kept);
-        let (controls, _) = control_room(&kept, gap);
-        drop_unless(controls <= inner, "maximize", &mut kept);
+        if beside + room > inner {
+            controls.give_up("actions");
+        }
+        // Drop the others only while the remaining controls still do not fit.
+        for key in ["options", "maximize"] {
+            if controls.room(gap).0 > inner {
+                controls.give_up(key);
+            }
+        }
         // The icon and the title went before these, and stay away.
-        let lead_ok = dropped.iter().all(|control| control.key == "actions");
-        // Decide the icon after actions/options drop so narrow panels with
-        // wide actions still keep their icon and title.
-        let (controls, before) = control_room(&kept, gap);
-        let show_icon = lead_ok && has_icon && icon + before + controls <= inner;
+        let lead_ok = controls
+            .dropped
+            .iter()
+            .all(|control| control.key == "actions");
+        // Decide the icon after the controls so narrow panels with wide actions
+        // still keep their icon and title.
+        let (room, before) = controls.room(gap);
+        let show_icon = lead_ok && has_icon && icon + before + room <= inner;
         let lead = padding_x + if show_icon { icon + gap } else { 0.0 };
         let title_width = if lead_ok && (!has_icon || show_icon) {
-            (size.width() - lead - padding_x - controls - before).max(0.0)
+            (size.width() - lead - padding_x - room - before).max(0.0)
         } else {
             0.0
         };
         // A title too long for its room ends in an ellipsis; one with no room
         // at all is not shown, rather than drawn under the controls.
-        let fitted = m.fitted_text(
-            self.title.text(),
-            title_width,
-            TextStyle::Body,
-            TextOverflow::Ellipsis,
-        )?;
+        let fitted = m.fitted_text(title, title_width, TextStyle::Body, TextOverflow::Ellipsis)?;
         // With no room at all nothing is shown, which loses text only when
         // there is a title to lose.
         let shown_title = if title_width > 0.0 {
             fitted.shown().map(str::to_owned)
         } else {
-            (!self.title.text().is_empty()).then(String::new)
+            (!title.is_empty()).then(String::new)
         };
         self.title_shown.replace(shown_title);
         let text = fitted.into_layout();
         // Only shown controls contribute to header height, so a tall clipped
         // action does not inflate a narrow panel's header.
-        let height = kept
+        let height = controls
+            .kept
             .iter()
             .map(|control| control.size.height())
             .fold(
@@ -676,19 +693,19 @@ impl Component for Panel {
                 f32::max,
             )
             .min(size.height());
-        let centered = |control: &HeaderControl| centered(height, control.size.height());
-        for control in &dropped {
+        for control in &controls.dropped {
             // A part given up keeps its measured box with nothing of it
             // visible: a visible child must be placed, an empty box
             // would be an empty hit area, and a control clipped away
             // entirely is no Tab stop and takes no pointer.
-            let y = centered(control);
+            let y = centered(height, control.size.height());
             let area = rect(0.0, y, control.size.width(), control.size.height())?;
             cx.place_clipped(control.index, area, rect(0.0, y, 0.0, 0.0)?)?;
         }
         let mut x = size.width() - padding_x.min(size.width());
-        for control in kept.iter().rev() {
-            let (y, tall) = (centered(control), control.size.height().min(height));
+        for control in controls.kept.iter().rev() {
+            let y = centered(height, control.size.height());
+            let tall = control.size.height().min(height);
             x -= control.size.width();
             let area = rect(x, y, control.size.width(), tall)?;
             let clip = area.intersection(rect(0.0, y, size.width(), tall)?);
@@ -723,9 +740,9 @@ impl Component for Panel {
             icon: show_icon
                 .then(|| Rect::new(padding_x, (height - side) / 2.0, side, side))
                 .transpose()?,
-            actions: kept.iter().any(|control| control.key == "actions"),
-            options: kept.iter().any(|control| control.key == "options"),
-            maximize: kept.iter().any(|control| control.key == "maximize"),
+            actions: controls.keeps("actions"),
+            options: controls.keeps("options"),
+            maximize: controls.keeps("maximize"),
         });
         *self.text.borrow_mut() = Some(text);
         Ok(())
@@ -797,14 +814,12 @@ impl Component for Panel {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keyboard.control_key(event);
+        let escape = keyboard.control_key(event) == KeyCode::Escape
+            && event.transition == KeyTransition::Pressed;
         if self.yielded() {
             cx.release_pointer();
         }
-        if control == KeyCode::Escape
-            && event.transition == KeyTransition::Pressed
-            && self.drag.is_some()
-        {
+        if escape && self.drag.is_some() {
             self.cancel_drag(cx);
             return Ok(InputOutcome::Handled);
         }
@@ -821,7 +836,7 @@ impl Component for Panel {
             }
             return Ok(InputOutcome::Handled);
         }
-        if control != KeyCode::Escape || event.transition != KeyTransition::Pressed {
+        if !escape {
             return Ok(InputOutcome::Ignored);
         }
         // A panel in its own native window has no center beside it, and a
@@ -835,14 +850,11 @@ impl Component for Panel {
         if alone {
             return Ok(InputOutcome::Ignored);
         }
-        let center = model.borrow().center.clone();
-        match center {
-            Some(center) => {
-                cx.request_focus_within(&center)?;
-                Ok(InputOutcome::Handled)
-            }
-            None => Ok(InputOutcome::Ignored),
-        }
+        let Some(center) = model.borrow().center.clone() else {
+            return Ok(InputOutcome::Ignored);
+        };
+        cx.request_focus_within(&center)?;
+        Ok(InputOutcome::Handled)
     }
     fn inspect(&self) -> ComponentDetails {
         let allowed = self.toggles.get().unwrap_or(false);

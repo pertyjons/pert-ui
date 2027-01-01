@@ -35,7 +35,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 10. Layout | `widgets` — `layout/` | open |
 | 11. Collections | `widgets` — `collections/` | open |
 | 12. Overlays | `widgets` — `overlays/` | done |
-| 13. Windows | `widgets` — `windows/` | open |
+| 13. Windows | `widgets` — `windows/` | done |
 | 14. Files and navigation | `widgets` — `files/`, `navigation/` | done |
 | 15. Extras | `extras` | done |
 | 16. Applications | `apps/` | open |
@@ -130,6 +130,14 @@ random input over 17 overlays gave the same drawing, inspection, focus and callb
 Codex found that an empty toast stack no longer depended on two theme metrics, so a
 change of them would not have ended a gesture as before; the metrics are read without
 toasts again.
+
+**13.** Describing the tool windows again, arranging them and following their
+requests were long functions and are split by step. A panel's header gave up its controls
+in a closure with four copies of the same width. The workspace document was written in
+the layout and read in a file of its own; both are in that file now. 111 runs of 120
+random steps gave the same drawing, inspection and reported changes before the document
+was moved, and the workspace tests pass after it. Both reviewers approved it, and Codex
+corrected two comments.
 
 **14.** Creating a file dialog was one function of 230 lines and is split by the
 signals it derives. Arranging the dialog and decoding its stored memory are split, and

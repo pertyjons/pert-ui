@@ -118,33 +118,34 @@ impl ToolWindowController {
     ) -> Result<ReadSignal<bool>, RuntimeError> {
         let key = key.into();
         let owner_settings = owner.ui_settings();
-        let signal = {
-            let mut slot = self.expanded.borrow_mut();
-            if let Some(existing) = slot.as_ref() {
+        let signal = match self.observer() {
+            Some(existing) => {
                 check_same_runtime(&existing.ui_settings(), &owner_settings)?;
-                existing.clone()
-            } else {
-                let initial = if let Some(link) = self.link.borrow().upgrade() {
-                    let model = link.model();
-                    let model = model.borrow();
-                    if let Some(revision) = &model.revision {
-                        check_same_runtime(&revision.ui_settings(), &owner_settings)?;
-                    } else {
-                        let _ = owner_settings.zoom_binding()?;
-                    }
-                    model.expanded_keys()
-                } else {
-                    let _ = owner_settings.zoom_binding()?;
-                    BTreeSet::new()
-                };
-                let signal = owner.signal(initial);
-                *slot = Some(signal.clone());
+                existing
+            }
+            None => {
+                let signal = owner.signal(self.expanded_now(&owner_settings)?);
+                self.expanded.replace(Some(signal.clone()));
                 signal
             }
         };
         signal
             .read_only()
             .map(move |expanded| expanded.contains(&key))
+    }
+    /// The tool windows expanded now, or none while detached, for a first
+    /// observer in `owner`'s runtime.
+    fn expanded_now(&self, owner: &UiSettings) -> Result<BTreeSet<String>, RuntimeError> {
+        // Fails once that runtime has shut down.
+        let _ = owner.zoom_binding()?;
+        let Ok(model) = self.model() else {
+            return Ok(BTreeSet::new());
+        };
+        let model = model.borrow();
+        if let Some(revision) = &model.revision {
+            check_same_runtime(&revision.ui_settings(), owner)?;
+        }
+        Ok(model.expanded_keys())
     }
     fn model(&self) -> Result<Rc<RefCell<Model>>, RuntimeError> {
         self.link

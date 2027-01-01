@@ -60,51 +60,20 @@ impl WindowTitles {
         cx: &mut UpdateContext,
         views: impl IntoIterator<Item = (String, NativeWindowId, String)>,
     ) -> Result<bool, RuntimeError> {
-        if std::mem::take(&mut self.retry) {
-            self.hold_until = Some(cx.now().saturating_add(FULL_QUEUE_RETRY));
-        }
-        // Every update replaces the component's wake, so one that comes
-        // while holding asks for the rest of the delay again.
-        let holding = match self.hold_until {
-            Some(until) if cx.now() < until => {
-                cx.wake_after(until - cx.now())?;
-                true
-            }
-            _ => {
-                self.hold_until = None;
-                false
-            }
-        };
+        let holding = self.holds(cx)?;
         let mut listed = BTreeSet::new();
         for (key, window, title) in views {
             listed.insert(key.clone());
             let shown = self
                 .shown
                 .entry(key.clone())
-                .and_modify(|shown| {
-                    if shown.window != window {
-                        // Another window under the key starts from its own
-                        // opening title.
-                        *shown = Shown::opened(&window);
-                    }
-                })
                 .or_insert_with(|| Shown::opened(&window));
-            if let Some(receipt) = &shown.receipt {
-                match cx.read_paint(&receipt.status_binding())? {
-                    // Dropped unfinished: ask again.
-                    PresentationStatus::Failed(WindowError::Cancelled) => {
-                        shown.title.clear();
-                        shown.receipt = None;
-                    }
-                    // Refused: the window shows something else, and this
-                    // title is not asked for again.
-                    PresentationStatus::Failed(_) => {
-                        shown.refused = Some(std::mem::take(&mut shown.title));
-                        shown.receipt = None;
-                    }
-                    _ => {}
-                }
+            if shown.window != window {
+                // Another window under the key starts from its own opening
+                // title.
+                *shown = Shown::opened(&window);
             }
+            shown.follow_request(cx)?;
             if holding
                 || title.trim().is_empty()
                 || shown.title == title
@@ -126,6 +95,23 @@ impl WindowTitles {
         self.shown.retain(|key, _| listed.contains(key));
         self.pending.retain(|(key, ..)| listed.contains(key));
         Ok(!self.pending.is_empty())
+    }
+
+    /// Whether retitles wait out the delay after the request queue was full.
+    /// Every update replaces the component's wake, so one that comes meanwhile
+    /// asks for the rest of the delay again.
+    fn holds(&mut self, cx: &mut UpdateContext) -> Result<bool, RuntimeError> {
+        if std::mem::take(&mut self.retry) {
+            self.hold_until = Some(cx.now().saturating_add(FULL_QUEUE_RETRY));
+        }
+        if let Some(until) = self.hold_until
+            && cx.now() < until
+        {
+            cx.wake_after(until - cx.now())?;
+            return Ok(true);
+        }
+        self.hold_until = None;
+        Ok(false)
     }
 
     /// Requests the pending retitles, in the container's delivery. A window
@@ -175,5 +161,26 @@ impl Shown {
             receipt: None,
             refused: None,
         }
+    }
+    /// Notes how the last retitle request ended, if it failed.
+    fn follow_request(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let Some(receipt) = &self.receipt else {
+            return Ok(());
+        };
+        match cx.read_paint(&receipt.status_binding())? {
+            // Dropped unfinished: ask again.
+            PresentationStatus::Failed(WindowError::Cancelled) => {
+                self.title.clear();
+                self.receipt = None;
+            }
+            // Refused: the window shows something else, and this title is not
+            // asked for again.
+            PresentationStatus::Failed(_) => {
+                self.refused = Some(std::mem::take(&mut self.title));
+                self.receipt = None;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }

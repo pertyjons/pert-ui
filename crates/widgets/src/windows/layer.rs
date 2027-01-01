@@ -315,13 +315,8 @@ impl FloatingWindow {
     /// runtime shut down and `BorrowConflict` for a reentrant read of its
     /// status. Initial geometry writes no signal and is valid during update.
     /// Programmatic controller placement supersedes initial geometry.
-    pub fn fixed_size(mut self, size: Size) -> Result<Self, RuntimeError> {
-        self.state.live()?;
-        let mut initial = self.state.initial.get();
-        initial.size = Some(size);
-        self.state.initial.set(initial);
-        self.resizable = self.resizable.and(false);
-        Ok(self)
+    pub fn fixed_size(self, size: Size) -> Result<Self, RuntimeError> {
+        Ok(self.initial_size(size)?.resizable(false))
     }
     /// Supplies validated outer min/max bounds. Chrome minima may increase the
     /// minimum; an incompatible maximum fails layout with
@@ -538,6 +533,14 @@ impl FloatingWindow {
     /// description's own controller is never attached and reports
     /// [`WindowStatus::Closed`] once the description is dropped.
     pub fn into_element(mut self) -> Element {
+        // The title buttons act on whichever controller the mounted frame keeps;
+        // reconciliation points this at it.
+        let acted_on = Rc::new(RefCell::new(self.state.clone()));
+        let actions = if self.decorated {
+            self.title_actions(&acted_on)
+        } else {
+            Vec::new()
+        };
         let mut children = vec![
             Element::new(
                 "content",
@@ -547,95 +550,14 @@ impl FloatingWindow {
         ];
         let has_bar = self.decorated || self.drag_area.is_some();
         if has_bar {
-            children.push(
-                Element::new(
-                    "title",
-                    View::new(self.drag_area.take().unwrap_or_else(|| {
-                        Element::new(
-                            "label",
-                            WindowTitle {
-                                text: Caption::new(self.title.clone()),
-                                prepared: RefCell::new(None),
-                                shown: RefCell::new(None),
-                                size: Cell::new(Size::ZERO),
-                            },
-                        )
-                        .structural()
-                    })),
-                )
-                .structural(),
-            );
+            let bar = self.drag_area.take().unwrap_or_else(|| {
+                Element::new("label", WindowTitle::new(self.title.clone())).structural()
+            });
+            children.push(Element::new("title", View::new(bar)).structural());
         }
-        // The title buttons act on whichever controller the mounted frame keeps;
-        // reconciliation points this at it.
-        let chrome = Rc::new(RefCell::new(self.state.clone()));
-        if self.decorated {
-            let mut actions = if self.actions.is_empty() {
-                Vec::new()
-            } else {
-                vec![
-                    Element::new(
-                        "custom",
-                        Row::new(std::mem::take(&mut self.actions)).gap(Length::from(0)),
-                    )
-                    .structural(),
-                ]
-            };
-            if self.minimizable {
-                let chrome = chrome.clone();
-                let label = self.state.status.ui_settings().library_text(
-                    self.minimize_label.clone(),
-                    crate::StringRole::WindowMinimize,
-                );
-                actions.push(Element::new(
-                    "window-minimize",
-                    named_tooltip(
-                        Button::icon(Icon::Remove, label.clone(), move |_| {
-                            let state = chrome.borrow().clone();
-                            if state.status.get()? == WindowStatus::Minimized {
-                                state.restore()?;
-                            } else {
-                                state.minimize()?;
-                            }
-                            Ok(())
-                        })
-                        .frameless(),
-                        label,
-                    ),
-                ));
-            }
-            if self.closable {
-                let chrome = chrome.clone();
-                let mut action = self.close_request.take();
-                let label = self
-                    .state
-                    .status
-                    .ui_settings()
-                    .library_text(self.close_label.clone(), crate::StringRole::WindowClose);
-                actions.push(Element::new(
-                    "window-close",
-                    named_tooltip(
-                        Button::icon(Icon::Close, label.clone(), move |cx| {
-                            let decision = match &mut action {
-                                Some(action) => action(cx)?,
-                                None => WindowCloseAction::Close,
-                            };
-                            if decision == WindowCloseAction::Close {
-                                let state = chrome.borrow().clone();
-                                state.close()?;
-                            }
-                            Ok(())
-                        })
-                        .frameless(),
-                        label,
-                    ),
-                ));
-            }
-            if !actions.is_empty() {
-                children.push(
-                    Element::new("actions", Row::new(actions).gap(Length::from(0))).structural(),
-                );
-            }
+        if !actions.is_empty() {
+            children
+                .push(Element::new("actions", Row::new(actions).gap(Length::from(0))).structural());
         }
         let label = self.title.fixed().map(RichText::plain_text);
         let element = Element::new(
@@ -643,7 +565,7 @@ impl FloatingWindow {
             WindowFrame {
                 title: Caption::new(self.title),
                 state: Mounted(self.state),
-                chrome,
+                acted_on,
                 children,
                 decorated: self.decorated,
                 title_paint: self.title_paint,
@@ -670,6 +592,55 @@ impl FloatingWindow {
             Some(label) => element.with_label(label),
             None => element,
         }
+    }
+    /// The title bar's actions: the application's own, then the standard buttons,
+    /// which act on the controller `acted_on` holds.
+    fn title_actions(&mut self, acted_on: &Rc<RefCell<WindowController>>) -> Vec<Element> {
+        let mut actions = Vec::new();
+        if !self.actions.is_empty() {
+            let custom = Row::new(std::mem::take(&mut self.actions)).gap(Length::from(0));
+            actions.push(Element::new("custom", custom).structural());
+        }
+        let settings = self.state.status.ui_settings();
+        if self.minimizable {
+            let label =
+                settings.library_text(self.minimize_label.clone(), StringRole::WindowMinimize);
+            let acted_on = acted_on.clone();
+            let button = Button::icon(Icon::Remove, label.clone(), move |_| {
+                let state = acted_on.borrow().clone();
+                if state.status.get()? == WindowStatus::Minimized {
+                    state.restore()?;
+                } else {
+                    state.minimize()?;
+                }
+                Ok(())
+            });
+            actions.push(Element::new(
+                "window-minimize",
+                named_tooltip(button.frameless(), label),
+            ));
+        }
+        if self.closable {
+            let label = settings.library_text(self.close_label.clone(), StringRole::WindowClose);
+            let acted_on = acted_on.clone();
+            let mut request = self.close_request.take();
+            let button = Button::icon(Icon::Close, label.clone(), move |cx| {
+                let decision = match &mut request {
+                    Some(request) => request(cx)?,
+                    None => WindowCloseAction::Close,
+                };
+                if decision == WindowCloseAction::Close {
+                    let state = acted_on.borrow().clone();
+                    state.close()?;
+                }
+                Ok(())
+            });
+            actions.push(Element::new(
+                "window-close",
+                named_tooltip(button.frameless(), label),
+            ));
+        }
+        actions
     }
 }
 impl From<FloatingWindow> for Element {
@@ -783,7 +754,7 @@ struct WindowFrame {
     title: Caption,
     state: Mounted,
     /// The controller the title buttons of this description act on.
-    chrome: Rc<RefCell<WindowController>>,
+    acted_on: Rc<RefCell<WindowController>>,
     children: Vec<Element>,
     decorated: bool,
     title_paint: Option<Paint>,
@@ -855,6 +826,28 @@ impl WindowFrame {
         };
         self.allows(part) && permission.get().unwrap_or(false)
     }
+    /// Paints the title area's hover fill while the pointer is over it, unless the
+    /// application gave the title a paint. `bar` is the height of the bar with
+    /// its border, which the theme's paint spans.
+    fn paint_title_hover(&self, p: &mut Painter, g: Geometry, bar: f32) -> Result<(), DrawError> {
+        if self.title_paint.is_some() || self.hover != Some(FramePart::Title) {
+            return Ok(());
+        }
+        let area = Rect::new(0.0, 0.0, g.size.width(), bar)?;
+        let Some(overlay) = p.resolve_paint(PaintRole::FloatingTitleHover, area) else {
+            return Ok(());
+        };
+        let border = p.metric(MetricRole::BorderWidth);
+        let radius = p.metric(MetricRole::CornerRadius);
+        let corner = Corner::round(Length::new((radius - border).max(0.0))?);
+        let mut shape = Shape::RECTANGLE.with_corner(CornerPosition::TopLeft, corner);
+        // Round the top-right corner only when the title bar reaches the inner
+        // right edge (i.e. when no title-bar action buttons occupy it).
+        if g.title.x() + g.title.width() >= g.size.width() - border - 0.5 {
+            shape = shape.with_corner(CornerPosition::TopRight, corner);
+        }
+        p.fill_shape(g.title, shape, overlay)
+    }
     fn part_at(&self, point: Point) -> Option<FramePart> {
         let g = self.geometry.get()?;
         let parts = [(FramePart::Grip, g.grip), (FramePart::Title, g.title)];
@@ -919,8 +912,8 @@ impl Component for WindowFrame {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The new title buttons were adopted by the reconciled children; point
         // them at the controller this mounted window keeps.
-        *next.chrome.borrow_mut() = self.state.clone();
-        self.chrome = next.chrome;
+        *next.acted_on.borrow_mut() = self.state.clone();
+        self.acted_on = next.acted_on;
         // The frame does not draw the title, but its name follows it.
         let layout = self.title.reconcile(next.title)
             | adopt(&mut self.decorated, next.decorated)
@@ -933,38 +926,26 @@ impl Component for WindowFrame {
         self.report.reconcile(next.report, committed);
         invalidation(layout, adopt(&mut self.title_paint, next.title_paint))
     }
-    fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
+    fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
         let placement = self.state.current_placement()?;
         let minimized = self.state.status.get()? == WindowStatus::Minimized;
-        let mut state = crate::ViewState::new("floating-window")?
-            .with(
-                "x",
-                crate::WorkspaceValue::number(f64::from(placement.position.x()))?,
-            )?
-            .with(
-                "y",
-                crate::WorkspaceValue::number(f64::from(placement.position.y()))?,
-            )?
-            .with("minimized", crate::WorkspaceValue::flag(minimized))?;
+        let number = |value: f32| WorkspaceValue::number(f64::from(value));
+        let mut state = ViewState::new("floating-window")?
+            .with("x", number(placement.position.x())?)?
+            .with("y", number(placement.position.y())?)?
+            .with("minimized", WorkspaceValue::flag(minimized))?;
         // A window that never left its described size has none of its own.
         if let Some(size) = placement.size {
             state = state
-                .with(
-                    "width",
-                    crate::WorkspaceValue::number(f64::from(size.width()))?,
-                )?
-                .with(
-                    "height",
-                    crate::WorkspaceValue::number(f64::from(size.height()))?,
-                )?;
+                .with("width", number(size.width())?)?
+                .with("height", number(size.height())?)?;
         }
         Ok(Some(state))
     }
     fn restore_workspace_state(
         &mut self,
-        state: &crate::ViewState,
-    ) -> Result<Invalidation, crate::RestoreRejection> {
-        use crate::RestoreRejection;
+        state: &ViewState,
+    ) -> Result<Invalidation, RestoreRejection> {
         state.expect_only(&["x", "y", "width", "height", "minimized"])?;
         if self.drag.is_some() {
             return Err(RestoreRejection::Busy);
@@ -1027,13 +1008,10 @@ impl Component for WindowFrame {
         self.status == WindowStatus::Open || key != "content"
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if self.title.source().is_bound() {
-            // The frame names the window; its bar child draws the title.
-            self.title
-                .update_nonblank(cx, || RuntimeError::EmptyWindowTitle)?;
-        } else if self.title.text().trim().is_empty() {
-            return Err(RuntimeError::EmptyWindowTitle);
-        }
+        self.check_description()?;
+        // The frame names the window; its bar child draws the title.
+        self.title
+            .update_nonblank(cx, || RuntimeError::EmptyWindowTitle)?;
         let status = cx.read(&self.state.status())?;
         let placement = cx
             .read(&self.state.placement)?
@@ -1085,26 +1063,19 @@ impl Component for WindowFrame {
         } else {
             0.0
         };
-        let minimum = Size::new(
-            self.limits
-                .minimum()
-                .width()
-                .max(actions.width() + 2.0 * border + title_minimum + gap),
-            if self.status == WindowStatus::Minimized {
-                header + 2.0 * border
-            } else {
-                self.limits
-                    .minimum()
-                    .height()
-                    .max(header + grip + 2.0 * border + 24.0)
-            },
-        )?;
-        let maximum = if self.status == WindowStatus::Minimized {
-            Constraints::new(self.limits.maximum().width(), Some(minimum.height()))?
-        } else {
-            self.limits.maximum()
-        };
-        Ok(SizeLimits::new(minimum, maximum)?)
+        let (minimum, maximum) = (self.limits.minimum(), self.limits.maximum());
+        let width = minimum
+            .width()
+            .max(actions.width() + 2.0 * border + title_minimum + gap);
+        if self.status == WindowStatus::Minimized {
+            let height = header + 2.0 * border;
+            return Ok(SizeLimits::new(
+                Size::new(width, height)?,
+                Constraints::new(maximum.width(), Some(height))?,
+            )?);
+        }
+        let height = minimum.height().max(header + grip + 2.0 * border + 24.0);
+        Ok(SizeLimits::new(Size::new(width, height)?, maximum)?)
     }
     fn measure(
         &self,
@@ -1192,30 +1163,7 @@ impl Component for WindowFrame {
         if self.decorated {
             let bar = g.title.y() + g.title.height();
             frame::paint_frame(p, g.size, bar, self.title_paint.clone())?;
-            if self.title_paint.is_none()
-                && self.hover == Some(FramePart::Title)
-                && let Some(overlay) = p.resolve_paint(
-                    PaintRole::FloatingTitleHover,
-                    Rect::new(0.0, 0.0, g.size.width(), bar)?,
-                )
-            {
-                let border = p.metric(MetricRole::BorderWidth);
-                let radius = p.metric(MetricRole::CornerRadius);
-                let inner_radius = Length::new((radius - border).max(0.0))?;
-                let mut hover_shape = Shape::RECTANGLE.with_corner(
-                    crate::CornerPosition::TopLeft,
-                    crate::Corner::round(inner_radius),
-                );
-                // Round the top-right corner only when the title bar reaches the
-                // inner right edge (i.e. when no title-bar action buttons occupy it).
-                if g.title.x() + g.title.width() >= g.size.width() - border - 0.5 {
-                    hover_shape = hover_shape.with_corner(
-                        crate::CornerPosition::TopRight,
-                        crate::Corner::round(inner_radius),
-                    );
-                }
-                p.fill_shape(g.title, hover_shape, overlay)?;
-            }
+            self.paint_title_hover(p, g, bar)?;
         }
         if self.hover == Some(FramePart::Grip) {
             frame::paint_grip_hover(p, g.grip)?;
@@ -1350,15 +1298,25 @@ impl Component for WindowFrame {
     }
 }
 
-// A one-line title ends in an ellipsis instead of growing chrome when
-// narrowed; the window's semantics keep the full title. Uses the same public
-// text and local drawing contract as an external component.
+/// A one-line title, which ends in an ellipsis instead of growing chrome when
+/// narrowed; the window's semantics keep the full title. Uses the same public
+/// text and local drawing contract as an external component.
 struct WindowTitle {
     text: Caption,
     prepared: RefCell<Option<TextLayout>>,
     /// The shown text while the title is truncated.
     shown: RefCell<Option<String>>,
     size: Cell<Size>,
+}
+impl WindowTitle {
+    fn new(title: TextSource) -> Self {
+        Self {
+            text: Caption::new(title),
+            prepared: RefCell::new(None),
+            shown: RefCell::new(None),
+            size: Cell::new(Size::ZERO),
+        }
+    }
 }
 impl Component for WindowTitle {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {

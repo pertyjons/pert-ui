@@ -1,14 +1,17 @@
-//! Restoring a tool window layout from its workspace document, in three
-//! steps: [`parse`] reads the document against the layout's tool windows
-//! and edges, [`validate`] checks the arrangement it describes as a whole,
-//! and [`apply`] writes it. Nothing changes until both checks passed.
-use super::model::{Arrangement, GroupSplit, Model, Window};
+//! A tool window layout's workspace document. [`save`] writes it. Restoring it
+//! takes three steps: [`parse`] reads the document against the layout's tool
+//! windows and edges, [`validate`] checks the arrangement it describes as a
+//! whole, and [`apply`] writes it. Nothing changes until both checks passed.
+use super::model::{Arrangement, GroupSplit, Model, PerEdge, Window};
 use super::{EdgeMode, StripeGroup, ToolEdge, ToolWindowChangeKind, ToolWindowMode};
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The fields of a floating frame, in the order of [`Rect::values`].
 const FRAME_FIELDS: [&str; 4] = ["float-x", "float-y", "float-width", "float-height"];
+
+/// A floating frame and the document numbers it came from.
+type Frame = (Rect, [f64; 4]);
 
 /// What a document asks of one tool window. A field the document leaves out
 /// is the tool window's described value, collapsed, and no chosen extent,
@@ -20,8 +23,7 @@ struct Target {
     expanded: bool,
     /// The extent and the document number it came from.
     extent: Option<(f32, f64)>,
-    /// The floating frame and the document numbers it came from.
-    frame: Option<(Rect, [f64; 4])>,
+    frame: Option<Frame>,
 }
 
 /// A workspace document read against a layout: one target per tool window,
@@ -30,8 +32,94 @@ pub(super) struct Document {
     targets: Vec<Target>,
     /// The split of each edge the document names; the others return to their
     /// described default (or equal split when undescribed).
-    splits: Vec<(ToolEdge, GroupSplit)>,
+    splits: PerEdge<Option<GroupSplit>>,
     names: Option<bool>,
+}
+
+/// The document that restores `model`'s arrangement. `names_bound` is whether
+/// the layout's names follow a binding, which a document then leaves out.
+pub(super) fn save(model: &Model, names_bound: bool) -> Result<ViewState, WorkspaceError> {
+    // One value of every tool window, by its key.
+    let every = |value: fn(&Window) -> Result<WorkspaceValue, WorkspaceError>| {
+        let entries = model
+            .windows
+            .iter()
+            .map(|window| Ok((window.key.clone(), value(window)?)));
+        WorkspaceValue::map(entries.collect::<Result<Vec<_>, WorkspaceError>>()?)
+    };
+    let mut extents = Vec::new();
+    for window in &model.windows {
+        if let Some(extent) = window.extent {
+            let number = match window.restored {
+                Some((value, document)) if value == extent => document,
+                _ => f64::from(extent),
+            };
+            extents.push((window.key.clone(), WorkspaceValue::number(number)?));
+        }
+    }
+    let order = (0..)
+        .zip(&model.windows)
+        .map(|(position, window)| (window.key.clone(), WorkspaceValue::integer(position)));
+    let mut state = ViewState::new("tool-windows")?
+        .with("expanded", every(|w| Ok(WorkspaceValue::flag(w.expanded)))?)?
+        .with("extents", WorkspaceValue::map(extents)?)?
+        .with("edges", every(|w| WorkspaceValue::text(w.edge.name()))?)?
+        .with("groups", every(|w| WorkspaceValue::text(w.group.name()))?)?
+        .with("order", WorkspaceValue::map(order)?)?
+        .with("overlay", every(|w| Ok(WorkspaceValue::flag(w.overlay)))?)?
+        .with("modes", every(|w| WorkspaceValue::text(w.mode.name()))?)?;
+    for (field, numbers) in FRAME_FIELDS.into_iter().zip(saved_frames(model)?) {
+        state = state.with(field, WorkspaceValue::map(numbers)?)?;
+    }
+    if !names_bound {
+        state = state.with("names", WorkspaceValue::flag(model.names))?;
+    }
+    let splits = saved_splits(model)?;
+    if !splits.is_empty() {
+        state = state.with("splits", WorkspaceValue::map(splits)?)?;
+    }
+    Ok(state)
+}
+
+/// The entries of a field that holds a map.
+type Entries = Vec<(String, WorkspaceValue)>;
+
+/// The floating frames, one list for each of [`FRAME_FIELDS`].
+fn saved_frames(model: &Model) -> Result<[Entries; 4], WorkspaceError> {
+    let mut frames: [Entries; 4] = Default::default();
+    for window in &model.windows {
+        let Some(frame) = window.floating else {
+            continue;
+        };
+        let numbers = match window.restored_floating {
+            Some((restored, numbers)) if restored == frame => numbers,
+            _ => frame.values().map(f64::from),
+        };
+        for (list, number) in frames.iter_mut().zip(numbers) {
+            list.push((window.key.clone(), WorkspaceValue::number(number)?));
+        }
+    }
+    Ok(frames)
+}
+
+/// The edges whose split was chosen; a document without the field restores
+/// each edge's described default (equal when undescribed).
+fn saved_splits(model: &Model) -> Result<Entries, WorkspaceError> {
+    let mut splits = Vec::new();
+    for edge in ToolEdge::ALL {
+        // An edge a re-description emptied keeps its split for when it
+        // holds panels again, and writes none a restore would reject.
+        if *model.edges.get(edge) == EdgeMode::None {
+            continue;
+        }
+        if let Some(split) = model.split.get(edge) {
+            let number = split
+                .restored
+                .unwrap_or_else(|| f64::from(split.share.get()));
+            splits.push((edge.name().to_owned(), WorkspaceValue::number(number)?));
+        }
+    }
+    Ok(splits)
 }
 
 fn value(field: &str) -> RestoreRejection {
@@ -69,6 +157,75 @@ fn number(entry: &WorkspaceValue) -> Option<f64> {
     entry.as_number().or_else(integer)
 }
 
+/// The splits a document gives edges that hold panels.
+fn splits(
+    state: &ViewState,
+    model: &Model,
+) -> Result<PerEdge<Option<GroupSplit>>, RestoreRejection> {
+    let mut splits = PerEdge::default();
+    for (name, entry) in optional(state, "splits")?.into_iter().flatten() {
+        let edge =
+            ToolEdge::from_name(name).ok_or_else(|| RestoreRejection::Unresolved(name.clone()))?;
+        let number = entry.as_number().ok_or_else(|| value("splits"))?;
+        // The document's own number is checked too, since the conversion can
+        // round one into range.
+        let share = NormalizedValue::try_from(number as f32)
+            .ok()
+            .filter(|_| (0.0..=1.0).contains(&number))
+            .ok_or_else(|| out_of_range("splits"))?;
+        if *model.edges.get(edge) == EdgeMode::None {
+            return Err(out_of_range("splits"));
+        }
+        let restored = Some(number);
+        *splits.get_mut(edge) = Some(GroupSplit { share, restored });
+    }
+    Ok(splits)
+}
+
+/// The floating frames a document gives tool windows, each with the index of
+/// its tool window. A frame needs all four numbers; a tool window the fields
+/// leave out gets the default frame.
+fn frames(
+    state: &ViewState,
+    index: &BTreeMap<&str, usize>,
+) -> Result<Vec<(usize, Frame)>, RestoreRejection> {
+    let given = FRAME_FIELDS.map(|field| state.get(field).is_some());
+    if !given.contains(&true) {
+        return Ok(Vec::new());
+    }
+    if given.contains(&false) {
+        return Err(value(FRAME_FIELDS[0]));
+    }
+    let maps = FRAME_FIELDS
+        .iter()
+        .map(|field| state.map(field))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut frames = Vec::new();
+    for key in maps[0].keys() {
+        let target = known(index, key)?;
+        let mut numbers = [0.0f64; 4];
+        for ((number, map), field) in numbers.iter_mut().zip(&maps).zip(FRAME_FIELDS) {
+            let entry = map.get(key).ok_or_else(|| value(field))?;
+            *number = self::number(entry).ok_or_else(|| value(field))?;
+            let side = *number as f32;
+            let extent = matches!(field, "float-width" | "float-height");
+            if !side.is_finite() || extent && side <= 0.0 {
+                return Err(out_of_range(field));
+            }
+        }
+        let [x, y, width, height] = numbers.map(|number| number as f32);
+        let frame = Rect::new(x, y, width, height).map_err(|_| out_of_range(FRAME_FIELDS[0]))?;
+        frames.push((target, (frame, numbers)));
+    }
+    for map in &maps[1..] {
+        if let Some(extra) = map.keys().find(|key| !maps[0].contains_key(*key)) {
+            known(index, extra)?;
+            return Err(value(FRAME_FIELDS[0]));
+        }
+    }
+    Ok(frames)
+}
+
 /// Reads `state` against `model`'s tool windows and edges.
 ///
 /// The document describes the whole arrangement: `expanded` and `extents`
@@ -97,28 +254,7 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
         "float-height",
         "splits",
     ])?;
-    let mut splits = Vec::new();
-    if state.get("splits").is_some() {
-        for (name, entry) in state.map("splits")? {
-            let edge = ToolEdge::from_name(name)
-                .ok_or_else(|| RestoreRejection::Unresolved(name.clone()))?;
-            let number = entry.as_number().ok_or_else(|| value("splits"))?;
-            let share = NormalizedValue::try_from(number as f32)
-                .ok()
-                .filter(|_| number.is_finite() && (0.0..=1.0).contains(&number))
-                .ok_or_else(|| out_of_range("splits"))?;
-            if *model.edges.get(edge) == EdgeMode::None {
-                return Err(out_of_range("splits"));
-            }
-            splits.push((
-                edge,
-                GroupSplit {
-                    share,
-                    restored: Some(number),
-                },
-            ));
-        }
-    }
+    let splits = splits(state, model)?;
     let index: BTreeMap<&str, usize> = model
         .windows
         .iter()
@@ -176,44 +312,8 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
             .and_then(ToolWindowMode::from_name)
             .ok_or_else(|| value("modes"))?;
     }
-    // A floating frame needs all four numbers; a tool window the fields
-    // leave out gets the default frame.
-    let given = FRAME_FIELDS.map(|field| state.get(field).is_some());
-    if given.contains(&true) {
-        if given.contains(&false) {
-            return Err(value(FRAME_FIELDS[0]));
-        }
-        let maps = FRAME_FIELDS
-            .iter()
-            .map(|field| state.map(field))
-            .collect::<Result<Vec<_>, _>>()?;
-        for key in maps[0].keys() {
-            let target = known(&index, key)?;
-            let mut numbers = [0.0f64; 4];
-            for ((number, map), field) in numbers.iter_mut().zip(&maps).zip(FRAME_FIELDS) {
-                let entry = map.get(key).ok_or_else(|| value(field))?;
-                *number = self::number(entry).ok_or_else(|| value(field))?;
-                let extent = matches!(field, "float-width" | "float-height");
-                if !number.is_finite()
-                    || !(*number as f32).is_finite()
-                    || (extent && (*number <= 0.0 || (*number as f32) <= 0.0))
-                {
-                    return Err(out_of_range(field));
-                }
-            }
-            let [x, y, width, height] = numbers.map(|number| number as f32);
-            let frame = Rect::new(x, y, width, height)
-                .ok()
-                .filter(|frame| frame.values().iter().all(|side| side.is_finite()))
-                .ok_or_else(|| out_of_range(FRAME_FIELDS[0]))?;
-            targets[target].frame = Some((frame, numbers));
-        }
-        for map in &maps[1..] {
-            if let Some(extra) = map.keys().find(|key| !maps[0].contains_key(*key)) {
-                known(&index, extra)?;
-                return Err(value(FRAME_FIELDS[0]));
-            }
-        }
+    for (target, frame) in frames(state, &index)? {
+        targets[target].frame = Some(frame);
     }
     // These two are required.
     for entry in entries(Some(state.map("expanded")?), &index) {
@@ -223,13 +323,9 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
     for entry in entries(Some(state.map("extents")?), &index) {
         let (target, entry) = entry?;
         let number = number(entry).ok_or_else(|| value("extents"))?;
-        // Checked before the conversion, which would turn a tiny negative
-        // number into -0.0.
-        if !number.is_finite() || number < 0.0 {
-            return Err(out_of_range("extents"));
-        }
         let extent = number as f32;
-        if !extent.is_finite() {
+        // The conversion would turn a tiny negative number into -0.0.
+        if number < 0.0 || !extent.is_finite() {
             return Err(out_of_range("extents"));
         }
         targets[target].extent = Some((extent, number));
@@ -322,10 +418,7 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
     // has after the restore.
     let mut split_changes = Vec::new();
     for edge in ToolEdge::ALL {
-        let next = splits
-            .iter()
-            .find(|(named, _)| *named == edge)
-            .map(|(_, split)| *split);
+        let next = *splits.get(edge);
         if model.split_share(edge) != next.map(|split| split.share) {
             split_changes.push(edge);
         }
@@ -333,8 +426,6 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
     }
     let mut changes = Vec::new();
     let mut geometry = Vec::new();
-    let mut return_focus = false;
-    let focused = model.focused_panel.clone();
     for (window, target) in model.windows.iter_mut().zip(&targets) {
         let (old, was_expanded) = (window.arrangement(), window.expanded);
         let (new, described) = (target.arrangement, window.described);
@@ -361,14 +452,14 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
         }
         if was_expanded != window.expanded {
             window.focus_entered = false;
-            return_focus |= !window.expanded && focused.as_deref() == Some(window.key.as_str());
+            model.return_focus |=
+                !window.expanded && model.focused_panel.as_deref() == Some(window.key.as_str());
             changes.push((window.key.clone(), ToolWindowChangeKind::Expansion));
         }
         if before_geom != (window.extent, window.floating) {
             geometry.push(window.key.clone());
         }
     }
-    model.return_focus |= return_focus;
     // Preserve deterministic delivery: placement/mode changes, then
     // collapses before expansions, with each class in key order.
     let order = |(key, kind): &(String, ToolWindowChangeKind)| {
@@ -377,13 +468,8 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
             ToolWindowChangeKind::Mode
             | ToolWindowChangeKind::Geometry
             | ToolWindowChangeKind::Maximization => 1,
-            ToolWindowChangeKind::Expansion => {
-                if model.is_expanded(key) {
-                    3
-                } else {
-                    2
-                }
-            }
+            ToolWindowChangeKind::Expansion if model.is_expanded(key) => 3,
+            ToolWindowChangeKind::Expansion => 2,
         };
         (rank, key.clone())
     };

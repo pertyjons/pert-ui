@@ -521,7 +521,7 @@ impl Component for ContextOptions {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
-            let panel = cx.measure(0, Constraints::new(None, None)?)?;
+            let panel = cx.measure(0, Constraints::default())?;
             let at = self.request.at.get();
             cx.place(0, Rect::new(at.x(), at.y(), panel.width(), panel.height())?)?;
         }
@@ -605,8 +605,8 @@ impl Component for Options {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
-            let rect = Rect::new(0.0, 0.0, size.width(), size.height())?;
-            cx.place_clipped(0, rect, rect)?;
+            let area = Rect::from_size(size);
+            cx.place_clipped(0, area, area)?;
         }
         Ok(())
     }

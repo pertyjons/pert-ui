@@ -463,6 +463,11 @@ pub struct ToolWindow {
 }
 description_debug!(ToolWindow, key = |tool| tool.window.key.as_str());
 impl ToolWindow {
+    /// Combines `permission` into the tool window's permission for `capability`.
+    fn restrict(mut self, capability: Capability, permission: impl Into<Permission>) -> Self {
+        self.window.permissions.restrict(capability, permission);
+        self
+    }
     /// Creates a collapsed tool window on the left edge's start group.
     ///
     /// The title is a [`TextSource`]: fixed text, or a binding the stripe
@@ -532,22 +537,16 @@ impl ToolWindow {
     /// and floating, and move or resize its floating frame. It combines with
     /// [`ToolWindowLayout::floatable`] and the stricter wins. The default
     /// allows.
-    pub fn floatable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Float, permission);
-        self
+    pub fn floatable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Float, permission)
     }
     /// Restricts whether the user may open this tool window in its own native
     /// window and return it from there. It combines with
     /// [`ToolWindowLayout::detachable`] and the stricter wins. The default
     /// allows. It does not restrict the application: a description in window
     /// mode, or the controller, still opens the window.
-    pub fn detachable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Detach, permission);
-        self
+    pub fn detachable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Detach, permission)
     }
     /// Gives the panel's header a button, between its options menu and its hide
     /// button, that lets the tool window fill the layout for a while and then
@@ -600,41 +599,29 @@ impl ToolWindow {
     /// or stripe group, through its panel's options menu or by dragging its
     /// stripe button. It combines with [`ToolWindowLayout::movable`] and the
     /// stricter wins. The default allows.
-    pub fn movable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Move, permission);
-        self
+    pub fn movable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Move, permission)
     }
     /// Restricts whether the user may move this tool window to another
     /// position within its stripe group. It combines with
     /// [`ToolWindowLayout::reorderable`] and the stricter wins. The default
     /// allows.
-    pub fn reorderable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Reorder, permission);
-        self
+    pub fn reorderable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Reorder, permission)
     }
     /// Restricts whether the user may drag this tool window's stripe button.
     /// A drag also needs [`Self::movable`] to drop on another edge or group
     /// and [`Self::reorderable`] to drop elsewhere in its own group. It
     /// combines with [`ToolWindowLayout::draggable`] and the stricter wins.
     /// The default allows.
-    pub fn draggable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Drag, permission);
-        self
+    pub fn draggable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Drag, permission)
     }
     /// Restricts whether the user may switch this tool window between docked
     /// and overlay. It combines with [`ToolWindowLayout::overlayable`] and
     /// the stricter wins. The default allows.
-    pub fn overlayable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Overlay, permission);
-        self
+    pub fn overlayable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Overlay, permission)
     }
     /// Sets the icon its stripe button and panel header show. Without one,
     /// the stripe button shows the title.
@@ -683,21 +670,15 @@ impl ToolWindow {
     /// Restricts whether the user may resize this tool window's panel. It
     /// combines with the layout's [`ToolWindowLayout::resizable`] and the
     /// stricter wins; calls combine the same way. The default allows.
-    pub fn resizable(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Resize, permission);
-        self
+    pub fn resizable(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Resize, permission)
     }
     /// Restricts whether the user may expand and collapse this tool window,
     /// through its stripe button and its panel's hide button. It combines
     /// with the layout's [`ToolWindowLayout::toggles`] and the stricter wins.
     /// The application's own changes, through [`ToolWindowController`], a
     /// reveal or a workspace restore, are not restricted. The default allows.
-    pub fn toggles(mut self, permission: impl Into<Permission>) -> Self {
-        self.window
-            .permissions
-            .restrict(Capability::Toggle, permission);
-        self
+    pub fn toggles(self, permission: impl Into<Permission>) -> Self {
+        self.restrict(Capability::Toggle, permission)
     }
 }
