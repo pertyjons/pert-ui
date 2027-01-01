@@ -216,25 +216,28 @@ impl SliderRange {
                 next.end = round(self.end + d, digits).min(self.max);
             }
         }
-        // Subtracting a decimal gap can land a single representable
-        // value inside the forbidden interval (e.g. 1.0 - 0.1).
-        if next.end - next.start < self.gap {
-            // The two ULPs can differ by orders of magnitude. For a band
-            // try either endpoint, preserving the other and both scale limits.
-            let lower = next.start.next_down();
-            if part != Part::Handle(Endpoint::End)
-                && lower >= self.min
-                && next.end - lower >= self.gap
-            {
-                next.start = lower;
-            } else if part != Part::Handle(Endpoint::Start) && next.end < self.max {
-                next.end = next.end.next_up();
-            }
-        }
+        next.restore_gap(part);
         if next.start < self.min || next.end > self.max || next.end - next.start < self.gap {
             self
         } else {
             next
+        }
+    }
+    /// Subtracting a decimal gap can land a single representable value inside
+    /// the forbidden interval (e.g. 1.0 - 0.1). Moves an end of the `part` that
+    /// moved out again by that value.
+    fn restore_gap(&mut self, part: Part) {
+        if self.end - self.start >= self.gap {
+            return;
+        }
+        // The two ULPs can differ by orders of magnitude. For a band try either
+        // endpoint, preserving the other and both scale limits.
+        let lower = self.start.next_down();
+        if part != Part::Handle(Endpoint::End) && lower >= self.min && self.end - lower >= self.gap
+        {
+            self.start = lower;
+        } else if part != Part::Handle(Endpoint::Start) && self.end < self.max {
+            self.end = self.end.next_up();
         }
     }
 }
@@ -673,6 +676,7 @@ impl Component for RangeSlider {
             .source
             .read_only()
             .same_source(&next.source.read_only());
+        let renamed = !self.name.same_as(&next.name);
         let refresh = self.tip.is_visible() && (self.format.is_some() || next.format.is_some());
         self.format = next.format;
         self.on_change = next.on_change;
@@ -681,7 +685,7 @@ impl Component for RangeSlider {
         }
         if !refresh
             && !rebound
-            && self.name.same_as(&next.name)
+            && !renamed
             && self.permission.same_as(&next.permission)
             && self.editability.same_as(&next.editability)
         {
@@ -694,7 +698,7 @@ impl Component for RangeSlider {
             .any(|permission| permission.fixed() == Some(false));
         self.rebound |= rebound || denied;
         self.source = next.source;
-        if !self.name.same_as(&next.name) {
+        if renamed {
             // A binding shows nothing before its first read, so the last name stays.
             if !next.shown_name.trim().is_empty() {
                 self.shown_name = next.shown_name;

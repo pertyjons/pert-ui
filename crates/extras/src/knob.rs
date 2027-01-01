@@ -68,7 +68,6 @@ impl DragFace for Dial {
     }
     fn paint(&self, p: &mut Painter, state: DragFaceState) -> Result<(), DrawError> {
         let active = p.color(state.accent);
-        let control = state.bounds;
         let weight = self.stroke.map_or(
             match state.density {
                 Density::Compact | Density::Standard => 3.0,
@@ -76,110 +75,110 @@ impl DragFace for Dial {
             },
             Length::get,
         );
-        let [x, y, side, _] = [control.x(), control.y(), control.width(), control.height()];
+        let [x, y, side, _] = state.bounds.values();
         let clearance = crate::focus_clearance(p);
         let radius = side * 0.5 - clearance;
         let stroke = weight.min(radius * 0.22);
-        if stroke > 0.0 {
-            let center = Point::new(x + side * 0.5, y + side * 0.5)?;
-            let origin = match self.arc_origin {
-                ArcOrigin::Minimum => 0.0,
-                ArcOrigin::Default => state.default_position,
-            };
-            let n = state.position;
-            let at = |position: f32, fraction: f32| {
-                let angle = (KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * position).to_radians();
-                center.offset(
-                    radius * fraction * angle.cos(),
-                    radius * fraction * angle.sin(),
-                )
-            };
-            // An arc of the scale between two positions.
-            let arc = |p: &mut Painter, fraction: f32, ends: (f32, f32), width: f32, color| {
-                p.stroke_arc(
-                    center,
-                    Length::new(radius * fraction)?,
-                    KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * ends.0,
-                    KNOB_SWEEP_DEGREES * (ends.1 - ends.0),
-                    Length::new(width)?,
-                    color,
-                )
-            };
-            let disc = |p: &mut Painter, point: Point, r: f32, color| {
-                p.fill_ellipse(
-                    Rect::new(point.x() - r, point.y() - r, 2.0 * r, 2.0 * r)?,
-                    color,
-                )
-            };
-            let outline = p.color(ColorRole::Outline);
-            let rim = p.color(ColorRole::Muted);
-            let face = p.color(if state.hovered {
-                ColorRole::SurfaceHover
+        if stroke <= 0.0 {
+            return Ok(());
+        }
+        let center = Point::new(x + side * 0.5, y + side * 0.5)?;
+        let origin = match self.arc_origin {
+            ArcOrigin::Minimum => 0.0,
+            ArcOrigin::Default => state.default_position,
+        };
+        let n = state.position;
+        let at = |position: f32, fraction: f32| {
+            let angle = (KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * position).to_radians();
+            center.offset(
+                radius * fraction * angle.cos(),
+                radius * fraction * angle.sin(),
+            )
+        };
+        // An arc of the scale between two positions.
+        let arc = |p: &mut Painter, fraction: f32, ends: (f32, f32), width: f32, color| {
+            p.stroke_arc(
+                center,
+                Length::new(radius * fraction)?,
+                KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * ends.0,
+                KNOB_SWEEP_DEGREES * (ends.1 - ends.0),
+                Length::new(width)?,
+                color,
+            )
+        };
+        let disc = |p: &mut Painter, point: Point, r: f32, color| {
+            p.fill_ellipse(
+                Rect::new(point.x() - r, point.y() - r, 2.0 * r, 2.0 * r)?,
+                color,
+            )
+        };
+        let outline = p.color(ColorRole::Outline);
+        let rim = p.color(ColorRole::Muted);
+        let face = p.color(if state.hovered {
+            ColorRole::SurfaceHover
+        } else {
+            ColorRole::SurfaceContainer
+        });
+        let face_radius = radius
+            * if self.variant == KnobVariant::Bakelite {
+                0.74
             } else {
-                ColorRole::SurfaceContainer
-            });
-            let face_radius = radius
-                * if self.variant == KnobVariant::Bakelite {
-                    0.74
-                } else {
-                    0.67
-                };
-            disc(p, center, face_radius, rim)?;
-            disc(p, center, face_radius - stroke * 0.55, face)?;
-            // The marks around the scale, those the value has passed lit.
-            let steps = |count: u8| (0..=count).map(move |i| (i, f32::from(i) / f32::from(count)));
-            let lit = |t: f32| n != origin && (origin.min(n)..=origin.max(n)).contains(&t);
-            let color = |t: f32| if lit(t) { active } else { outline };
-            let pointer = |p: &mut Painter, inner: f32| {
-                p.stroke_polyline(
-                    &[at(n, inner)?, at(n, 0.57)?],
-                    StrokeStyle::new(Length::new(stroke)?).with_cap(LineCap::Round),
-                    active,
-                )
+                0.67
             };
-            match self.variant {
-                KnobVariant::Orbit => {
-                    arc(p, 0.82, (0.0, 1.0), stroke * 0.45, outline)?;
-                    arc(p, 0.82, (n.min(origin), n.max(origin)), stroke, active)?;
-                    disc(p, at(n, 0.82)?, stroke.min(radius * 0.17), active)?;
-                }
-                KnobVariant::Diode => {
-                    for (_, t) in steps(18) {
-                        let r = stroke * if lit(t) { 0.52 } else { 0.35 };
-                        disc(p, at(t, 0.86)?, r.min(radius * 0.082), color(t))?;
-                    }
-                    pointer(p, 0.20)?;
-                }
-                KnobVariant::Bakelite => {
-                    for (i, t) in steps(20) {
-                        let outer = if i % 5 == 0 { 0.98 } else { 0.92 };
-                        let width = stroke * if lit(t) { 0.66 } else { 0.40 };
-                        p.stroke_polyline(
-                            &[at(t, 0.81)?, at(t, outer)?],
-                            StrokeStyle::new(Length::new(width)?),
-                            color(t),
-                        )?;
-                    }
-                    pointer(p, 0.08)?;
-                }
+        disc(p, center, face_radius, rim)?;
+        disc(p, center, face_radius - stroke * 0.55, face)?;
+        // The marks around the scale, those the value has passed lit.
+        let steps = |count: u8| (0..=count).map(move |i| (i, f32::from(i) / f32::from(count)));
+        let lit = |t: f32| n != origin && (origin.min(n)..=origin.max(n)).contains(&t);
+        let color = |t: f32| if lit(t) { active } else { outline };
+        let pointer = |p: &mut Painter, inner: f32| {
+            p.stroke_polyline(
+                &[at(n, inner)?, at(n, 0.57)?],
+                StrokeStyle::new(Length::new(stroke)?).with_cap(LineCap::Round),
+                active,
+            )
+        };
+        match self.variant {
+            KnobVariant::Orbit => {
+                arc(p, 0.82, (0.0, 1.0), stroke * 0.45, outline)?;
+                arc(p, 0.82, (n.min(origin), n.max(origin)), stroke, active)?;
+                disc(p, at(n, 0.82)?, stroke.min(radius * 0.17), active)?;
             }
-            if let Some((lo, hi)) = self.working_range {
-                let info = p.color(crate::mark_role(&state, ColorRole::Info));
-                arc(p, 0.62, (lo.get(), hi.get()), stroke * 0.55, info)?;
+            KnobVariant::Diode => {
+                for (_, t) in steps(18) {
+                    let r = stroke * if lit(t) { 0.52 } else { 0.35 };
+                    disc(p, at(t, 0.86)?, r.min(radius * 0.082), color(t))?;
+                }
+                pointer(p, 0.20)?;
             }
-            if let Some((n, role)) = crate::effective_mark(self.show_effective, &state) {
-                let effective = p.color(role);
-                disc(p, at(n.get(), 0.39)?, stroke.min(radius * 0.12), effective)?;
-            }
-            for mark in &self.markers {
-                p.stroke_polyline(
-                    &[at(mark.get(), 0.62)?, at(mark.get(), 0.98)?],
-                    StrokeStyle::new(Length::new(stroke.min(2.0))?),
-                    p.color(crate::mark_role(&state, ColorRole::OnSurface)),
-                )?;
+            KnobVariant::Bakelite => {
+                for (i, t) in steps(20) {
+                    let outer = if i % 5 == 0 { 0.98 } else { 0.92 };
+                    let width = stroke * if lit(t) { 0.66 } else { 0.40 };
+                    p.stroke_polyline(
+                        &[at(t, 0.81)?, at(t, outer)?],
+                        StrokeStyle::new(Length::new(width)?),
+                        color(t),
+                    )?;
+                }
+                pointer(p, 0.08)?;
             }
         }
-
+        if let Some((lo, hi)) = self.working_range {
+            let info = p.color(crate::mark_role(&state, ColorRole::Info));
+            arc(p, 0.62, (lo.get(), hi.get()), stroke * 0.55, info)?;
+        }
+        if let Some((n, role)) = crate::effective_mark(self.show_effective, &state) {
+            let effective = p.color(role);
+            disc(p, at(n.get(), 0.39)?, stroke.min(radius * 0.12), effective)?;
+        }
+        for mark in &self.markers {
+            p.stroke_polyline(
+                &[at(mark.get(), 0.62)?, at(mark.get(), 0.98)?],
+                StrokeStyle::new(Length::new(stroke.min(2.0))?),
+                p.color(crate::mark_role(&state, ColorRole::OnSurface)),
+            )?;
+        }
         Ok(())
     }
 }

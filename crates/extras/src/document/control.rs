@@ -1,5 +1,5 @@
 //! Shared document viewport and editor event handling.
-use super::{ChangeKind, TextChange, TextDocument, heights::Heights};
+use super::{ChangeKind, DocumentRevision, TextChange, TextDocument, heights::Heights};
 use pert_ui::*;
 use std::num::NonZeroU8;
 use std::{cell::RefCell, collections::VecDeque, fmt, ops::Range, rc::Rc};
@@ -7,6 +7,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 type SelectionCallback =
     Box<dyn FnMut(DocumentSelection, &TextDocument, ChangeOrigin) -> Result<(), RuntimeError>>;
+
+/// What an observer of the selection was last told.
+type Reported = (DocumentRevision, usize, usize, CaretAffinity);
 
 type Callback = Box<dyn FnMut(&TextChange, &TextDocument) -> Result<(), RuntimeError>>;
 
@@ -239,6 +242,13 @@ impl Row {
     fn bottom(&self) -> f32 {
         self.y + line_height(&self.layout)
     }
+    /// The part of a range of the document that lies in this paragraph.
+    fn part_of(&self, range: &Range<usize>) -> Result<TextSelection, RuntimeError> {
+        let local = |at: usize| at.saturating_sub(self.start).min(self.len);
+        Ok(self
+            .layout
+            .selection(local(range.start), local(range.end))?)
+    }
 }
 /// What a paragraph takes in the view. Every paragraph moves the next one.
 fn line_height(layout: &ParagraphLayout) -> f32 {
@@ -393,7 +403,7 @@ struct Control {
     callback: Option<Callback>,
     observer: Option<SelectionCallback>,
     notifier: Option<Notifier>,
-    reported: Option<(super::DocumentRevision, usize, usize, CaretAffinity)>,
+    reported: Option<Reported>,
     origin: ChangeOrigin,
     doc: Option<TextDocument>,
     selection: Selection,
@@ -423,6 +433,57 @@ fn direction(doc: &TextDocument, i: usize) -> ParagraphDirection {
     doc.tree
         .direction(i)
         .unwrap_or(ParagraphDirection::LeftToRight)
+}
+
+/// Lays out a document's paragraphs as one arrangement shows them.
+struct Paragraphs<'a> {
+    cx: &'a MeasureContext<'a>,
+    doc: &'a TextDocument,
+    wrap: Option<f32>,
+    style: TextStyle,
+}
+impl Paragraphs<'_> {
+    fn build(&self, index: usize) -> Result<ParagraphLayout, RuntimeError> {
+        let text = self.doc.tree.line(index);
+        let direction = direction(self.doc, index);
+        self.cx.paragraph(text, self.wrap, self.style, direction)
+    }
+    /// The paragraph at `index`, whose height replaces the estimate.
+    fn measured(
+        &self,
+        heights: &mut Heights,
+        index: usize,
+    ) -> Result<ParagraphLayout, RuntimeError> {
+        let layout = self.build(index)?;
+        heights.set(index, line_height(&layout).into());
+        Ok(layout)
+    }
+    /// Where to scroll to have the top of the paragraph at `index` this far
+    /// below the top of the view. That can land below many unmeasured wrapped
+    /// paragraphs, so those that fill the distance are measured, backwards.
+    fn anchored(
+        &self,
+        heights: &mut Heights,
+        index: usize,
+        offset: f64,
+    ) -> Result<f64, RuntimeError> {
+        let mut needed = offset;
+        let mut i = index;
+        while needed > 0. && i > 0 {
+            i -= 1;
+            let layout = self.measured(heights, i)?;
+            needed -= f64::from(line_height(&layout));
+        }
+        Ok(heights.top(index) - offset)
+    }
+}
+
+/// A visual line that keeps its place on the screen in a reflow.
+struct Anchor {
+    index: usize,
+    /// A byte of the paragraph that lies on the line.
+    byte: usize,
+    y: f32,
 }
 
 impl Control {
@@ -725,158 +786,87 @@ impl Control {
         }
         v.style = Some(self.style);
         v.font = font;
-        let (focus, byte) = doc.tree.locate(selection.focus);
-        let build = |i: usize| cx.paragraph(doc.tree.line(i), wrap, self.style, direction(doc, i));
-        // A reflow or jump can land below many unmeasured wrapped paragraphs.
-        // Measure backwards to preserve the anchor's screen position.
-        let anchored =
-            |heights: &mut Heights, index: usize, offset: f64| -> Result<f64, RuntimeError> {
-                let mut needed = offset;
-                let mut i = index;
-                while needed > 0. && i > 0 {
-                    i -= 1;
-                    let h = line_height(&build(i)?).into();
-                    heights.set(i, h);
-                    needed -= h;
-                }
-                Ok(heights.top(index) - offset)
-            };
+        let paragraphs = Paragraphs {
+            cx,
+            doc,
+            wrap,
+            style: self.style,
+        };
         if reflow {
-            // Keep the visual line containing the old anchor at its screen
-            // position. An offscreen selection must not pull the view back.
-            let anchor = if v.reveal || v.heights.estimate == 0. {
-                None
-            } else if let Some(caret) = v
-                .caret
-                .filter(|c| c.y() < v.size.height() && c.y() + c.height() > 0.)
-            {
-                Some((focus, byte, caret.y()))
-            } else if let Some(row) = v.rows.iter().find(|r| r.bottom() > 0.) {
-                let hit = row.layout.at_point(Point::new(v.left, (-row.y).max(0.))?);
-                let local =
-                    row.layout
-                        .moved(hit, TextMovement::LineStart, SelectionExtension::Collapse);
-                Some((
-                    row.index,
-                    local.focus_byte(),
-                    row.y + row.layout.caret(local)?.y(),
-                ))
-            } else {
-                None
-            };
-            v.heights = Heights::default();
-            v.heights.estimate = unit.into();
-            v.width = wrap;
-            if let Some((i, at, screen_y)) = anchor {
-                let layout = build(i)?;
-                v.heights.set(i, line_height(&layout).into());
-                let caret = layout.caret(layout.at_byte(at, CaretAffinity::Downstream)?)?;
-                v.scroll = anchored(&mut v.heights, i, f64::from(screen_y - caret.y()))?;
-            }
+            v.reflow(&paragraphs, selection.focus, unit)?;
         }
         v.size = size;
         v.rows.clear();
         v.caret = None;
-        let count = doc.paragraph_count();
-        let height = f64::from(size.height());
         let selection = if self.composition.is_some() && self.projection().is_none() {
             Selection::caret(selection.range().start)
         } else {
             selection
         };
-        let (focus, byte) = doc.tree.locate(selection.focus);
         let revealed = v.reveal;
         let to_end = std::mem::take(&mut v.to_end) && !revealed;
-        if v.reveal {
-            let mut anchor = None;
-            if std::mem::take(&mut v.reveal_anchor) && !selection.is_empty() {
-                anchor = Some(Selection::caret(selection.anchor));
-                let i = doc.tree.locate(selection.anchor).0;
-                // Estimates between the ends could place the focus in view
-                // when it is not. Stop once they cannot both fit.
-                let mut measured = 0.;
-                let ends_at = (i.min(focus), i.max(focus));
-                for i in ends_at.0..=ends_at.1 {
-                    let h = f64::from(line_height(&build(i)?));
-                    v.heights.set(i, h);
-                    // An end may contribute as little as one visual line.
-                    if i != ends_at.0 && i != ends_at.1 {
-                        measured += h;
-                    }
-                    if measured > height {
-                        break;
-                    }
-                }
-            }
-            // The focus comes last and wins if both ends do not fit.
-            for end in anchor.into_iter().chain([selection]) {
-                let (index, at) = doc.tree.locate(end.focus);
-                let layout = build(index)?;
-                v.heights.set(index, line_height(&layout).into());
-                let caret = layout.caret(end.caret_in(&layout, at)?)?;
-                if let Some(composition) = &self.composition
-                    && let Some(old) = composition
-                        .committed
-                        .caret
-                        .filter(|c| c.y() >= 0. && c.y() < size.height())
-                {
-                    v.scroll =
-                        anchored(&mut v.heights, index, f64::from(old.y() - caret.y()))?.max(0.);
-                }
-                let y = v.heights.top(index) + f64::from(caret.y());
-                let bottom = y + f64::from(caret.height());
-                if bottom > v.scroll + height {
-                    v.scroll = anchored(
-                        &mut v.heights,
-                        index,
-                        height - f64::from(caret.y() + caret.height()),
-                    )?;
-                } else {
-                    v.scroll = v.scroll.min(y);
-                }
-                v.left = v.left.min(caret.x()).max(caret.x() + 1. - width).max(0.);
-            }
+        if revealed {
+            let composed_at = self
+                .composition
+                .as_ref()
+                .and_then(|composition| composition.committed.caret)
+                .map(|caret| caret.y())
+                .filter(|y| (0. ..size.height()).contains(y));
+            v.show_selection(&paragraphs, selection, composed_at)?;
             v.reveal = false;
         }
-        // Estimates are one visual line each, so they can place the end of the
-        // document too high and pull the view up. Before the limit applies,
-        // measure the rows that fill the view, and at the real end the last
-        // rows, so that the view ends exactly there.
-        v.scroll = v.scroll.max(0.);
-        if to_end {
-            v.scroll = anchored(&mut v.heights, count, height)?.max(0.);
-        } else if v.scroll + height > v.heights.top(count) {
-            let mut i = v.heights.at(v.scroll, count);
-            while i < count && v.heights.top(i) < v.scroll + height {
-                v.heights.set(i, line_height(&build(i)?).into());
-                i += 1;
+        v.fill_view(&paragraphs, to_end)?;
+        let caret_above = self.build_rows(v, &paragraphs, selection, unit)?;
+        // A wider view can show more of the line than the old offset did.
+        if !self.wrap && !revealed && width > old_room {
+            let left = v.left.min(v.horizontal_limit());
+            if let Some(caret) = &mut v.caret {
+                *caret = caret.offset(v.left - left, 0.)?;
             }
-            if v.scroll + height > v.heights.top(count) {
-                v.scroll = anchored(&mut v.heights, count, height)?.max(0.);
-            }
+            v.left = left;
         }
-        let anchor = v.heights.at(v.scroll, count);
-        let mut y = (v.heights.top(anchor) - v.scroll) as f32;
-        let pad = size.height() * 0.5 + 2. * unit;
-        let mut first = anchor;
+        v.ime = Some(v.input_rect(caret_above, unit)?);
+        let mut suggestions = self.list.borrow_mut();
+        if let Some(list) = suggestions.as_mut()
+            && !list.arrange(cx, v, self.style)?
+        {
+            *suggestions = None;
+        }
+        Ok(())
+    }
+    /// Lays out the paragraphs in view and half a view on either side, and
+    /// finds the caret among them. Returns whether the caret is above them.
+    fn build_rows(
+        &self,
+        v: &mut ViewportState,
+        paragraphs: &Paragraphs<'_>,
+        selection: Selection,
+        unit: f32,
+    ) -> Result<bool, RuntimeError> {
+        let doc = paragraphs.doc;
+        let (focus, byte) = doc.tree.locate(selection.focus);
+        let count = doc.paragraph_count();
+        let pad = v.size.height() * 0.5 + 2. * unit;
+        let mut first = v.heights.at(v.scroll, count);
+        let mut y = (v.heights.top(first) - v.scroll) as f32;
         let mut above = Vec::new();
         while first > 0 && y > -pad {
             first -= 1;
-            let layout = build(first)?;
+            let layout = paragraphs.build(first)?;
             y -= line_height(&layout);
             above.push(layout);
         }
         let top = y;
         for i in first..count {
-            if y >= size.height() + pad {
+            if y >= v.size.height() + pad {
                 break;
             }
             let layout = match above.pop() {
-                Some(l) => l,
-                None => build(i)?,
+                Some(layout) => layout,
+                None => paragraphs.build(i)?,
             };
-            let h = line_height(&layout);
-            v.heights.set(i, h.into());
+            let height = line_height(&layout);
+            v.heights.set(i, height.into());
             if i == focus {
                 let caret = selection.caret_in(&layout, byte)?;
                 // Hanging spaces on a wrapped RTL line can extend left of
@@ -887,7 +877,7 @@ impl Control {
                 v.caret = Some(Rect::new(v.origin_x() + x, y + top, w, h)?);
             }
             let number = if v.gutter > 0. {
-                Some(self.plain(cx, &(i + 1).to_string())?)
+                Some(self.plain(paragraphs.cx, &(i + 1).to_string())?)
             } else {
                 None
             };
@@ -899,182 +889,330 @@ impl Control {
                 y,
                 layout,
             });
-            y += h;
+            y += height;
         }
-        // A wider view can show more of the line than the old offset did.
-        if !self.wrap && !revealed && width > old_room {
-            let left = v.left.min(v.horizontal_limit());
-            if let Some(caret) = &mut v.caret {
-                *caret = caret.offset(v.left - left, 0.)?;
-            }
-            v.left = left;
-        }
-        // Without a caret in sight, the input method's window opens at the edge
-        // the caret lies beyond.
-        let caret = match v.caret {
-            Some(caret) => caret,
-            None => Rect::new(
-                v.gutter,
-                if focus < first { 0. } else { size.height() },
-                1.,
-                unit,
-            )?,
-        };
-        let (w, h) = (caret.width().min(width), caret.height().min(size.height()));
-        v.ime = Some(Rect::new(
-            caret.x().clamp(v.gutter, v.gutter + width - w),
-            caret.y().clamp(0., size.height() - h),
-            w,
-            h,
-        )?);
         v.total = v.heights.top(count);
         v.scroll = (v.heights.top(first) - f64::from(top)).max(0.);
-        let mut suggestions = self.list.borrow_mut();
-        if let Some(list) = suggestions.as_mut()
-            && !list.arrange(cx, v, self.style)?
-        {
-            *suggestions = None;
-        }
-        Ok(())
+        Ok(focus < first)
     }
 
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let Some((doc, sel)) = self.shown() else {
+        let Some((doc, selection)) = self.shown() else {
             return Ok(());
         };
-        let v = self.view.borrow();
-        let right = v.content_right().max(0.);
-        let viewport = Rect::new(v.gutter, 0., v.text_width().max(0.), v.size.height())?;
-        let margin = Rect::new(0., 0., v.margin, v.size.height())?;
+        let v = &*self.view.borrow();
         let marks = self
             .decorations
             .as_ref()
             .filter(|batch| self.composition.is_none() && batch.matches(doc));
-        let fg = p.color(ColorRole::OnSurface);
+        let margin = Rect::new(0., 0., v.margin, v.size.height())?;
         if v.margin > 0. {
             p.fill_rect(margin, p.color(ColorRole::SurfaceContainer));
         }
-        let line_area = Rect::new(0., 0., right, v.size.height())?;
-        if let Some(marks) = marks {
-            for row in &v.rows {
-                if let Some(role) = marks.line_background(row.index) {
-                    let band = Rect::new(0., row.y, right, line_height(&row.layout))?
-                        .intersection(line_area);
-                    if !band.is_empty() {
-                        p.fill_rect(band, p.color(role));
-                    }
-                }
-            }
-        }
-        if self.caret_line
-            && let Some(c) = v.caret
-        {
-            let line = Rect::new(0., c.y(), right, c.height())?.intersection(line_area);
-            p.fill_rect(line, p.color(ColorRole::SurfaceHover));
-        }
+        self.paint_lines(p, v, marks)?;
         if v.margin > 0. {
-            let muted = p.color(ColorRole::Muted);
-            let overhang = self
-                .widest_number
-                .borrow()
-                .as_ref()
-                .map_or(0., |(_, size)| size[1]);
-            p.with_clip(margin, |p| -> Result<(), DrawError> {
-                for row in &v.rows {
-                    if let Some(number) = &row.number {
-                        let x = (v.margin - v.number_gap - number.size().width()).max(0.);
-                        if let Some(role) = marks.and_then(|m| m.gutter(row.index)) {
-                            let width = (x - overhang).clamp(0., 3.);
-                            let stripe = Rect::new(0., row.y, width, number.size().height())?
-                                .intersection(margin);
-                            if !stripe.is_empty() {
-                                p.fill_rect(stripe, p.color(role));
-                            }
-                        }
-                        number.paint(p, Point::new(x, row.y)?, margin, muted)?;
-                    }
-                }
-                Ok(())
-            })?;
+            p.with_clip(margin, |p| self.paint_numbers(p, v, margin, marks))?;
         }
-        let highlight = p.color(ColorRole::TextSelection);
+        let viewport = Rect::new(v.gutter, 0., v.text_width().max(0.), v.size.height())?;
         p.with_clip(viewport, |p| -> Result<(), DrawError> {
             for row in &v.rows {
-                let local = |at: usize| at.saturating_sub(row.start).min(row.len);
-                let r = sel.range();
-                let selected = row
-                    .layout
-                    .selection(local(r.start), local(r.end))
-                    .map_err(RuntimeError::from)?;
-                let origin = Point::new(v.origin_x(), row.y)?;
-                let mut boxes = if selected.byte_range().is_empty() {
-                    Vec::new()
-                } else {
-                    row.layout.rectangles(selected)?
-                };
-                if r.start <= row.start + row.len && r.end > row.start + row.len {
-                    let end = row.layout.caret(
-                        row.layout
-                            .selection(row.len, row.len)
-                            .map_err(RuntimeError::from)?,
-                    )?;
-                    let x = if direction(doc, row.index) == ParagraphDirection::RightToLeft {
-                        end.x() - v.space
-                    } else {
-                        end.x()
-                    };
-                    boxes.push(Rect::new(x, end.y(), v.space, end.height())?);
-                }
-                for b in &boxes {
-                    p.fill_rect(b.offset(v.origin_x(), row.y)?, highlight)
-                }
-                row.paint_text(p, origin, viewport, marks, selected.byte_range())?;
-                if let Some(projection) = self.projection() {
-                    let pre = row
-                        .layout
-                        .selection(local(projection.range.start), local(projection.range.end))
-                        .map_err(RuntimeError::from)?;
-                    for b in row.layout.rectangles(pre)? {
-                        p.fill_rect(
-                            Rect::new(
-                                b.x() + v.origin_x(),
-                                row.y + b.y() + b.height() - 1.,
-                                b.width(),
-                                1.,
-                            )?,
-                            fg,
-                        );
-                    }
-                }
+                self.paint_row(p, v, row, viewport, (doc, selection), marks)?;
             }
             if self.focused
                 && self.writable
                 && self.projection().is_none_or(|p| !p.hide)
-                && let Some(c) = v.caret
+                && let Some(caret) = v.caret
             {
-                p.fill_rect(c, fg)
+                p.fill_rect(caret, p.color(ColorRole::OnSurface));
             }
             Ok(())
         })?;
         if self.enabled
             && let Some(rect) = v.thumb()?
         {
-            p.fill_rect(
-                rect,
-                p.color(if matches!(self.gesture, Some(Gesture::Thumb(_))) {
-                    ColorRole::ScrollbarThumbHover
-                } else {
-                    ColorRole::ScrollbarThumb
-                }),
-            )
+            let role = if matches!(self.gesture, Some(Gesture::Thumb(_))) {
+                ColorRole::ScrollbarThumbHover
+            } else {
+                ColorRole::ScrollbarThumb
+            };
+            p.fill_rect(rect, p.color(role));
         }
         if let Some(list) = self.list.borrow().as_ref() {
             list.paint(p)?;
         }
         Ok(())
     }
+    /// What lies behind whole lines, margin included: the decorations'
+    /// backgrounds and the highlight of the caret's line.
+    fn paint_lines(
+        &self,
+        p: &mut Painter,
+        v: &ViewportState,
+        marks: Option<&DocumentDecorations>,
+    ) -> Result<(), DrawError> {
+        let right = v.content_right().max(0.);
+        let area = Rect::new(0., 0., right, v.size.height())?;
+        if let Some(marks) = marks {
+            for row in &v.rows {
+                let Some(role) = marks.line_background(row.index) else {
+                    continue;
+                };
+                let band = Rect::new(0., row.y, right, line_height(&row.layout))?;
+                let band = band.intersection(area);
+                if !band.is_empty() {
+                    p.fill_rect(band, p.color(role));
+                }
+            }
+        }
+        if self.caret_line
+            && let Some(caret) = v.caret
+        {
+            let line = Rect::new(0., caret.y(), right, caret.height())?;
+            p.fill_rect(line.intersection(area), p.color(ColorRole::SurfaceHover));
+        }
+        Ok(())
+    }
+    /// The line numbers, with the decorations' stripes at the margin's edge.
+    fn paint_numbers(
+        &self,
+        p: &mut Painter,
+        v: &ViewportState,
+        margin: Rect,
+        marks: Option<&DocumentDecorations>,
+    ) -> Result<(), DrawError> {
+        let ink = p.color(ColorRole::Muted);
+        let overhang = self
+            .widest_number
+            .borrow()
+            .as_ref()
+            .map_or(0., |(_, [_, overhang])| *overhang);
+        for row in &v.rows {
+            let Some(number) = &row.number else {
+                continue;
+            };
+            let x = (v.margin - v.number_gap - number.size().width()).max(0.);
+            if let Some(role) = marks.and_then(|m| m.gutter(row.index)) {
+                let width = (x - overhang).clamp(0., 3.);
+                let stripe = Rect::new(0., row.y, width, number.size().height())?;
+                let stripe = stripe.intersection(margin);
+                if !stripe.is_empty() {
+                    p.fill_rect(stripe, p.color(role));
+                }
+            }
+            number.paint(p, Point::new(x, row.y)?, margin, ink)?;
+        }
+        Ok(())
+    }
+    /// A paragraph's text with its part of the selection behind it and, while
+    /// composing, a line under what is not committed.
+    fn paint_row(
+        &self,
+        p: &mut Painter,
+        v: &ViewportState,
+        row: &Row,
+        viewport: Rect,
+        (doc, selection): (&TextDocument, Selection),
+        marks: Option<&DocumentDecorations>,
+    ) -> Result<(), DrawError> {
+        let origin = Point::new(v.origin_x(), row.y)?;
+        let range = selection.range();
+        let selected = row.part_of(&range)?;
+        let mut boxes = if selected.byte_range().is_empty() {
+            Vec::new()
+        } else {
+            row.layout.rectangles(selected)?
+        };
+        let end = row.start + row.len;
+        if range.start <= end && range.end > end {
+            // The selected separator, as a space after the text.
+            let caret = row.layout.selection(row.len, row.len);
+            let caret = row.layout.caret(caret.map_err(RuntimeError::from)?)?;
+            let x = if direction(doc, row.index) == ParagraphDirection::RightToLeft {
+                caret.x() - v.space
+            } else {
+                caret.x()
+            };
+            boxes.push(Rect::new(x, caret.y(), v.space, caret.height())?);
+        }
+        let highlight = p.color(ColorRole::TextSelection);
+        for rect in &boxes {
+            p.fill_rect(rect.offset(origin.x(), origin.y())?, highlight);
+        }
+        row.paint_text(p, origin, viewport, marks, selected.byte_range())?;
+        if let Some(projection) = self.projection() {
+            let ink = p.color(ColorRole::OnSurface);
+            for rect in row.layout.rectangles(row.part_of(&projection.range)?)? {
+                let x = rect.x() + origin.x();
+                let y = origin.y() + rect.y() + rect.height() - 1.;
+                p.fill_rect(Rect::new(x, y, rect.width(), 1.)?, ink);
+            }
+        }
+        Ok(())
+    }
 }
 impl ViewportState {
+    /// The visual line to keep in place: the one with the caret, which is at
+    /// `byte` of the paragraph at `focus`, or the first one in view when the
+    /// caret is out of sight, since that must not pull the view back.
+    fn anchor(&self, focus: usize, byte: usize) -> Result<Option<Anchor>, RuntimeError> {
+        if self.reveal || self.heights.estimate == 0. {
+            return Ok(None);
+        }
+        let in_view = |c: &Rect| c.y() < self.size.height() && c.y() + c.height() > 0.;
+        if let Some(caret) = self.caret.filter(in_view) {
+            return Ok(Some(Anchor {
+                index: focus,
+                byte,
+                y: caret.y(),
+            }));
+        }
+        let Some(row) = self.rows.iter().find(|r| r.bottom() > 0.) else {
+            return Ok(None);
+        };
+        let hit = row
+            .layout
+            .at_point(Point::new(self.left, (-row.y).max(0.))?);
+        let start = row
+            .layout
+            .moved(hit, TextMovement::LineStart, SelectionExtension::Collapse);
+        Ok(Some(Anchor {
+            index: row.index,
+            byte: start.focus_byte(),
+            y: row.y + row.layout.caret(start)?.y(),
+        }))
+    }
+    /// Forgets the measured heights, which another width, style or font
+    /// changes, and scrolls to keep the anchor in place.
+    fn reflow(
+        &mut self,
+        paragraphs: &Paragraphs<'_>,
+        focus: usize,
+        unit: f32,
+    ) -> Result<(), RuntimeError> {
+        let (index, byte) = paragraphs.doc.tree.locate(focus);
+        let anchor = self.anchor(index, byte)?;
+        self.heights = Heights::default();
+        self.heights.estimate = unit.into();
+        self.width = paragraphs.wrap;
+        if let Some(Anchor { index, byte, y }) = anchor {
+            let layout = paragraphs.measured(&mut self.heights, index)?;
+            let caret = layout.caret(layout.at_byte(byte, CaretAffinity::Downstream)?)?;
+            let offset = f64::from(y - caret.y());
+            self.scroll = paragraphs.anchored(&mut self.heights, index, offset)?;
+        }
+        Ok(())
+    }
+    /// Scrolls to the selection's focus and, if that is asked for and both fit,
+    /// its anchor. `composed_at` is where the caret was when a composition
+    /// began, which keeps its line there.
+    fn show_selection(
+        &mut self,
+        paragraphs: &Paragraphs<'_>,
+        selection: Selection,
+        composed_at: Option<f32>,
+    ) -> Result<(), RuntimeError> {
+        if std::mem::take(&mut self.reveal_anchor) && !selection.is_empty() {
+            self.measure_selected(paragraphs, selection)?;
+            let anchor = Selection::caret(selection.anchor);
+            self.show_focus(paragraphs, anchor, composed_at)?;
+        }
+        // The focus comes last and wins if both ends do not fit.
+        self.show_focus(paragraphs, selection, composed_at)
+    }
+    /// Measures what lies between the ends of the selection: estimates there
+    /// could place the focus in view when it is not. Stops once the ends cannot
+    /// both fit.
+    fn measure_selected(
+        &mut self,
+        paragraphs: &Paragraphs<'_>,
+        selection: Selection,
+    ) -> Result<(), RuntimeError> {
+        let range = selection.range();
+        let first = paragraphs.doc.tree.locate(range.start).0;
+        let last = paragraphs.doc.tree.locate(range.end).0;
+        let mut between = 0.;
+        for i in first..=last {
+            let layout = paragraphs.measured(&mut self.heights, i)?;
+            // An end may contribute as little as one visual line.
+            if i != first && i != last {
+                between += f64::from(line_height(&layout));
+            }
+            if between > f64::from(self.size.height()) {
+                break;
+            }
+        }
+        Ok(())
+    }
+    fn show_focus(
+        &mut self,
+        paragraphs: &Paragraphs<'_>,
+        selection: Selection,
+        composed_at: Option<f32>,
+    ) -> Result<(), RuntimeError> {
+        let height = f64::from(self.size.height());
+        let width = self.text_width().max(1.);
+        let (index, byte) = paragraphs.doc.tree.locate(selection.focus);
+        let layout = paragraphs.measured(&mut self.heights, index)?;
+        let caret = layout.caret(selection.caret_in(&layout, byte)?)?;
+        if let Some(y) = composed_at {
+            let offset = f64::from(y - caret.y());
+            let scroll = paragraphs.anchored(&mut self.heights, index, offset)?;
+            self.scroll = scroll.max(0.);
+        }
+        let y = self.heights.top(index) + f64::from(caret.y());
+        let bottom = y + f64::from(caret.height());
+        if bottom > self.scroll + height {
+            let offset = height - f64::from(caret.y() + caret.height());
+            self.scroll = paragraphs.anchored(&mut self.heights, index, offset)?;
+        } else {
+            self.scroll = self.scroll.min(y);
+        }
+        self.left = self.left.min(caret.x()).max(caret.x() + 1. - width).max(0.);
+        Ok(())
+    }
+    /// Keeps the scroll offset within the document, or moves it `to_end`.
+    ///
+    /// Estimates are one visual line each, so they can place the end of the
+    /// document too high and pull the view up. Before the limit applies, the
+    /// rows that fill the view are measured, and at the real end the last rows,
+    /// so that the view ends exactly there.
+    fn fill_view(&mut self, paragraphs: &Paragraphs<'_>, to_end: bool) -> Result<(), RuntimeError> {
+        let count = paragraphs.doc.paragraph_count();
+        let height = f64::from(self.size.height());
+        self.scroll = self.scroll.max(0.);
+        if !to_end && self.scroll + height > self.heights.top(count) {
+            let mut i = self.heights.at(self.scroll, count);
+            while i < count && self.heights.top(i) < self.scroll + height {
+                let _measured = paragraphs.measured(&mut self.heights, i)?;
+                i += 1;
+            }
+        }
+        if to_end || self.scroll + height > self.heights.top(count) {
+            let scroll = paragraphs.anchored(&mut self.heights, count, height)?;
+            self.scroll = scroll.max(0.);
+        }
+        Ok(())
+    }
+    /// Where the input method's window opens: at the caret or, without one in
+    /// sight, at the edge it lies beyond.
+    fn input_rect(&self, caret_above: bool, unit: f32) -> Result<Rect, GeometryError> {
+        let width = self.text_width().max(1.);
+        let height = self.size.height();
+        let caret = match self.caret {
+            Some(caret) => caret,
+            None => {
+                let y = if caret_above { 0. } else { height };
+                Rect::new(self.gutter, y, 1., unit)?
+            }
+        };
+        let (w, h) = (caret.width().min(width), caret.height().min(height));
+        Rect::new(
+            caret.x().clamp(self.gutter, self.gutter + width - w),
+            caret.y().clamp(0., height - h),
+            w,
+            h,
+        )
+    }
     /// Where the scroll bar's lane begins.
     fn content_right(&self) -> f32 {
         self.size.width() - self.lane
@@ -1195,6 +1333,29 @@ fn snap(doc: &TextDocument, at: usize) -> usize {
             .take_while(|&n| n <= k)
             .last()
             .unwrap_or(0)
+}
+/// The end of a selection that an arrow key to the left (`backward`) or right
+/// leaves the caret at. `layout` is that of the focus's paragraph.
+fn collapsed(
+    doc: &TextDocument,
+    layout: &ParagraphLayout,
+    selection: Selection,
+    backward: bool,
+) -> Result<usize, RuntimeError> {
+    let range = selection.range();
+    let (start, a) = doc.tree.locate(range.start);
+    let (end, b) = doc.tree.locate(range.end);
+    // In right-to-left text the first byte can be the rightmost.
+    let reversed = start == end && {
+        let a = layout.caret(layout.selection(a, a)?)?;
+        let b = layout.caret(layout.selection(b, b)?)?;
+        (a.y(), a.x()) > (b.y(), b.x())
+    };
+    Ok(if backward != reversed {
+        range.start
+    } else {
+        range.end
+    })
 }
 fn check_boundaries(doc: &TextDocument, anchor: usize, focus: usize) -> Result<(), TextEditError> {
     if doc.grapheme_boundary(anchor) && doc.grapheme_boundary(focus) {
@@ -1457,8 +1618,9 @@ impl Control {
         let build = |i| shaped(cx, doc, i, v.width, self.style);
         let mut layout = build(index)?;
         let caret = layout.caret(self.selection.caret_in(&layout, byte)?)?;
-        let distance = v.size.height().max(caret.height());
-        let mut y = caret.y() + caret.height() * 0.5 + if up { -distance } else { distance };
+        let height = v.size.height().max(caret.height());
+        let distance = if up { -height } else { height };
+        let mut y = caret.y() + caret.height() * 0.5 + distance;
         loop {
             let h = line_height(&layout);
             v.heights.set(index, h.into());
@@ -1477,7 +1639,7 @@ impl Control {
         let local = layout.at_point(Point::new(*self.preferred_x.get_or_insert(caret.x()), y)?);
         let at = doc.tree.start(index) + local.focus_byte();
         self.selection.focus_on(at, Some(local), extend);
-        v.scroll = (v.scroll + f64::from(if up { -distance } else { distance })).max(0.);
+        v.scroll = (v.scroll + f64::from(distance)).max(0.);
         v.reveal = true;
         cx.invalidate(Invalidation::Layout);
         Ok(())
@@ -1511,16 +1673,7 @@ impl Control {
         let x = self.preferred_x.unwrap_or(caret.x());
         self.preferred_x = vertical.then_some(x);
         let (at, local) = if horizontal && !shift && !self.selection.is_empty() {
-            let range = self.selection.range();
-            let (start, a) = doc.tree.locate(range.start);
-            let (end, b) = doc.tree.locate(range.end);
-            let reversed = start == end && {
-                let a = layout.caret(layout.selection(a, a)?)?;
-                let b = layout.caret(layout.selection(b, b)?)?;
-                (a.y(), a.x()) > (b.y(), b.x())
-            };
-            let first = backward != reversed;
-            (if first { range.start } else { range.end }, None)
+            (collapsed(doc, &layout, self.selection, backward)?, None)
         } else if m == TextMovement::Start {
             (0, None)
         } else if m == TextMovement::End {
@@ -1591,8 +1744,9 @@ impl Control {
             self.menu(cx, None)?;
             return Ok(true);
         }
+        let mac = cfg!(target_os = "macos");
         let primary = m.primary() && !m.alt && !(m.super_key && m.control);
-        let option = cfg!(target_os = "macos") && m.alt && !m.control && !m.super_key;
+        let option = mac && m.alt && !m.control && !m.super_key;
         use KeyCode::*;
         if primary {
             let cmd = match e.code {
@@ -1608,14 +1762,11 @@ impl Control {
                 self.command(cx, cmd)?;
                 return Ok(true);
             }
-            if self.can_write()?
-                && (e.code == KeyZ || (!cfg!(target_os = "macos") && e.code == KeyY && !m.shift))
-            {
+            if self.can_write()? && (e.code == KeyZ || (!mac && e.code == KeyY && !m.shift)) {
                 self.restore(cx, m.shift || e.code == KeyY)?;
                 return Ok(true);
             }
         }
-        let mac = cfg!(target_os = "macos");
         let movement = match e.code {
             ArrowLeft if primary && mac => TextMovement::LineStart,
             ArrowRight if primary && mac => TextMovement::LineEnd,
@@ -1644,29 +1795,13 @@ impl Control {
                 cx.invalidate(Invalidation::Layout);
                 return Ok(true);
             }
-            Enter | Backspace | Delete if self.can_write()? => {
+            Enter if self.can_write()? => {
                 self.end_composition(cx);
-                let Some(doc) = &self.doc else {
-                    return Ok(false);
-                };
-                let mut range = self.selection.edit_range();
-                if range.is_empty() {
-                    if e.code == Backspace {
-                        range.start = adjacent(doc, range.start, false)
-                    }
-                    if e.code == Delete {
-                        range.end = adjacent(doc, range.end, true)
-                    }
-                }
-                let refresh = self
-                    .list
-                    .get_mut()
-                    .as_ref()
-                    .is_some_and(|list| list.selected().is_some())
-                    && e.code == Backspace;
-                if self.replace(cx, range, if e.code == Enter { "\n" } else { "" })? && refresh {
-                    self.suggest_after_edit(cx, None)?;
-                }
+                self.replace(cx, self.selection.edit_range(), "\n")?;
+                return Ok(true);
+            }
+            Backspace | Delete if self.can_write()? => {
+                self.erase(cx, e.code == Delete)?;
                 return Ok(true);
             }
             _ => return Ok(false),
@@ -1674,6 +1809,28 @@ impl Control {
         self.dismiss_list(cx);
         self.navigate(cx, movement, m.shift)?;
         Ok(true)
+    }
+    /// Removes the selection or, without one, the cluster after the caret
+    /// (`forward`) or before it. An open list follows what Backspace leaves.
+    fn erase(&mut self, cx: &EventContext, forward: bool) -> Result<(), RuntimeError> {
+        self.end_composition(cx);
+        let Some(doc) = &self.doc else {
+            return Ok(());
+        };
+        let mut range = self.selection.edit_range();
+        if range.is_empty() {
+            if forward {
+                range.end = adjacent(doc, range.end, true);
+            } else {
+                range.start = adjacent(doc, range.start, false);
+            }
+        }
+        let list = self.list.get_mut().as_ref();
+        let refresh = !forward && list.is_some_and(|list| list.selected().is_some());
+        if self.replace(cx, range, "")? && refresh {
+            self.suggest_after_edit(cx, None)?;
+        }
+        Ok(())
     }
 }
 
@@ -1699,7 +1856,6 @@ impl Control {
         if matches!(e.kind(), PointerKind::Press(_)) {
             self.end_composition(cx);
         }
-        let v = self.view.get_mut();
         match e.kind() {
             PointerKind::Press(PointerButton::Secondary)
                 if !e.is_outside() && self.gesture.is_none() =>
@@ -1708,28 +1864,7 @@ impl Control {
                 return Ok(Handled);
             }
             PointerKind::Press(PointerButton::Primary) if !e.is_outside() => {
-                self.preferred_x = None;
-                cx.request_focus();
-                cx.capture_pointer()?;
-                if let Some(t) = v.thumb()?
-                    && p.x() >= v.content_right()
-                {
-                    let grab = p.y() - t.y();
-                    self.gesture = Some(Gesture::Thumb(grab.clamp(0., t.height())));
-                    // A press beside the thumb brings it there. One on it
-                    // leaves the view in place.
-                    if !(0. ..=t.height()).contains(&grab) {
-                        self.drag(cx, e, p)?;
-                    }
-                } else {
-                    self.gesture = Some(Gesture::Select {
-                        point: p,
-                        seen: v.offset(),
-                        unit: Unit::Grapheme,
-                        base: None,
-                    });
-                    self.drag(cx, e, p)?;
-                }
+                self.press(cx, e, p)?
             }
             PointerKind::Move if self.gesture.is_some() => self.drag(cx, e, p)?,
             PointerKind::Release(PointerButton::Primary) if self.gesture.is_some() => {
@@ -1742,7 +1877,7 @@ impl Control {
                 return Ok(Handled);
             }
             PointerKind::Scroll(delta) => {
-                if !v.scroll_by(delta.x(), delta.y()) {
+                if !self.view.get_mut().scroll_by(delta.x(), delta.y()) {
                     return Ok(Ignored);
                 }
             }
@@ -1750,6 +1885,32 @@ impl Control {
         }
         cx.invalidate(Invalidation::Layout);
         Ok(Handled)
+    }
+    /// Takes hold of the scroll bar's thumb or starts to select text.
+    fn press(&mut self, cx: &EventContext, e: PointerEvent, p: Point) -> Result<(), RuntimeError> {
+        self.preferred_x = None;
+        cx.request_focus();
+        cx.capture_pointer()?;
+        let v = self.view.get_mut();
+        if let Some(t) = v.thumb()?
+            && p.x() >= v.content_right()
+        {
+            let grab = p.y() - t.y();
+            self.gesture = Some(Gesture::Thumb(grab.clamp(0., t.height())));
+            // A press beside the thumb brings it there. One on it leaves the
+            // view in place.
+            if (0. ..=t.height()).contains(&grab) {
+                return Ok(());
+            }
+        } else {
+            self.gesture = Some(Gesture::Select {
+                point: p,
+                seen: v.offset(),
+                unit: Unit::Grapheme,
+                base: None,
+            });
+        }
+        self.drag(cx, e, p)
     }
     /// Follows the pointer to `p` with what its button holds.
     fn drag(&mut self, cx: &EventContext, e: PointerEvent, p: Point) -> Result<(), RuntimeError> {
@@ -1894,7 +2055,7 @@ impl Control {
         }
         self.observer = next.observer;
     }
-    fn selection_state(&self) -> Option<(super::DocumentRevision, usize, usize, CaretAffinity)> {
+    fn selection_state(&self) -> Option<Reported> {
         let s = self.selection;
         Some((
             self.doc.as_ref()?.revision(),
@@ -2068,8 +2229,9 @@ impl Component for Document {
             self.0.menu.dismiss()?;
         }
         let c = &mut self.0;
-        if c.observer.is_some() && c.reported != c.selection_state() {
-            c.reported = c.selection_state();
+        let state = c.selection_state();
+        if c.observer.is_some() && c.reported != state {
+            c.reported = state;
             let origin = std::mem::replace(&mut c.origin, ChangeOrigin::User);
             if let (Some(callback), Some(doc)) = (&mut c.observer, &c.doc) {
                 callback(c.selection, doc, origin)?;
@@ -2152,19 +2314,11 @@ impl Component for Document {
         e: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        Ok(
-            if self.0.key(
-                cx,
-                KeyEvent {
-                    code: keys.control_key(e),
-                    ..e
-                },
-            )? {
-                InputOutcome::Handled
-            } else {
-                InputOutcome::Ignored
-            },
-        )
+        let code = keys.control_key(e);
+        if self.0.key(cx, KeyEvent { code, ..e })? {
+            return Ok(InputOutcome::Handled);
+        }
+        Ok(InputOutcome::Ignored)
     }
     fn pointer_input(
         &mut self,

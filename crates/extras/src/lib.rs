@@ -25,12 +25,13 @@ use pert_ui_extras::plot::PlotSeries;
 "#
 )]
 
+use pert_ui::parameter::NormalizedValue;
+use pert_ui::{ColorRole, DragFaceState, MetricRole, Painter};
+
 #[cfg(feature = "plot")]
 pub mod plot;
 
-fn reference_marks(
-    positions: impl IntoIterator<Item = pert_ui::parameter::NormalizedValue>,
-) -> Vec<pert_ui::parameter::NormalizedValue> {
+fn reference_marks(positions: impl IntoIterator<Item = NormalizedValue>) -> Vec<NormalizedValue> {
     let mut marks: Vec<_> = positions.into_iter().collect();
     marks.sort_unstable();
     marks.dedup();
@@ -39,21 +40,18 @@ fn reference_marks(
 
 /// Where a face marks the effective value, and how: quiet when the control does
 /// not take edits.
-fn effective_mark(
-    show: bool,
-    state: &pert_ui::DragFaceState,
-) -> Option<(pert_ui::parameter::NormalizedValue, pert_ui::ColorRole)> {
+fn effective_mark(show: bool, state: &DragFaceState) -> Option<(NormalizedValue, ColorRole)> {
     let place = state.effective_position.filter(|_| show)?;
-    Some((place, mark_role(state, pert_ui::ColorRole::Secondary)))
+    Some((place, mark_role(state, ColorRole::Secondary)))
 }
 
 /// The role of a mark on a face, which is muted while its value cannot be
 /// edited.
-fn mark_role(state: &pert_ui::DragFaceState, role: pert_ui::ColorRole) -> pert_ui::ColorRole {
+fn mark_role(state: &DragFaceState, role: ColorRole) -> ColorRole {
     if state.editable {
         role
     } else {
-        pert_ui::ColorRole::Muted
+        ColorRole::Muted
     }
 }
 
@@ -187,10 +185,10 @@ macro_rules! drag_widget {
 
 mod fader;
 mod gauge;
-pub use gauge::{Gauge, GaugeStyle};
 mod knob;
 mod range_slider;
 pub use fader::{Fader, FaderOrigin};
+pub use gauge::{Gauge, GaugeStyle};
 pub use knob::{ArcOrigin, Knob, KnobVariant};
 pub use range_slider::{RangeSlider, SliderRange};
 
@@ -198,10 +196,10 @@ pub use range_slider::{RangeSlider, SliderRange};
 pub mod document;
 
 /// Unpainted clearance for control artwork, including at rest.
-fn focus_clearance(p: &pert_ui::Painter) -> f32 {
-    let focus = p.metric(pert_ui::MetricRole::FocusWidth);
+fn focus_clearance(p: &Painter) -> f32 {
+    let focus = p.metric(MetricRole::FocusWidth);
     if focus > 0.0 {
-        focus + pert_ui::Painter::FOCUS_CONTRAST_WIDTH
+        focus + Painter::FOCUS_CONTRAST_WIDTH
     } else {
         0.0
     }

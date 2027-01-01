@@ -18,8 +18,9 @@ pub(super) struct Cache {
 #[derive(Default)]
 struct Grid {
     rules: Vec<Rect>,
-    labels: Vec<(TextLayout, Point, QuarterTurn)>,
+    labels: Vec<PlacedText>,
 }
+type PlacedText = (TextLayout, Point, QuarterTurn);
 mod fills;
 mod labels;
 enum Mark {
@@ -174,84 +175,107 @@ impl Axes {
     }
     fn grid(&self, p: &Painter, plot: &Plot) -> Result<Grid, DrawError> {
         let mut grid = Grid::default();
-        let r = self.area;
-        for vertical in [true, false] {
-            let (axis, style, span, turn) = if vertical {
-                (self.y, &plot.y_style, r.height(), QuarterTurn::Left)
-            } else {
-                (self.x, &plot.x_style, r.width(), QuarterTurn::None)
-            };
-            if !style.title.is_empty() {
-                let title = p.text(&style.title, None, TextStyle::Body)?;
-                let offset = (span - title.size().width()) / 2.;
-                if offset >= 0. && title.size().height() <= 24. {
-                    let origin = if vertical {
-                        Point::new(0., r.y() + offset)?
-                    } else {
-                        Point::new(r.x() + offset, p.size().height() - 24.)?
-                    };
-                    grid.labels.push((title, origin, turn));
-                }
-            }
-            if style.hide_grid && style.hide_ticks {
-                continue;
-            }
-            let mut fitting = Vec::new();
-            for value in axis.ticks(if vertical { 42. } else { 82. })? {
-                let pos = axis.pixel(value)? as f32;
-                let at = if vertical { r.height() - pos } else { pos };
-                if !style.hide_grid {
-                    grid.rules.push(self.rule(vertical, at, plot.fit_gutters)?);
-                }
-                if style.hide_ticks {
-                    continue;
-                }
-                let label = p.text(&style.label(value), None, TextStyle::Body)?;
-                let size = label.size();
-                let fits = if vertical {
-                    let title = if style.title.is_empty() { 0. } else { 24. };
-                    r.x() - size.width() - 6. >= title && size.height() <= 42.
-                } else {
-                    size.height() <= 23.
-                };
-                if fits {
-                    fitting.push((at, label));
-                }
-            }
-            let extents: Vec<_> = fitting
-                .iter()
-                .map(|(at, label)| {
-                    let size = label.size();
-                    (
-                        *at,
-                        if vertical {
-                            size.height()
-                        } else {
-                            size.width()
-                        },
-                    )
-                })
-                .collect();
-            let offsets = if plot.fit_gutters {
-                labels::place(&extents, span)
-            } else if vertical {
-                labels::centered(&extents)
-            } else {
-                labels::in_order(&extents, -r.x(), p.size().width() - r.x())
-            };
-            for (offset, (_, label)) in offsets.into_iter().zip(fitting) {
-                let Some(offset) = offset else {
-                    continue;
-                };
-                let origin = if vertical {
-                    Point::new(r.x() - label.size().width() - 6., r.y() + offset)?
-                } else {
-                    Point::new(r.x() + offset, r.y() + r.height() + 4.)?
-                };
-                grid.labels.push((label, origin, QuarterTurn::None));
+        for (vertical, style) in [(true, &plot.y_style), (false, &plot.x_style)] {
+            grid.labels.extend(self.title(p, style, vertical)?);
+            if !style.hide_grid || !style.hide_ticks {
+                self.ticks(p, style, vertical, plot.fit_gutters, &mut grid)?;
             }
         }
         Ok(grid)
+    }
+    /// An axis's title, centered outside the tick labels, if it has one that
+    /// fits.
+    fn title(
+        &self,
+        p: &Painter,
+        style: &PlotAxisStyle,
+        vertical: bool,
+    ) -> Result<Option<PlacedText>, DrawError> {
+        if style.title.is_empty() {
+            return Ok(None);
+        }
+        let r = self.area;
+        let span = if vertical { r.height() } else { r.width() };
+        let title = p.text(&style.title, None, TextStyle::Body)?;
+        let offset = (span - title.size().width()) / 2.;
+        if offset < 0. || title.size().height() > 24. {
+            return Ok(None);
+        }
+        Ok(Some(if vertical {
+            let origin = Point::new(0., r.y() + offset)?;
+            (title, origin, QuarterTurn::Left)
+        } else {
+            let origin = Point::new(r.x() + offset, p.size().height() - 24.)?;
+            (title, origin, QuarterTurn::None)
+        }))
+    }
+    /// An axis's grid lines and tick labels, as far as they are shown.
+    fn ticks(
+        &self,
+        p: &Painter,
+        style: &PlotAxisStyle,
+        vertical: bool,
+        fitted: bool,
+        grid: &mut Grid,
+    ) -> Result<(), DrawError> {
+        let r = self.area;
+        let (axis, gap) = if vertical {
+            (self.y, 42.)
+        } else {
+            (self.x, 82.)
+        };
+        let mut fitting = Vec::new();
+        for value in axis.ticks(gap)? {
+            let pos = axis.pixel(value)? as f32;
+            let at = if vertical { r.height() - pos } else { pos };
+            if !style.hide_grid {
+                grid.rules.push(self.rule(vertical, at, fitted)?);
+            }
+            if style.hide_ticks {
+                continue;
+            }
+            let label = p.text(&style.label(value), None, TextStyle::Body)?;
+            let size = label.size();
+            let fits = if vertical {
+                let title = if style.title.is_empty() { 0. } else { 24. };
+                r.x() - size.width() - 6. >= title && size.height() <= 42.
+            } else {
+                size.height() <= 23.
+            };
+            if fits {
+                fitting.push((at, label));
+            }
+        }
+        let extent = |label: &TextLayout| {
+            if vertical {
+                label.size().height()
+            } else {
+                label.size().width()
+            }
+        };
+        let extents: Vec<_> = fitting
+            .iter()
+            .map(|(at, label)| (*at, extent(label)))
+            .collect();
+        let offsets = if fitted {
+            labels::place(&extents, if vertical { r.height() } else { r.width() })
+        } else if vertical {
+            labels::centered(&extents)
+        } else {
+            labels::in_order(&extents, -r.x(), p.size().width() - r.x())
+        };
+        for (offset, (_, label)) in offsets.into_iter().zip(fitting) {
+            let Some(offset) = offset else {
+                continue;
+            };
+            let origin = if vertical {
+                Point::new(r.x() - label.size().width() - 6., r.y() + offset)?
+            } else {
+                Point::new(r.x() + offset, r.y() + r.height() + 4.)?
+            };
+            grid.labels.push((label, origin, QuarterTurn::None));
+        }
+        Ok(())
     }
     fn reading(&self, s: &PlotSeries, x: f64) -> Result<String, GeometryError> {
         match &s.kind {
@@ -345,34 +369,41 @@ impl Plot {
             text.paint(p, Point::new(start, top)?, ink)
         })
     }
+    /// The grid for this view and the marks prepared for it so far, kept from
+    /// the last paint unless something they depend on has changed.
+    /// An error keeps them too: the view they belong to may come back.
+    fn prepared<'c>(
+        &self,
+        p: &Painter,
+        a: &Axes,
+        cache: &'c mut Option<Cache>,
+    ) -> Result<&'c mut Cache, DrawError> {
+        let view = View {
+            data: self.data.clone(),
+            x: self.horizontal,
+            y: self.vertical,
+            area: a.area,
+            scale: p.pixel_scale(),
+        };
+        let current = cache.as_ref().is_some_and(|last| last.view == view);
+        match (current, cache) {
+            (true, Some(last)) => Ok(last),
+            (_, slot) => {
+                let grid = a.grid(p, self)?;
+                let marks = self.data.series().iter().map(|_| None).collect();
+                Ok(slot.insert(Cache { view, grid, marks }))
+            }
+        }
+    }
     pub(super) fn draw(&self, p: &mut Painter) -> Result<(), DrawError> {
         let Some(a) = self.axes(p.size())? else {
             return Ok(());
         };
         let area = a.area;
-        let scale = p.pixel_scale();
-        let ink = p.color(ColorRole::OnSurface);
         p.fill_rect(area, p.color(ColorRole::SurfaceContainer));
 
         let mut cache = self.cache.borrow_mut();
-        let view = View {
-            data: self.data.clone(),
-            x: self.horizontal,
-            y: self.vertical,
-            area,
-            scale,
-        };
-        if cache.as_ref().is_none_or(|c| c.view != view) {
-            let marks = self.data.series().iter().map(|_| None).collect();
-            *cache = Some(Cache {
-                view,
-                grid: a.grid(p, self)?,
-                marks,
-            });
-        }
-        let Some(c) = cache.as_mut() else {
-            return Ok(());
-        };
+        let c = self.prepared(p, &a, &mut cache)?;
         let rule = p.color(ColorRole::Outline);
         let muted = p.color(ColorRole::Muted);
         // Snapping to physical pixels keeps an edge line inside the clip.
@@ -383,7 +414,6 @@ impl Plot {
         for (layout, origin, turn) in &c.grid.labels {
             layout.paint_turned(p, *origin, *turn, muted)?;
         }
-        let mut used = Vec::new();
         let legend = self.legend_in(area)?;
         let cursor = self.cursor.filter(|&x| self.horizontal.contains(x));
         let mut readout = cursor
@@ -401,97 +431,108 @@ impl Plot {
             if let (Some(x), Some(readout)) = (cursor, &mut readout) {
                 readout.push_str(&format!("   {name} {}", a.reading(s, x)?));
             }
-            if c.marks[i].is_none() {
-                c.marks[i] = Some(a.marks(s, scale)?);
-            }
-            let paint = s.style.resolve(p, area, role(slot), false);
-            let stroke = StrokeStyle::new(s.style.width.unwrap_or(Length::from(2)));
-            p.with_clip(area, |p| -> Result<(), DrawError> {
-                for mark in c.marks[i].iter().flatten() {
-                    match mark {
-                        Mark::Line(path) | Mark::Fill(path) => {
-                            let style = match mark {
-                                Mark::Line(_) => VectorStyle::Stroke(stroke),
-                                _ => VectorStyle::Fill(FillRule::NonZero),
-                            };
-                            if let Some((shadow, color)) = s.style.shadow {
-                                p.shadow_path(path, style, shadow, color)?;
-                            }
-                            match style {
-                                VectorStyle::Stroke(stroke) => {
-                                    p.stroke_path(path, stroke, paint.clone())?;
-                                }
-                                VectorStyle::Fill(rule) => {
-                                    p.fill_path(path, rule, paint.clone())?
-                                }
-                            }
-                        }
-                        Mark::Bar(rect) | Mark::Dot(rect) => {
-                            let shape = match mark {
-                                Mark::Dot(_) => s.style.shape(slot, 3),
-                                _ => Shape::RECTANGLE,
-                            };
-                            if let Some((shadow, color)) = s.style.shadow {
-                                p.shadow_shape(*rect, shape, shadow, color);
-                            }
-                            p.fill_shape(*rect, shape, paint.clone())?;
-                        }
-                    }
-                }
-                Ok(())
-            })?;
+            let marks = match &mut c.marks[i] {
+                Some(marks) => marks,
+                unprepared => unprepared.insert(a.marks(s, p.pixel_scale())?),
+            };
+            draw_marks(p, area, s, slot, marks)?;
         }
         if let Some(x) = cursor {
             let pos = a.x.pixel(x)? as f32;
             let rect = a.rule(false, pos, self.fit_gutters)?;
-            line_within(p, lines, rect, ink);
+            line_within(p, lines, rect, p.color(ColorRole::OnSurface));
         }
         if let Some(readout) = readout {
-            let text = p.fitted_text(
-                &readout,
-                area.width(),
-                TextStyle::Body,
-                TextOverflow::Ellipsis,
-            )?;
-            let text = text.layout();
-            let (top, inset) = if self.fit_gutters && self.x_style.hide_ticks {
-                (0., ((READOUT - text.size().height()) / 2.).max(0.))
-            } else {
-                (TICKS_BELOW, 0.)
-            };
-            let line = Rect::new(
-                area.x(),
-                area.y() + area.height() + top,
-                area.width(),
-                READOUT,
-            )?;
-            p.with_clip(line, |p| {
-                text.paint(p, Point::new(line.x(), line.y() + inset)?, ink)
-            })?;
+            self.draw_readout(p, area, &readout)?;
         }
-        p.with_clip(area, |p| -> Result<(), DrawError> {
-            let annotations = self.shown().flat_map(|s| &s.annotations);
-            for label in self.annotations.iter().chain(annotations) {
-                if self.horizontal.contains(label.x) && self.vertical.contains(label.y) {
-                    label.draw(p, area, a.point(label.x, label.y)?, &mut used)?;
-                }
-            }
-            if let Some(point) = self.hover
-                && area.contains(point)
-                && let Some((s, x, y)) = self.nearest(&a, point)?
-            {
-                PlotAnnotation::at(x, y)
-                    .map_err(|e| RuntimeError::from(ApplicationError::new(e)))?
-                    .label(format!("{} ({x})", self.label(s)))
-                    .draw(p, area, a.point(x, y)?, &mut used)?;
-            }
-            Ok(())
-        })?;
+        p.with_clip(area, |p| self.draw_labels(p, &a))?;
         if self.focused && self.legend_focus.is_none() {
             p.focus_ring(area, Shape::RECTANGLE)?;
         }
         Ok(())
     }
+    /// The line of text below the data with the values at the cursor.
+    fn draw_readout(&self, p: &mut Painter, area: Rect, readout: &str) -> Result<(), DrawError> {
+        let (style, overflow) = (TextStyle::Body, TextOverflow::Ellipsis);
+        let text = p.fitted_text(readout, area.width(), style, overflow)?;
+        let text = text.layout();
+        let (top, inset) = if self.fit_gutters && self.x_style.hide_ticks {
+            (0., ((READOUT - text.size().height()) / 2.).max(0.))
+        } else {
+            (TICKS_BELOW, 0.)
+        };
+        let y = area.y() + area.height() + top;
+        let line = Rect::new(area.x(), y, area.width(), READOUT)?;
+        let ink = p.color(ColorRole::OnSurface);
+        p.with_clip(line, |p| {
+            text.paint(p, Point::new(line.x(), line.y() + inset)?, ink)
+        })
+    }
+    /// The annotations in view and a label at the sample under the pointer,
+    /// each where the earlier ones leave room.
+    fn draw_labels(&self, p: &mut Painter, a: &Axes) -> Result<(), DrawError> {
+        let mut used = Vec::new();
+        let annotations = self.shown().flat_map(|s| &s.annotations);
+        for label in self.annotations.iter().chain(annotations) {
+            if self.horizontal.contains(label.x) && self.vertical.contains(label.y) {
+                label.draw(p, a.area, a.point(label.x, label.y)?, &mut used)?;
+            }
+        }
+        if let Some(point) = self.hover
+            && a.area.contains(point)
+            && let Some((s, x, y)) = self.nearest(a, point)?
+        {
+            PlotAnnotation::at(x, y)
+                .map_err(|e| RuntimeError::from(ApplicationError::new(e)))?
+                .label(format!("{} ({x})", self.label(s)))
+                .draw(p, a.area, a.point(x, y)?, &mut used)?;
+        }
+        Ok(())
+    }
+}
+
+/// Draws a series' marks, each over its shadow.
+fn draw_marks(
+    p: &mut Painter,
+    area: Rect,
+    s: &PlotSeries,
+    slot: usize,
+    marks: &[Mark],
+) -> Result<(), DrawError> {
+    let paint = s.style.resolve(p, area, role(slot), false);
+    let stroke = StrokeStyle::new(s.style.width.unwrap_or(Length::from(2)));
+    p.with_clip(area, |p| {
+        for mark in marks {
+            match mark {
+                Mark::Line(path) | Mark::Fill(path) => {
+                    let style = match mark {
+                        Mark::Line(_) => VectorStyle::Stroke(stroke),
+                        _ => VectorStyle::Fill(FillRule::NonZero),
+                    };
+                    if let Some((shadow, color)) = s.style.shadow {
+                        p.shadow_path(path, style, shadow, color)?;
+                    }
+                    match style {
+                        VectorStyle::Stroke(stroke) => {
+                            p.stroke_path(path, stroke, paint.clone())?
+                        }
+                        VectorStyle::Fill(rule) => p.fill_path(path, rule, paint.clone())?,
+                    }
+                }
+                Mark::Bar(rect) | Mark::Dot(rect) => {
+                    let shape = match mark {
+                        Mark::Dot(_) => s.style.shape(slot, 3),
+                        _ => Shape::RECTANGLE,
+                    };
+                    if let Some((shadow, color)) = s.style.shadow {
+                        p.shadow_shape(*rect, shape, shadow, color);
+                    }
+                    p.fill_shape(*rect, shape, paint.clone())?;
+                }
+            }
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

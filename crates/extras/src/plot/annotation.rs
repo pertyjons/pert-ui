@@ -121,6 +121,40 @@ impl PlotAnnotation {
         if w > area.width() || h > area.height() {
             return Ok(());
         }
+        let Some(rect) = self.place(w, h, area, at, used)? else {
+            return Ok(());
+        };
+        let ink = self.ink.unwrap_or_else(|| p.color(ColorRole::OnSurface));
+        if self.leader {
+            let x = at.x().clamp(rect.x(), rect.x() + w);
+            let y = at.y().clamp(rect.y(), rect.y() + h);
+            let thin = StrokeStyle::new(Length::from(1));
+            p.stroke_polyline(&[at, Point::new(x, y)?], thin, ink)?;
+        }
+        let shape = Shape::rounded(Length::from(4));
+        if let Some((shadow, color)) = self.shadow {
+            p.shadow_shape(rect, shape, shadow, color);
+        }
+        let surface = || p.color(ColorRole::Surface).into();
+        let background = self.background.clone().unwrap_or_else(surface);
+        p.fill_shape(rect, shape, background)?;
+        if let Some(color) = self.border {
+            p.stroke_shape(rect, shape, Length::from(1), color)?;
+        }
+        layout.paint(p, Point::new(rect.x() + 7., rect.y() + 4.)?, ink)?;
+        used.push(rect);
+        Ok(())
+    }
+    /// Where a box of this size is beside the point `at` within `area`, on the
+    /// preferred side if it is free and otherwise on the first that is.
+    fn place(
+        &self,
+        w: f32,
+        h: f32,
+        area: Rect,
+        at: Point,
+        used: &[Rect],
+    ) -> Result<Option<Rect>, GeometryError> {
         use PlotPlacement::*;
         for side in [self.side, Above, Below, Left, Right] {
             let (dx, dy) = match side {
@@ -132,38 +166,10 @@ impl PlotAnnotation {
             let x = (at.x() + dx).clamp(area.x(), area.x() + (area.width() - w));
             let y = (at.y() + dy).clamp(area.y(), area.y() + (area.height() - h));
             let rect = Rect::new(x, y, w, h)?;
-            if rect.contains(at) || used.iter().any(|r| r.intersects(rect)) {
-                continue;
+            if !rect.contains(at) && !used.iter().any(|r| r.intersects(rect)) {
+                return Ok(Some(rect));
             }
-            let ink = self.ink.unwrap_or_else(|| p.color(ColorRole::OnSurface));
-            if self.leader {
-                p.stroke_polyline(
-                    &[
-                        at,
-                        Point::new(at.x().clamp(x, x + w), at.y().clamp(y, y + h))?,
-                    ],
-                    StrokeStyle::new(Length::from(1)),
-                    ink,
-                )?;
-            }
-            let shape = Shape::rounded(Length::from(4));
-            if let Some((shadow, color)) = self.shadow {
-                p.shadow_shape(rect, shape, shadow, color);
-            }
-            p.fill_shape(
-                rect,
-                shape,
-                self.background
-                    .clone()
-                    .unwrap_or_else(|| p.color(ColorRole::Surface).into()),
-            )?;
-            if let Some(color) = self.border {
-                p.stroke_shape(rect, shape, Length::from(1), color)?;
-            }
-            layout.paint(p, Point::new(x + 7., y + 4.)?, ink)?;
-            used.push(rect);
-            break;
         }
-        Ok(())
+        Ok(None)
     }
 }

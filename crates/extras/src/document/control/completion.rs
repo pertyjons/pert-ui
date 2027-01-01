@@ -475,19 +475,20 @@ impl Control {
     }
 
     fn complete(&mut self, cx: &EventContext, index: usize) -> Result<(), RuntimeError> {
-        if let Some(mut list) = self.list.get_mut().take() {
-            cx.invalidate(Invalidation::Paint);
-            let edit = list.items.swap_remove(index);
-            if self.can_write()?
-                && let Some(doc) = &self.doc
-                && doc.revision == edit.base
-            {
-                // Validation ran against this exact immutable revision.
-                let (next, change) = doc
-                    .replace(edit.range, &edit.insert)
-                    .map_err(ApplicationError::new)?;
-                self.commit_edit(cx, next, change, Selection::caret(edit.caret))?;
-            }
+        let Some(mut list) = self.list.get_mut().take() else {
+            return Ok(());
+        };
+        cx.invalidate(Invalidation::Paint);
+        let edit = list.items.swap_remove(index);
+        if self.can_write()?
+            && let Some(doc) = &self.doc
+            && doc.revision == edit.base
+        {
+            // Validation ran against this exact immutable revision.
+            let (next, change) = doc
+                .replace(edit.range, &edit.insert)
+                .map_err(ApplicationError::new)?;
+            self.commit_edit(cx, next, change, Selection::caret(edit.caret))?;
         }
         Ok(())
     }
@@ -514,34 +515,34 @@ impl Control {
         let Some(list) = self.list.get_mut() else {
             return Ok(false);
         };
-        if !m.control && !m.alt && !m.super_key && !m.shift && list.popup.is_some() {
-            let count = list.items.len();
-            match e.code {
-                KeyCode::ArrowDown => list.selected = (list.selected + 1) % count,
-                KeyCode::ArrowUp => list.selected = (list.selected + count - 1) % count,
-                KeyCode::Enter => {
-                    let index = list.selected;
-                    self.complete(cx, index)?;
-                    return Ok(true);
-                }
-                KeyCode::Escape => {
-                    self.dismiss_list(cx);
-                    return Ok(true);
-                }
-                _ => return Ok(false),
-            }
-            let visible = list
-                .popup
-                .as_ref()
-                .is_some_and(|menu| menu.shows(list.selected));
-            cx.invalidate(if visible {
-                Invalidation::Paint
-            } else {
-                Invalidation::Layout
-            });
-            return Ok(true);
+        let Some(menu) = &list.popup else {
+            return Ok(false);
+        };
+        if m.control || m.alt || m.super_key || m.shift {
+            return Ok(false);
         }
-        Ok(false)
+        let count = list.items.len();
+        match e.code {
+            KeyCode::ArrowDown => list.selected = (list.selected + 1) % count,
+            KeyCode::ArrowUp => list.selected = (list.selected + count - 1) % count,
+            KeyCode::Enter => {
+                let index = list.selected;
+                self.complete(cx, index)?;
+                return Ok(true);
+            }
+            KeyCode::Escape => {
+                self.dismiss_list(cx);
+                return Ok(true);
+            }
+            _ => return Ok(false),
+        }
+        // A row outside the popup is laid out first.
+        cx.invalidate(if menu.shows(list.selected) {
+            Invalidation::Paint
+        } else {
+            Invalidation::Layout
+        });
+        Ok(true)
     }
 
     pub(super) fn list_pointer(

@@ -162,7 +162,14 @@ impl std::fmt::Debug for Plot {
     }
 }
 
-type Followed = (bool, Option<(PlotAxis, Option<f64>)>, Option<PlotData>);
+/// What an update reads for the plot.
+struct Followed {
+    enabled: bool,
+    /// A link's window and cursor.
+    link: Option<(PlotAxis, Option<f64>)>,
+    /// The data, where it is bound.
+    data: Option<PlotData>,
+}
 
 fn validate(data: &PlotData, x: PlotAxis, y: PlotAxis) -> Result<(), PlotError> {
     if x.scale() == PlotScale::Linear && y.scale() == PlotScale::Linear {
@@ -370,8 +377,7 @@ impl Plot {
         let series = self.data.series().iter();
         series.filter(|s| !self.hidden.contains(s.id()))
     }
-    /// What the plot follows: whether it is enabled, a link's window and cursor,
-    /// and the data.
+    /// What the plot follows, read in one go.
     fn follows(&self, cx: &mut UpdateContext) -> Result<Followed, RuntimeError> {
         let enabled = self.permission.read_paint(cx)?;
         let link = match &self.x {
@@ -383,7 +389,11 @@ impl Plot {
         };
         let source = self.source.as_ref();
         let data = source.map(|s| cx.read_paint(s)).transpose()?;
-        Ok((enabled, link, data))
+        Ok(Followed {
+            enabled,
+            link,
+            data,
+        })
     }
     fn end_input(&mut self, cx: &mut UpdateContext) {
         if self.drag.is_some() {
@@ -456,8 +466,11 @@ impl Component for Plot {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.focused = cx.focused();
-        let followed = self.follows(cx);
-        let (enabled, link, next) = match followed {
+        let Followed {
+            enabled,
+            link,
+            data,
+        } = match self.follows(cx) {
             Ok(followed) => followed,
             Err(error) => {
                 // A drag does not go on with something that cannot be read.
@@ -472,7 +485,7 @@ impl Component for Plot {
             self.horizontal = window;
             self.cursor = cursor;
         }
-        let next = next.filter(|data| data != &self.data);
+        let next = data.filter(|data| data != &self.data);
         let refused =
             next.is_some() && self.refusal.as_ref().map(|(data, _)| data) == next.as_ref();
         let replaced = next.is_some() && !refused;

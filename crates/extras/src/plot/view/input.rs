@@ -114,15 +114,12 @@ impl Plot {
             self.cancel_input(cx);
             return Ok(InputOutcome::Ignored);
         };
-        let inside = a.area.contains(at) && !e.is_outside();
         match e.kind() {
             PointerKind::Move if self.drag.is_some() && !e.is_refresh() => {
                 if let Some(drag) = &mut self.drag
                     && drag.tracker.advance(e.position()) != DragStep::Pending
+                    && drag.legend.is_none()
                 {
-                    if drag.legend.is_some() {
-                        return Ok(InputOutcome::Handled);
-                    }
                     let last = std::mem::replace(&mut drag.last, at);
                     let origin = drag.origin;
                     self.navigate(
@@ -135,6 +132,7 @@ impl Plot {
                 }
             }
             PointerKind::Move | PointerKind::Leave => {
+                let inside = a.area.contains(at) && !e.is_outside();
                 let hover =
                     (inside && e.kind() == PointerKind::Move && self.drag.is_none()).then_some(at);
                 if self.hover != hover {
@@ -146,54 +144,10 @@ impl Plot {
             PointerKind::Press(PointerButton::Primary)
                 if !e.is_outside() && self.drag.is_none() =>
             {
-                let target = self.entry_at(a.area, at)?;
-                let gutter = (at.x() < a.area.x()
-                    && at.y() >= a.area.y()
-                    && at.y() <= a.area.y() + a.area.height())
-                    || (at.y() >= a.area.y() + a.area.height()
-                        && at.x() >= a.area.x()
-                        && at.x() <= a.area.x() + a.area.width());
-                if !inside && !gutter && target.is_none() {
-                    return Ok(InputOutcome::Ignored);
-                }
-                if target.is_none() {
-                    self.legend_focus = None;
-                }
-                cx.request_focus();
-                cx.capture_pointer()?;
-                self.drag = Some(Drag {
-                    tracker: DragTracker::new(e.position()),
-                    last: at,
-                    origin: at,
-                    legend: target,
-                });
-                self.hover = None;
-                cx.invalidate(Invalidation::Paint);
+                return self.press(cx, e, a.area, at);
             }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                cx.release_pointer();
-                if let Some(drag) = self.drag.take()
-                    && !drag.tracker.is_dragging()
-                    && !e.is_outside()
-                {
-                    if let Some(id) = drag.legend {
-                        if self.entry_at(a.area, at)?.as_ref() == Some(&id) {
-                            self.legend_focus = Some(id.clone());
-                            self.toggle(cx, id)?;
-                        }
-                    } else if inside && a.area.contains(drag.origin) {
-                        let hit = self
-                            .nearest(&a, at)?
-                            .map(|(s, x, y)| (s.id().clone(), x, y));
-                        let x = match &hit {
-                            Some((_, x, _)) => *x,
-                            None => {
-                                a.x.value(f64::from(at.x() - a.area.x()).clamp(0., a.x.extent()))?
-                            }
-                        };
-                        self.move_cursor(cx, Some(x), hit)?;
-                    }
-                }
+                self.release(cx, e, &a, at)?;
             }
             PointerKind::Scroll(delta) if self.drag.is_none() => {
                 if cx.modifiers().primary() {
@@ -218,6 +172,91 @@ impl Plot {
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
+    }
+    /// Starts a drag of the data or along one axis, or a click on a legend entry.
+    fn press(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+        area: Rect,
+        at: Point,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let legend = self.entry_at(area, at)?;
+        let (right, bottom) = (area.x() + area.width(), area.y() + area.height());
+        let beside = at.x() < area.x() && at.y() >= area.y() && at.y() <= bottom;
+        let below = at.y() >= bottom && at.x() >= area.x() && at.x() <= right;
+        if !area.contains(at) && !beside && !below && legend.is_none() {
+            return Ok(InputOutcome::Ignored);
+        }
+        if legend.is_none() {
+            self.legend_focus = None;
+        }
+        cx.request_focus();
+        cx.capture_pointer()?;
+        self.drag = Some(Drag {
+            tracker: DragTracker::new(e.position()),
+            last: at,
+            origin: at,
+            legend,
+        });
+        self.hover = None;
+        cx.invalidate(Invalidation::Paint);
+        Ok(InputOutcome::Handled)
+    }
+    /// Ends a press. One that did not drag clicks the legend entry it began on
+    /// or moves the cursor, to a sample if one is near.
+    fn release(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+        a: &Axes,
+        at: Point,
+    ) -> Result<(), RuntimeError> {
+        cx.release_pointer();
+        let Some(drag) = self.drag.take() else {
+            return Ok(());
+        };
+        if drag.tracker.is_dragging() || e.is_outside() {
+            return Ok(());
+        }
+        if let Some(id) = drag.legend {
+            if self.entry_at(a.area, at)?.as_ref() == Some(&id) {
+                self.legend_focus = Some(id.clone());
+                self.toggle(cx, id)?;
+            }
+            return Ok(());
+        }
+        if !a.area.contains(at) || !a.area.contains(drag.origin) {
+            return Ok(());
+        }
+        let hit = self.nearest(a, at)?.map(|(s, x, y)| (s.id().clone(), x, y));
+        let x = match &hit {
+            Some((_, x, _)) => *x,
+            None => {
+                a.x.value(f64::from(at.x() - a.area.x()).clamp(0., a.x.extent()))?
+            }
+        };
+        self.move_cursor(cx, Some(x), hit)?;
+        Ok(())
+    }
+    /// The x of the sample after the cursor, or before it, that is in the
+    /// window.
+    fn next_sample(&self, forward: bool) -> Option<f64> {
+        let (low, high) = self.horizontal.bounds();
+        // Without a cursor in the way, a sample at the window's edge counts.
+        let from = match (forward, self.cursor) {
+            (true, None) => low.next_down(),
+            (true, Some(x)) => x.max(low.next_down()),
+            (false, None) => high.next_up(),
+            (false, Some(x)) => x.min(high.next_up()),
+        };
+        let candidates = self.shown().filter_map(|s| s.next_x(from, forward));
+        let nearest = if forward {
+            candidates.min_by(f64::total_cmp)
+        } else {
+            candidates.max_by(f64::total_cmp)
+        };
+        nearest.filter(|&x| self.horizontal.contains(x))
     }
     pub(super) fn key_event(
         &mut self,
@@ -261,26 +300,10 @@ impl Plot {
         let (dx, dy, factor) = match key {
             KeyCode::Home => return self.show(cx, self.x.limits(), self.limits),
             KeyCode::ArrowLeft | KeyCode::ArrowRight if mods.shift => {
-                let forward = key == KeyCode::ArrowRight;
-                let (low, high) = self.horizontal.bounds();
-                // Without a cursor in the way, a sample at the window's edge counts.
-                let from = match (forward, self.cursor) {
-                    (true, None) => low.next_down(),
-                    (true, Some(x)) => x.max(low.next_down()),
-                    (false, None) => high.next_up(),
-                    (false, Some(x)) => x.min(high.next_up()),
+                return match self.next_sample(key == KeyCode::ArrowRight) {
+                    Some(x) => self.move_cursor(cx, Some(x), None),
+                    None => Ok(InputOutcome::Ignored),
                 };
-                let candidates = self.shown().filter_map(|s| s.next_x(from, forward));
-                let nearest = if forward {
-                    candidates.min_by(f64::total_cmp)
-                } else {
-                    candidates.max_by(f64::total_cmp)
-                };
-                let candidate = nearest.filter(|&x| self.horizontal.contains(x));
-                if let Some(x) = candidate {
-                    return self.move_cursor(cx, Some(x), None);
-                }
-                return Ok(InputOutcome::Ignored);
             }
             KeyCode::ArrowLeft => (-48., 0., 1.),
             KeyCode::ArrowRight => (48., 0., 1.),

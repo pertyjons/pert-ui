@@ -1,4 +1,4 @@
-//! One-dimensional mapping shared by the records chart and the dense line probe.
+//! One-dimensional mapping between an axis's values and logical pixels.
 //! Keep domain endpoints so a resize only changes the mapping to logical pixels.
 use pert_ui::{AxisMapping, GeometryError};
 
@@ -148,8 +148,6 @@ impl PlotMapping {
         self.extent
     }
 
-    // Positive pan advances through the data. Work relative to the visible
-    // start, so a distant lower limit cannot swallow a small displacement.
     /// Zoom by a positive factor around a logical pixel (bounded to the
     /// viewport), then pan in the new logical pixels. Positive pan advances
     /// toward higher values. Stops at full limits and retains the window if
@@ -186,6 +184,8 @@ impl PlotMapping {
         if !pixels.is_normal() || span == 0. {
             return Ok(self.window);
         }
+        // Relative to the visible start, so a distant lower limit cannot swallow
+        // a small displacement.
         let offset = self
             .pixels
             .zoomed_at(pixels, anchor.clamp(0., self.extent))?

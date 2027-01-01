@@ -37,7 +37,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 12. Overlays | `widgets` — `overlays/` | open |
 | 13. Windows | `widgets` — `windows/` | open |
 | 14. Files and navigation | `widgets` — `files/`, `navigation/` | open |
-| 15. Extras | `extras` | open |
+| 15. Extras | `extras` | done |
 | 16. Applications | `apps/` | open |
 | 17. Examples | `examples/` | done |
 
@@ -106,6 +106,14 @@ while typing were each decided twice. 95 scenes with input gave the same drawing
 inspection, focus and callbacks. Both reviewers found no change in behavior. Codex
 found that a rewritten scroll bar test computed what it expects with the code under test,
 and it has its written-out coordinates back.
+
+**15.** Arranging a document was one function of 300 lines with two closures, and is
+a sequence of steps on its paragraphs and its viewport. Painting a document, a plot and
+a plot's marks are split by what they draw, and a plot's pointer by what it answers.
+64,740 steps of random input gave the same drawing, inspection and events. Both reviewers
+found that a plot dropped its prepared view when preparing the next one failed; it keeps
+it again. A plot that draws nothing in the text color no longer repaints when only
+that color changes.
 
 **17.** The two editors mounted everything in one function and now have one for the
 menus, the outline and each dialog. The diagram editor's commands cloned the editor one
