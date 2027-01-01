@@ -6,6 +6,7 @@ pub(crate) mod control_box;
 pub(crate) mod error;
 mod fills;
 pub(crate) mod images;
+pub(crate) mod origins;
 pub(crate) mod painter;
 pub(crate) mod paths;
 mod scopes;

@@ -882,6 +882,26 @@ against 0.008 and 0.005 ms with two samples each. A content search, which
 inspects components too, takes 0.02 against 0.005 ms, and an update that moves
 the cursor 0.004 against 0.001 ms.
 
+### Cost of the origins of a scene
+
+`cargo test --release -p pert-ui --test controls -- --ignored --nocapture
+attribution_cost` composes 250 boxes with a button and a slider each: 1,500
+commands from 1,001 components, no two neighbors alike. On Fedora 45 with a Core
+i9-12900, 2027-01-01, version 0.4.4, pinned to one core with other programs
+running, the calmest of several runs gave these medians:
+
+| Scene | `paint` | `paint_attributed` |
+|---|---:|---:|
+| Nothing changed | 0.32 ms | 0.41 ms |
+| All 250 sliders moved | 0.39 ms | 0.59 ms |
+
+The second row includes recording the sliders again and asking each for its role.
+The same scene painted with `paint` alone was compared with version 0.4.3, which
+records no origins, in 25 alternating runs each. The fastest took 0.312 against
+0.308 ms without changes and 0.391 against 0.376 ms with moved sliders. The runs
+of one version differed by more than that, so this shows neither a cost nor its
+absence. Only composition was timed, without layout or a renderer.
+
 ### Desktop build configurations
 
 On 2026-10-18 a small notes application (menu bar, list, text editor, a

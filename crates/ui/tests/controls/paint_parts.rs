@@ -1,0 +1,363 @@
+//! The parts that the built-in controls mark in an attributed scene.
+use crate::support::sized_runtime;
+use pert_ui::*;
+use std::time::Duration;
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+/// What a component drew: each command's part, with the area of its silhouette
+/// before any clip.
+type Drawn = Vec<(Option<PaintPart>, Option<Rect>)>;
+
+const FRAME: Option<PaintPart> = Some(PaintPart::Frame);
+const TRACK: Option<PaintPart> = Some(PaintPart::Track);
+const FILL: Option<PaintPart> = Some(PaintPart::Fill);
+const HANDLE: Option<PaintPart> = Some(PaintPart::Handle);
+
+/// Flushes and paints, and checks that the scene is the ordinary one.
+fn painted(ui: &mut Runtime) -> Result<(DisplayList, PaintOrigins), DrawError> {
+    ui.flush(Duration::ZERO)?;
+    let (scene, origins) = ui.paint_attributed()?;
+    assert_eq!(scene, ui.paint()?);
+    Ok((scene, origins))
+}
+
+fn drawn(ui: &mut Runtime, key: &str) -> Result<Drawn, DrawError> {
+    let (scene, origins) = painted(ui)?;
+    let snapshot = ui.inspect();
+    let component = snapshot.components.iter().find(|c| c.key == key).unwrap();
+    let commands = scene.commands().iter().filter(|command| {
+        !matches!(
+            command,
+            DrawCommand::PushLayer { .. } | DrawCommand::PopLayer
+        )
+    });
+    let runs = origins.runs().iter();
+    let runs = runs.flat_map(|run| std::iter::repeat_n(run, run.count as usize));
+    let area = |index, command: &DrawCommand| match *command {
+        DrawCommand::FillRect { rect, .. } => origins.unclipped_rect(index).or(Some(rect)),
+        DrawCommand::DrawShape {
+            geometry: ShapeGeometry::Rect { rect, .. } | ShapeGeometry::InsetRect { rect, .. },
+            ..
+        } => Some(rect),
+        _ => None,
+    };
+    Ok(commands
+        .zip(runs)
+        .enumerate()
+        .filter(|(_, (_, run))| run.component_id == component.id)
+        .map(|(index, (command, run))| (run.part, area(index, command)))
+        .collect())
+}
+
+fn marked(drawn: &Drawn) -> Vec<Option<PaintPart>> {
+    let parts = drawn.iter().map(|(part, _)| *part);
+    parts.filter(Option::is_some).collect()
+}
+
+fn area(drawn: &Drawn, part: Option<PaintPart>) -> Rect {
+    let found = drawn.iter().find(|(found, _)| *found == part);
+    found.and_then(|(_, area)| *area).unwrap()
+}
+
+#[test]
+fn a_slider_marks_its_track_fill_and_handle_both_ways_and_at_both_ends() -> Outcome {
+    for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+        let mut ui = sized_runtime(200.0, 200.0);
+        let (level, host) = ui.parameter(
+            ParameterId::new(1, 1, "level")?,
+            ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
+        )?;
+        let slider = Slider::new(level).orientation(orientation);
+        let slider = ui.mount_tree(Element::new("slider", slider))?;
+        let along = |rect: Rect| match orientation {
+            Orientation::Horizontal => (rect.x(), rect.width()),
+            _ => (rect.y(), rect.height()),
+        };
+        let middle = drawn(&mut ui, "slider")?;
+        assert_eq!(marked(&middle), [TRACK, FILL, HANDLE], "{orientation:?}");
+        let track = area(&middle, TRACK);
+        let mut handles = Vec::new();
+        for value in [0.0, 100.0] {
+            host.write_base(value)?;
+            let end = drawn(&mut ui, "slider")?;
+            // An empty fill draws nothing, and the others keep their parts.
+            let fill: &[_] = if value == 0.0 { &[] } else { &[FILL] };
+            let expected = [&[TRACK], fill, &[HANDLE]].concat();
+            assert_eq!(marked(&end), expected, "{orientation:?} {value}");
+            assert_eq!(area(&end, TRACK), track);
+            handles.push(along(area(&end, HANDLE)));
+        }
+        assert_eq!(handles[0].1, handles[1].1);
+        let moved = handles[1].0 - handles[0].0;
+        assert_eq!(moved > 0.0, orientation == Orientation::Horizontal);
+        // Focus adds its ring, which is no part.
+        ui.focus(&slider)?;
+        let focused = drawn(&mut ui, "slider")?;
+        assert_eq!(marked(&focused), [TRACK, FILL, HANDLE]);
+        assert!(focused.last().is_some_and(|(part, _)| part.is_none()));
+    }
+    Ok(())
+}
+
+/// `content` 300 wide in a window 200 wide.
+fn scrolled(content: Element) -> Result<Element, GeometryError> {
+    let wide = Container::new(content).size_limits(SizeLimits::at_least(Size::new(300.0, 40.0)?));
+    let area = ScrollArea::new(Element::new("wide", wide)).axes(ScrollAxes::Both);
+    Ok(Element::new("scrolled", area))
+}
+
+#[test]
+fn a_handle_that_scrolling_cuts_keeps_its_part_and_its_shape() -> Outcome {
+    let mut ui = sized_runtime(200.0, 60.0);
+    let (level, _host) = ui.parameter(
+        ParameterId::new(1, 1, "level")?,
+        ParameterSpec::new("Level", 0.0, 100.0, 67.0)?,
+    )?;
+    ui.mount_tree(scrolled(Element::new("slider", Slider::new(level)))?)?;
+    let drawn = drawn(&mut ui, "slider")?;
+    assert_eq!(marked(&drawn), [TRACK, FILL, HANDLE]);
+    let handle = area(&drawn, HANDLE);
+    assert!(handle.x() < 200.0 && handle.x() + handle.width() > 200.0);
+    Ok(())
+}
+
+#[test]
+fn a_progress_bar_that_scrolling_cuts_keeps_its_whole_fill() -> Outcome {
+    let mut ui = sized_runtime(200.0, 60.0);
+    let bar = ProgressBar::new(ProgressStatus::of(9, 10));
+    ui.mount_tree(scrolled(Element::new("bar", bar))?)?;
+    let drawn = drawn(&mut ui, "bar")?;
+    // The rest of the track is out of sight.
+    assert_eq!(marked(&drawn), [FILL]);
+    assert_eq!(area(&drawn, FILL).width(), 270.0);
+    Ok(())
+}
+
+#[test]
+fn a_toggle_marks_its_track_and_handle_and_a_checkbox_nothing() -> Outcome {
+    let mut ui = sized_runtime(200.0, 100.0);
+    let on = ui.signal(false);
+    ui.mount_tree(
+        Column::new([
+            Toggle::new(on.clone(), "Power").key("toggle"),
+            Checkbox::new(on.clone(), "Check").key("check"),
+        ])
+        .key("root"),
+    )?;
+    for value in [false, true] {
+        on.set(value)?;
+        let toggle = drawn(&mut ui, "toggle")?;
+        assert_eq!(marked(&toggle), [TRACK, HANDLE]);
+        assert!(toggle.len() > 2, "the label is no part");
+        assert!(area(&toggle, TRACK).contains_rect(area(&toggle, HANDLE)));
+        assert_eq!(marked(&drawn(&mut ui, "check")?), []);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_progress_bar_marks_its_track_and_fill() -> Outcome {
+    let mut ui = sized_runtime(200.0, 40.0);
+    let status = ui.signal(ProgressStatus::Idle);
+    ui.mount_tree(Element::new("bar", ProgressBar::bound(status.read_only())))?;
+    for (value, parts) in [
+        (ProgressStatus::Idle, &[TRACK][..]),
+        (ProgressStatus::of(1, 2), &[TRACK, FILL]),
+        (ProgressStatus::of(2, 2), &[FILL]),
+    ] {
+        status.set(value)?;
+        let drawn = drawn(&mut ui, "bar")?;
+        assert_eq!(marked(&drawn), parts);
+        assert_eq!(drawn.len(), parts.len());
+    }
+    Ok(())
+}
+
+#[test]
+fn framed_controls_mark_one_frame_and_leave_text_and_focus_rings() -> Outcome {
+    let mut ui = sized_runtime(300.0, 400.0);
+    let (text, number, choice) = (
+        ui.signal(String::from("Text")),
+        ui.signal(1_i64),
+        ui.signal(1),
+    );
+    let choices = || [Choice::new(1, "One"), Choice::new(2, "Two")];
+    let select = Select::new(&ui, choice.clone(), choices())?;
+    ui.mount_tree(
+        Column::new([
+            Button::new("Save", |_| Ok(())).key("button"),
+            Button::new("Off", |_| Ok(()))
+                .enabled(false)
+                .key("disabled"),
+            TextField::new(text.clone()).key("field"),
+            TextArea::new(text).key("area"),
+            IntegerInput::new(number).key("number"),
+            SegmentedControl::new(choice, choices())?.key("segments"),
+            select.key("select"),
+        ])
+        .key("root"),
+    )?;
+    for key in ["button", "disabled", "field", "area", "number"] {
+        let drawn = drawn(&mut ui, key)?;
+        assert_eq!(marked(&drawn), [FRAME], "{key}");
+        assert_eq!(drawn[0].0, FRAME, "{key}: the frame is below its content");
+        assert!(drawn.len() > 1, "{key}: the text is no part");
+    }
+    // Both segments, and the line between them.
+    assert_eq!(marked(&drawn(&mut ui, "segments")?), [FRAME; 3]);
+    // A select is a few components, of which the one a person uses is framed.
+    let (_, origins) = painted(&mut ui)?;
+    let components = origins.components().iter();
+    let mut anchors = components.filter(|c| c.role == Some(SemanticRole::ComboBox));
+    let anchor = anchors.next().unwrap().id;
+    let own = origins
+        .runs()
+        .iter()
+        .filter(|run| run.component_id == anchor);
+    let parts: Vec<_> = own.map(|run| (run.part, run.count)).collect();
+    assert_eq!(parts, [(FRAME, 1), (None, 2)]);
+    Ok(())
+}
+
+#[test]
+fn panels_mark_their_fill_below_and_their_outline_above_the_children() -> Outcome {
+    let mut ui = sized_runtime(200.0, 200.0);
+    ui.mount_tree(
+        Column::new([
+            Container::new(Label::new("In a box").key("text"))
+                .background_role(ColorRole::Surface)
+                .border_role(ColorRole::Outline)
+                .key("box"),
+            Container::new(Label::new("In nothing").key("bare")).key("plain"),
+            Group::titled("Title", Label::new("In a group").key("inside")).key("group"),
+        ])
+        .key("root"),
+    )?;
+    for key in ["box", "group"] {
+        let drawn = drawn(&mut ui, key)?;
+        assert_eq!(marked(&drawn), [FRAME, FRAME], "{key}");
+    }
+    assert_eq!(drawn(&mut ui, "plain")?, []);
+    let (_, origins) = painted(&mut ui)?;
+    let snapshot = ui.inspect();
+    let component = snapshot.components.iter().find(|c| c.key == "box").unwrap();
+    let runs = origins.runs().iter();
+    let own = runs.filter(|run| run.component_id == component.id);
+    let passes: Vec<_> = own.map(|run| run.foreground).collect();
+    assert_eq!(passes, [false, true]);
+    Ok(())
+}
+
+#[test]
+fn an_inline_slider_has_a_frame_too() -> Outcome {
+    let mut ui = sized_runtime(300.0, 40.0);
+    let (level, _host) = ui.parameter(
+        ParameterId::new(1, 1, "level")?,
+        ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
+    )?;
+    ui.mount_tree(Element::new(
+        "slider",
+        InlineSlider::new(level).label("Level"),
+    ))?;
+    let drawn = drawn(&mut ui, "slider")?;
+    assert_eq!(marked(&drawn), [FRAME, TRACK, FILL, HANDLE]);
+    Ok(())
+}
+
+#[test]
+fn an_open_popup_is_a_surface_and_every_drawing_has_an_owner_in_it() -> Outcome {
+    let mut ui = sized_runtime(300.0, 300.0);
+    let choice = ui.signal(1);
+    let select = Select::new(&ui, choice, [Choice::new(1, "One"), Choice::new(2, "Two")])?;
+    ui.mount_tree(Column::new([select.key("select")]).key("root"))?;
+    let (_, closed) = painted(&mut ui)?;
+    let surfaces = |origins: &PaintOrigins| {
+        let components = origins.components().iter();
+        components
+            .filter(|component| component.surface.is_some())
+            .count()
+    };
+    assert_eq!(surfaces(&closed), 0);
+    let combo = closed.components().iter();
+    let mut combo = combo.filter(|component| component.role == Some(SemanticRole::ComboBox));
+    let bounds = combo.next().unwrap().bounds;
+    let at = Point::new(bounds.x() + 10.0, bounds.y() + 10.0)?;
+    for kind in [
+        PointerKind::Press(PointerButton::Primary),
+        PointerKind::Release(PointerButton::Primary),
+    ] {
+        ui.pointer_input(PointerEvent::new(at, kind))?;
+    }
+    let (_, open) = painted(&mut ui)?;
+    assert_eq!(surfaces(&open), 1);
+    let inside = |id: u64| {
+        let parent = |id: &u64| open.component(*id)?.presentation_parent;
+        std::iter::successors(Some(id), parent)
+            .any(|id| open.component(id).is_some_and(|c| c.surface.is_some()))
+    };
+    for run in open.runs() {
+        assert!(open.component(run.component_id).is_some());
+    }
+    assert!(open.runs().iter().any(|run| inside(run.component_id)));
+    Ok(())
+}
+
+/// Prints what attribution costs. Run it with
+/// `cargo test --release -p pert-ui --test controls -- --ignored --nocapture attribution_cost`.
+#[test]
+#[ignore = "timing probe: run in release mode with --ignored --nocapture"]
+fn attribution_cost() -> Outcome {
+    const ROUNDS: u32 = 300;
+    type Step = fn(&mut Runtime) -> Result<(), DrawError>;
+    let plain: Step = |ui| ui.paint().map(|scene| drop(std::hint::black_box(scene)));
+    let attributed: Step = |ui| {
+        let painted = ui.paint_attributed();
+        painted.map(|painted| drop(std::hint::black_box(painted)))
+    };
+    for changing in [false, true] {
+        let mut ui = sized_runtime(400.0, 40_000.0);
+        let (level, host) = ui.parameter(
+            ParameterId::new(1, 1, "level")?,
+            ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
+        )?;
+        let rows = (0..250).map(|index| {
+            let button = Button::new(format!("Button {index}"), |_| Ok(())).key("button");
+            let slider = Slider::new(level.clone()).key("slider");
+            Container::new(Row::new([button, slider]).key("row"))
+                .background_role(ColorRole::Surface)
+                .key(format!("box {index}"))
+        });
+        ui.mount_tree(Column::new(rows).key("rows"))?;
+        ui.flush(Duration::ZERO)?;
+        let mut times = [Vec::new(), Vec::new()];
+        for round in 0..ROUNDS {
+            // Each in blocks, so that neither records for the other.
+            let which = (round / 10 % 2) as usize;
+            if changing {
+                host.write_base((round % 100) as f32)?;
+                ui.flush(Duration::ZERO)?;
+            }
+            let start = std::time::Instant::now();
+            [plain, attributed][which](&mut ui)?;
+            let taken = start.elapsed();
+            if round % 10 > 0 {
+                times[which].push(taken);
+            }
+        }
+        let median = |times: &mut Vec<Duration>| {
+            times.sort();
+            times[times.len() / 2]
+        };
+        let [mut off, mut on] = times;
+        let (scene, origins) = ui.paint_attributed()?;
+        println!(
+            "changing sliders: {changing}, {} commands, {} runs, {} components: paint {:?}, paint_attributed {:?}",
+            scene.commands().len(),
+            origins.runs().len(),
+            origins.components().len(),
+            median(&mut off),
+            median(&mut on),
+        );
+    }
+    Ok(())
+}

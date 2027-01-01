@@ -202,6 +202,7 @@ pub(crate) const VIEW_SCALE_SETTLE: Duration = Duration::from_millis(150);
 ///   [`command_key_input`](Self::command_key_input),
 ///   [`native_modifiers`](Self::native_modifiers),
 ///   [`keyboard`](Self::keyboard), [`paint`](Self::paint),
+///   [`paint_attributed`](Self::paint_attributed),
 ///   [`set_capture_support`](Self::set_capture_support).
 /// - Inspection: [`inspect`](Self::inspect),
 ///   [`inspect_with`](Self::inspect_with), [`query`](Self::query),

@@ -22,7 +22,7 @@ pub(super) fn window_origin(entry: &Entry) -> (f64, f64) {
 /// references it survives clipping, so the scene holds what a backend has to
 /// upload and nothing a clip removed.
 pub(super) struct Placer<'a> {
-    entry: &'a Entry,
+    pub(super) entry: &'a Entry,
     pub(super) origin: (f64, f64),
     pub(super) view: f32,
     clip: Option<Rect>,
@@ -147,6 +147,25 @@ impl<'a> Placer<'a> {
             return Err(GeometryError::NonPositiveScale.into());
         }
         Ok((vector, origin, scale))
+    }
+
+    /// The whole rectangle of a fill in the window, when a clip left only
+    /// `placed` of it. `whole` is the local one, if the component's own clip had
+    /// already cut `recorded`. `None` also when the window cannot hold it, as a
+    /// view can magnify it beyond what a number reaches.
+    pub(super) fn unclipped(
+        &self,
+        recorded: &DrawCommand,
+        whole: Option<Rect>,
+        placed: &DrawCommand,
+    ) -> Option<Rect> {
+        let (DrawCommand::FillRect { rect, .. }, DrawCommand::FillRect { rect: left, .. }) =
+            (recorded, placed)
+        else {
+            return None;
+        };
+        let whole = self.rect(whole.unwrap_or(*rect)).ok()?;
+        (whole != *left).then_some(whole)
     }
 
     /// Places one drawing command, or `None` when its clip removes all of it.

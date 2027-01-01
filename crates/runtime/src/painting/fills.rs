@@ -113,7 +113,11 @@ impl Painter {
     pub fn fill_rect(&mut self, rect: Rect, paint: impl Into<crate::Paint>) {
         match paint.into() {
             crate::Paint::Solid(color) => {
-                let rect = self.clipped(rect);
+                let whole = rect;
+                let rect = self.clipped(whole);
+                if rect != whole {
+                    self.note_unclipped(whole);
+                }
                 self.list.push(DrawCommand::FillRect { rect, color });
             }
             gradient @ crate::Paint::Gradient(_) if !rect.is_empty() => {

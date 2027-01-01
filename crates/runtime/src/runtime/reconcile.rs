@@ -387,10 +387,11 @@ impl Runtime {
     fn apply_properties(&mut self, properties: Vec<(u64, Reconcile, Box<dyn Component>)>) {
         let _guard = self.shared.enter(Phase::Update);
         for (serial, apply, next) in properties {
-            if let Some(entry) = self.entries.get_mut(&serial)
-                && let Some(kind) = apply(entry.component.as_mut(), next)
-            {
-                entry.node.invalidate(kind);
+            if let Some(entry) = self.entries.get_mut(&serial) {
+                entry.role.set(None);
+                if let Some(kind) = apply(entry.component.as_mut(), next) {
+                    entry.node.invalidate(kind);
+                }
             }
         }
     }

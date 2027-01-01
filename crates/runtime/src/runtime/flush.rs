@@ -470,6 +470,7 @@ impl Runtime {
         node.stop_deadline();
         entry.subscriptions.clear();
         node.animated.set(false);
+        entry.role.set(None);
         let was_focusable = entry.component.focusable();
         let mut context = UpdateContext {
             children,

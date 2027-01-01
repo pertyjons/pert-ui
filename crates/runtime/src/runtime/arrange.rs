@@ -458,6 +458,7 @@ impl Runtime {
             // text. A changed view scale arrives as a layout invalidation.
             if resized || node.layout_dirty.get() {
                 entry.paint_dirty.set(true);
+                entry.role.set(None);
             }
             if last.is_some_and(|last| last.clip.is_empty()) != geometry.clip.is_empty() {
                 self.shared.source_visibility_dirty.set(true);

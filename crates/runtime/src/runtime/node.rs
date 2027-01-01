@@ -436,6 +436,8 @@ impl Entry {
             gradients: Vec::new(),
             vectors: Vec::new(),
             foreground: 0,
+            origins: None,
+            role: Cell::new(None),
             paint_dirty: Cell::new(true),
             text_drawn: false,
             grid_aligned: false,
@@ -496,6 +498,10 @@ pub(super) struct Entry {
     pub(super) gradients: Vec<crate::Gradient>,
     pub(super) vectors: Vec<crate::VectorGeometry>,
     pub(super) foreground: usize,
+    /// What `drawing` is, or `None` when it was recorded without that.
+    pub(super) origins: Option<Box<crate::painting::origins::RecordedOrigins>>,
+    /// The semantic role since the last update, layout or description, once asked for.
+    pub(super) role: Cell<Option<Option<crate::SemanticRole>>>,
     pub(super) paint_dirty: Cell<bool>,
     pub(super) text_drawn: bool,
     /// The last paint placed drawing on the physical pixel grid.

@@ -53,22 +53,17 @@ impl BooleanControl {
         });
         let stroke = mark_thickness(p, 2.0).min(side / 2.0);
         if self.switch {
-            p.fill_shape(
-                Rect::new(x, y, 2.0 * side, side)?,
-                rounded(side / 2.0)?,
-                color,
-            )?;
+            let shape = rounded(side / 2.0)?;
+            let track = Rect::new(x, y, 2.0 * side, side)?;
+            p.with_part(PaintPart::Track, |p| p.fill_shape(track, shape, color))?;
             // The thumb reads as a raised knob on the accent and as a hole on the outline.
-            p.fill_shape(
-                Rect::new(
-                    x + if checked { side + 2.0 } else { 2.0 },
-                    y + 2.0,
-                    (side - 4.0).max(0.0),
-                    (side - 4.0).max(0.0),
-                )?,
-                rounded(side / 2.0)?,
-                on_color,
+            let thumb = Rect::new(
+                x + if checked { side + 2.0 } else { 2.0 },
+                y + 2.0,
+                (side - 4.0).max(0.0),
+                (side - 4.0).max(0.0),
             )?;
+            p.with_part(PaintPart::Handle, |p| p.fill_shape(thumb, shape, on_color))?;
         } else {
             let square = Rect::new(x, y, side, side)?;
             let shape = rounded(p.metric(MetricRole::CornerRadius).min(side / 4.0))?;

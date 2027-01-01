@@ -9,6 +9,8 @@ enum Group {
     Joined,
     /// They are composited once, in this layer.
     Layer(DrawCommand),
+    /// They join those before them, as this part of the component.
+    Part(crate::PaintPart),
     /// They are taken back.
     Discarded,
 }
@@ -130,8 +132,16 @@ impl Painter {
         };
         self.within(self.clip, group, draw)
     }
-    /// Draws a group under `clip`, and restores the clip and the layers even if
-    /// `draw` panics. A layer that got no command, or that a panic left
+    /// [`Self::with_part`] when parts are recorded.
+    pub(super) fn within_part<T>(
+        &mut self,
+        part: crate::PaintPart,
+        draw: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.within(self.clip, Group::Part(part), draw)
+    }
+    /// Draws a group under `clip`, and restores the clip, the part and the layers
+    /// even if `draw` panics. A layer that got no command, or that a panic left
     /// unfinished, is taken back with everything in it.
     fn within<T>(
         &mut self,
@@ -140,11 +150,14 @@ impl Painter {
         draw: impl FnOnce(&mut Self) -> T,
     ) -> T {
         let previous = std::mem::replace(&mut self.clip, clip);
+        let part = self.current_part();
         let mark = self.list.len();
         let discarded = matches!(group, Group::Discarded);
         let layered = matches!(group, Group::Layer(_));
-        if let Group::Layer(layer) = group {
-            self.list.push(layer);
+        match group {
+            Group::Layer(layer) => self.list.push(layer),
+            Group::Part(part) => self.continue_as(Some(part)),
+            Group::Joined | Group::Discarded => {}
         }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
         self.clip = previous;
@@ -154,6 +167,7 @@ impl Painter {
         } else if layered {
             self.list.push(DrawCommand::PopLayer);
         }
+        self.continue_as(part);
         result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     }
     /// Sets a shaped clip applied exclusively to this component's non-surface

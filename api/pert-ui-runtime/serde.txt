@@ -1797,6 +1797,34 @@ impl core::marker::Unpin for pert_ui_runtime::PaintInspection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintInspection
+#[non_exhaustive] pub enum pert_ui_runtime::component::PaintPart
+pub pert_ui_runtime::component::PaintPart::Fill
+pub pert_ui_runtime::component::PaintPart::Frame
+pub pert_ui_runtime::component::PaintPart::Handle
+pub pert_ui_runtime::component::PaintPart::Track
+impl core::clone::Clone for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaintPart
+impl core::cmp::Ord for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::PaintPart
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintPart
+impl core::marker::Forget for pert_ui_runtime::PaintPart
+impl core::marker::Freeze for pert_ui_runtime::PaintPart
+impl core::marker::Send for pert_ui_runtime::PaintPart
+impl core::marker::Sync for pert_ui_runtime::PaintPart
+impl core::marker::Unpin for pert_ui_runtime::PaintPart
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintPart
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintPart
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintPart
 #[non_exhaustive] pub enum pert_ui_runtime::component::PaintRole
 pub pert_ui_runtime::component::PaintRole::ButtonFrame
 pub pert_ui_runtime::component::PaintRole::ButtonFrameDisabled
@@ -3695,6 +3723,8 @@ pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_u
 pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+impl pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::with_part<T>(&mut self, pert_ui_runtime::PaintPart, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -5096,6 +5126,34 @@ impl core::marker::Unpin for pert_ui_runtime::host::NativeImeEvent
 impl core::marker::UnsafeUnpin for pert_ui_runtime::host::NativeImeEvent
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::host::NativeImeEvent
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::host::NativeImeEvent
+#[non_exhaustive] pub enum pert_ui_runtime::host::PaintPart
+pub pert_ui_runtime::host::PaintPart::Fill
+pub pert_ui_runtime::host::PaintPart::Frame
+pub pert_ui_runtime::host::PaintPart::Handle
+pub pert_ui_runtime::host::PaintPart::Track
+impl core::clone::Clone for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaintPart
+impl core::cmp::Ord for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::PaintPart
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintPart
+impl core::marker::Forget for pert_ui_runtime::PaintPart
+impl core::marker::Freeze for pert_ui_runtime::PaintPart
+impl core::marker::Send for pert_ui_runtime::PaintPart
+impl core::marker::Sync for pert_ui_runtime::PaintPart
+impl core::marker::Unpin for pert_ui_runtime::PaintPart
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintPart
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintPart
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintPart
 #[non_exhaustive] pub enum pert_ui_runtime::host::PointerButton
 pub pert_ui_runtime::host::PointerButton::Back
 pub pert_ui_runtime::host::PointerButton::Forward
@@ -5854,6 +5912,54 @@ impl core::marker::Unpin for pert_ui_runtime::NativeWindowOptions
 impl core::marker::UnsafeUnpin for pert_ui_runtime::NativeWindowOptions
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::NativeWindowOptions
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::NativeWindowOptions
+#[non_exhaustive] pub struct pert_ui_runtime::host::OriginRun
+pub pert_ui_runtime::host::OriginRun::component_id: u64
+pub pert_ui_runtime::host::OriginRun::count: u32
+pub pert_ui_runtime::host::OriginRun::foreground: bool
+pub pert_ui_runtime::host::OriginRun::part: core::option::Option<pert_ui_runtime::PaintPart>
+impl core::clone::Clone for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::OriginRun
+impl core::cmp::PartialEq for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::OriginRun
+impl core::marker::StructuralPartialEq for pert_ui_runtime::OriginRun
+impl core::marker::Forget for pert_ui_runtime::OriginRun
+impl core::marker::Freeze for pert_ui_runtime::OriginRun
+impl core::marker::Send for pert_ui_runtime::OriginRun
+impl core::marker::Sync for pert_ui_runtime::OriginRun
+impl core::marker::Unpin for pert_ui_runtime::OriginRun
+impl core::marker::UnsafeUnpin for pert_ui_runtime::OriginRun
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::OriginRun
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OriginRun
+pub struct pert_ui_runtime::host::PaintOrigins
+impl pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::component(&self, u64) -> core::option::Option<&pert_ui_runtime::PresentedComponent>
+pub fn pert_ui_runtime::PaintOrigins::components(&self) -> &[pert_ui_runtime::PresentedComponent]
+pub fn pert_ui_runtime::PaintOrigins::runs(&self) -> &[pert_ui_runtime::OriginRun]
+pub fn pert_ui_runtime::PaintOrigins::unclipped_rect(&self, usize) -> core::option::Option<pert_ui_scene::primitives::Rect>
+pub fn pert_ui_runtime::PaintOrigins::unclipped_rects(&self) -> &[(usize, pert_ui_scene::primitives::Rect)]
+impl core::clone::Clone for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintOrigins
+impl core::marker::Forget for pert_ui_runtime::PaintOrigins
+impl core::marker::Freeze for pert_ui_runtime::PaintOrigins
+impl core::marker::Send for pert_ui_runtime::PaintOrigins
+impl core::marker::Sync for pert_ui_runtime::PaintOrigins
+impl core::marker::Unpin for pert_ui_runtime::PaintOrigins
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintOrigins
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintOrigins
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintOrigins
 #[non_exhaustive] pub struct pert_ui_runtime::host::PointerDispatch
 pub pert_ui_runtime::host::PointerDispatch::claimed_by_ui: bool
 pub pert_ui_runtime::host::PointerDispatch::outcome: pert_ui_runtime::InputOutcome
@@ -5964,6 +6070,28 @@ impl core::marker::Unpin for pert_ui_runtime::PresentationRequest
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PresentationRequest
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PresentationRequest
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PresentationRequest
+#[non_exhaustive] pub struct pert_ui_runtime::host::PresentedComponent
+pub pert_ui_runtime::host::PresentedComponent::bounds: pert_ui_scene::primitives::Rect
+pub pert_ui_runtime::host::PresentedComponent::id: u64
+pub pert_ui_runtime::host::PresentedComponent::presentation_parent: core::option::Option<u64>
+pub pert_ui_runtime::host::PresentedComponent::role: core::option::Option<pert_ui_runtime::SemanticRole>
+pub pert_ui_runtime::host::PresentedComponent::surface: core::option::Option<pert_ui_runtime::SurfaceKind>
+impl core::clone::Clone for pert_ui_runtime::PresentedComponent
+pub fn pert_ui_runtime::PresentedComponent::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PresentedComponent
+pub fn pert_ui_runtime::PresentedComponent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PresentedComponent
+pub fn pert_ui_runtime::PresentedComponent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::PresentedComponent
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PresentedComponent
+impl core::marker::Forget for pert_ui_runtime::PresentedComponent
+impl core::marker::Freeze for pert_ui_runtime::PresentedComponent
+impl core::marker::Send for pert_ui_runtime::PresentedComponent
+impl core::marker::Sync for pert_ui_runtime::PresentedComponent
+impl core::marker::Unpin for pert_ui_runtime::PresentedComponent
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PresentedComponent
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PresentedComponent
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PresentedComponent
 pub struct pert_ui_runtime::host::Runtime
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_BACKGROUND_TASKS: usize
@@ -6094,6 +6222,7 @@ pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element)
 pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::paint(&mut self) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Runtime::paint_attributed(&mut self) -> core::result::Result<(pert_ui_scene::display_list::DisplayList, pert_ui_runtime::PaintOrigins), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::parameter<T: pert_ui_core::family::ParameterValue>(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::parameter::ParameterSpec<T>) -> core::result::Result<(pert_ui_runtime::Parameter<T>, pert_ui_runtime::ParameterHost<T>), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
@@ -10720,6 +10849,7 @@ pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element)
 pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::paint(&mut self) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Runtime::paint_attributed(&mut self) -> core::result::Result<(pert_ui_scene::display_list::DisplayList, pert_ui_runtime::PaintOrigins), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::parameter<T: pert_ui_core::family::ParameterValue>(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::parameter::ParameterSpec<T>) -> core::result::Result<(pert_ui_runtime::Parameter<T>, pert_ui_runtime::ParameterHost<T>), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
@@ -15125,6 +15255,34 @@ impl core::marker::Unpin for pert_ui_runtime::PaintInspection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintInspection
+#[non_exhaustive] pub enum pert_ui_runtime::PaintPart
+pub pert_ui_runtime::PaintPart::Fill
+pub pert_ui_runtime::PaintPart::Frame
+pub pert_ui_runtime::PaintPart::Handle
+pub pert_ui_runtime::PaintPart::Track
+impl core::clone::Clone for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaintPart
+impl core::cmp::Ord for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::PaintPart
+pub fn pert_ui_runtime::PaintPart::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::PaintPart
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintPart
+impl core::marker::Forget for pert_ui_runtime::PaintPart
+impl core::marker::Freeze for pert_ui_runtime::PaintPart
+impl core::marker::Send for pert_ui_runtime::PaintPart
+impl core::marker::Sync for pert_ui_runtime::PaintPart
+impl core::marker::Unpin for pert_ui_runtime::PaintPart
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintPart
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintPart
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintPart
 #[non_exhaustive] pub enum pert_ui_runtime::PaintRole
 pub pert_ui_runtime::PaintRole::ButtonFrame
 pub pert_ui_runtime::PaintRole::ButtonFrameDisabled
@@ -19128,6 +19286,54 @@ impl core::marker::Unpin for pert_ui_runtime::Notifier
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Notifier
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Notifier
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Notifier
+#[non_exhaustive] pub struct pert_ui_runtime::OriginRun
+pub pert_ui_runtime::OriginRun::component_id: u64
+pub pert_ui_runtime::OriginRun::count: u32
+pub pert_ui_runtime::OriginRun::foreground: bool
+pub pert_ui_runtime::OriginRun::part: core::option::Option<pert_ui_runtime::PaintPart>
+impl core::clone::Clone for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::OriginRun
+impl core::cmp::PartialEq for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::OriginRun
+pub fn pert_ui_runtime::OriginRun::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::OriginRun
+impl core::marker::StructuralPartialEq for pert_ui_runtime::OriginRun
+impl core::marker::Forget for pert_ui_runtime::OriginRun
+impl core::marker::Freeze for pert_ui_runtime::OriginRun
+impl core::marker::Send for pert_ui_runtime::OriginRun
+impl core::marker::Sync for pert_ui_runtime::OriginRun
+impl core::marker::Unpin for pert_ui_runtime::OriginRun
+impl core::marker::UnsafeUnpin for pert_ui_runtime::OriginRun
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::OriginRun
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OriginRun
+pub struct pert_ui_runtime::PaintOrigins
+impl pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::component(&self, u64) -> core::option::Option<&pert_ui_runtime::PresentedComponent>
+pub fn pert_ui_runtime::PaintOrigins::components(&self) -> &[pert_ui_runtime::PresentedComponent]
+pub fn pert_ui_runtime::PaintOrigins::runs(&self) -> &[pert_ui_runtime::OriginRun]
+pub fn pert_ui_runtime::PaintOrigins::unclipped_rect(&self, usize) -> core::option::Option<pert_ui_scene::primitives::Rect>
+pub fn pert_ui_runtime::PaintOrigins::unclipped_rects(&self) -> &[(usize, pert_ui_scene::primitives::Rect)]
+impl core::clone::Clone for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::PaintOrigins
+pub fn pert_ui_runtime::PaintOrigins::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintOrigins
+impl core::marker::Forget for pert_ui_runtime::PaintOrigins
+impl core::marker::Freeze for pert_ui_runtime::PaintOrigins
+impl core::marker::Send for pert_ui_runtime::PaintOrigins
+impl core::marker::Sync for pert_ui_runtime::PaintOrigins
+impl core::marker::Unpin for pert_ui_runtime::PaintOrigins
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintOrigins
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintOrigins
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintOrigins
 pub struct pert_ui_runtime::Painter
 impl pert_ui_runtime::Painter
 pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
@@ -19184,6 +19390,8 @@ pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_u
 pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+impl pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::with_part<T>(&mut self, pert_ui_runtime::PaintPart, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -19519,6 +19727,28 @@ impl core::marker::Unpin for pert_ui_runtime::PresentationRequest
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PresentationRequest
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PresentationRequest
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PresentationRequest
+#[non_exhaustive] pub struct pert_ui_runtime::PresentedComponent
+pub pert_ui_runtime::PresentedComponent::bounds: pert_ui_scene::primitives::Rect
+pub pert_ui_runtime::PresentedComponent::id: u64
+pub pert_ui_runtime::PresentedComponent::presentation_parent: core::option::Option<u64>
+pub pert_ui_runtime::PresentedComponent::role: core::option::Option<pert_ui_runtime::SemanticRole>
+pub pert_ui_runtime::PresentedComponent::surface: core::option::Option<pert_ui_runtime::SurfaceKind>
+impl core::clone::Clone for pert_ui_runtime::PresentedComponent
+pub fn pert_ui_runtime::PresentedComponent::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PresentedComponent
+pub fn pert_ui_runtime::PresentedComponent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PresentedComponent
+pub fn pert_ui_runtime::PresentedComponent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::PresentedComponent
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PresentedComponent
+impl core::marker::Forget for pert_ui_runtime::PresentedComponent
+impl core::marker::Freeze for pert_ui_runtime::PresentedComponent
+impl core::marker::Send for pert_ui_runtime::PresentedComponent
+impl core::marker::Sync for pert_ui_runtime::PresentedComponent
+impl core::marker::Unpin for pert_ui_runtime::PresentedComponent
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PresentedComponent
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PresentedComponent
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PresentedComponent
 pub struct pert_ui_runtime::PreviewEvent<T>
 pub pert_ui_runtime::PreviewEvent::begin_revision: pert_ui_core::edit::Revision
 pub pert_ui_runtime::PreviewEvent::begin_value: T
@@ -20036,6 +20266,7 @@ pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element)
 pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::paint(&mut self) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Runtime::paint_attributed(&mut self) -> core::result::Result<(pert_ui_scene::display_list::DisplayList, pert_ui_runtime::PaintOrigins), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::parameter<T: pert_ui_core::family::ParameterValue>(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::parameter::ParameterSpec<T>) -> core::result::Result<(pert_ui_runtime::Parameter<T>, pert_ui_runtime::ParameterHost<T>), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime

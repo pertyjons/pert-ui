@@ -1337,6 +1337,8 @@ pub trait Component: std::any::Any {
     /// Called on demand during inspection. Development builds also collect this
     /// after this component updates, to validate measured layout/input metadata.
     /// Release flushing never calls this method automatically.
+    /// [`Runtime::paint_attributed`](crate::Runtime::paint_attributed) calls it
+    /// once after an update or a layout, for the semantic role.
     /// Do not mutate application state or perform I/O. Signal/parameter writes
     /// are rejected in this phase. Unknown geometry must remain absent.
     ///

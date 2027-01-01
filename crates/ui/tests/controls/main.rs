@@ -42,6 +42,7 @@ mod number_field_options;
 mod number_inputs;
 mod numeric_controls;
 mod numeric_presentation;
+mod paint_parts;
 mod parameter_controls;
 mod readout_formats;
 mod resting_pointer;

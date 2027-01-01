@@ -2,7 +2,8 @@
 
 use crate::{
     ArrangeContext, Color, Component, Constraints, DrawError, Element, LayoutError, Length,
-    MeasureContext, MetricRole, Painter, Rect, RuntimeError, Shape, Size, Spacing, UpdateContext,
+    MeasureContext, MetricRole, PaintPart, Painter, Rect, RuntimeError, Shape, Size, Spacing,
+    UpdateContext,
     shared::{
         adopt::{SameSource, adopt, adopt_source},
         chrome::{Painted, PanelShadow, ShadowColor, control_shape},
@@ -107,6 +108,9 @@ impl Container {
         painter: &mut Painter,
         rounded: bool,
     ) -> Result<(), DrawError> {
+        painter.with_part(PaintPart::Frame, |p| self.paint_frame(p, rounded))
+    }
+    fn paint_frame(&self, painter: &mut Painter, rounded: bool) -> Result<(), DrawError> {
         let bounds = Rect::from_size(painter.size());
         let shape = self.shape(painter, rounded)?;
         if let Some((shadow, color)) = self.shadow {
@@ -154,7 +158,10 @@ impl Container {
             let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
             let color = painter.color(role);
             let bounds = Rect::from_size(painter.size());
-            painter.stroke_shape(bounds, self.shape(painter, true)?, width, color)?;
+            let shape = self.shape(painter, true)?;
+            painter.with_part(PaintPart::Frame, |p| {
+                p.stroke_shape(bounds, shape, width, color)
+            })?;
             border = (width.get() > 0.).then_some((width.get(), color));
         }
         *self.painted.borrow_mut() = Painted {

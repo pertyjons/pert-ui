@@ -886,20 +886,23 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             // Clip one shared rounded silhouette per segment: exterior corners
             // follow buttons while internal edges remain straight and joined.
             p.with_clip(rect, |p| -> Result<(), DrawError> {
-                p.fill_shape(group, shape, p.color(fill))?;
-                if inactive {
-                    p.stroke_shape(
-                        group,
-                        shape,
-                        Length::new(p.metric(MetricRole::BorderWidth))?,
-                        p.color(ColorRole::Outline),
-                    )?;
-                }
-                if index > 0 {
-                    p.with_clip(Rect::new(x, 0.0, border, height)?, |p| {
-                        p.fill_shape(group, shape, p.color(ColorRole::Outline))
-                    })?;
-                }
+                p.with_part(PaintPart::Frame, |p| -> Result<(), DrawError> {
+                    p.fill_shape(group, shape, p.color(fill))?;
+                    if inactive {
+                        p.stroke_shape(
+                            group,
+                            shape,
+                            Length::new(p.metric(MetricRole::BorderWidth))?,
+                            p.color(ColorRole::Outline),
+                        )?;
+                    }
+                    if index > 0 {
+                        p.with_clip(Rect::new(x, 0.0, border, height)?, |p| {
+                            p.fill_shape(group, shape, p.color(ColorRole::Outline))
+                        })?;
+                    }
+                    Ok(())
+                })?;
                 let color = p.color(if mode.is_available() {
                     ColorRole::OnTab
                 } else {

@@ -8,8 +8,9 @@
 use crate::shared::{support::leaf, value_source::ValueSource};
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, InspectValue,
-    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Painter, ReadSignal, Rect,
-    RuntimeError, SemanticRole, SemanticValue, Semantics, Shape, Size, UpdateContext,
+    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, PaintPart, Painter,
+    ReadSignal, Rect, RuntimeError, SemanticRole, SemanticValue, Semantics, Shape, Size,
+    UpdateContext,
 };
 use std::time::Duration;
 
@@ -379,7 +380,8 @@ impl Component for ProgressBar {
         let top = (size.height() - height) / 2.0;
         let track = painter.color(ColorRole::Outline);
         let Some((start, width, role)) = self.fill(size.width()).filter(|fill| fill.1 > 0.0) else {
-            painter.fill_rect(Rect::new(0.0, top, size.width(), height)?, track);
+            let whole = Rect::new(0.0, top, size.width(), height)?;
+            painter.with_part(PaintPart::Track, |p| p.fill_rect(whole, track));
             return Ok(());
         };
         // The track stops short of the fill on either side, leaving the
@@ -394,10 +396,12 @@ impl Component for ProgressBar {
         let after = end + gap.min(rest / 2.0);
         for (from, to) in [(0.0, before), (after, size.width())] {
             if to > from {
-                painter.fill_rect(Rect::new(from, top, to - from, height)?, track);
+                let part = Rect::new(from, top, to - from, height)?;
+                painter.with_part(PaintPart::Track, |p| p.fill_rect(part, track));
             }
         }
-        painter.fill_rect(Rect::new(start, top, width, height)?, painter.color(role));
+        let fill = Rect::new(start, top, width, height)?;
+        painter.with_part(PaintPart::Fill, |p| p.fill_rect(fill, p.color(role)));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {

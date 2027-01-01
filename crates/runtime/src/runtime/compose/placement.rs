@@ -1,6 +1,7 @@
 //! Placement of recorded component drawing into the window scene, with the
 //! isolated layers its opacities and shaped clips open.
 use super::Entry;
+use crate::painting::origins::OriginsBuilder;
 use crate::{DisplayList, DrawCommand, DrawError, LayerClip, Opacity, Rect, Viewport};
 use bounds::{can_elide_shape_clip, slice_content_bounds, top_level};
 use placer::{Placer, window_origin};
@@ -12,6 +13,8 @@ mod placer;
 /// composition order.
 pub(super) struct Composition {
     pub(super) scene: DisplayList,
+    /// Where the scene's drawing comes from, kept only when asked for.
+    pub(super) origins: Option<OriginsBuilder>,
     viewport: Viewport,
     viewport_rect: Rect,
     /// The opacity layers of the components whose foreground has not been
@@ -41,9 +44,14 @@ struct PlacedClip {
 }
 
 impl Composition {
-    pub(super) fn new(viewport: Viewport, background: crate::Color) -> Result<Self, DrawError> {
+    pub(super) fn new(
+        viewport: Viewport,
+        background: crate::Color,
+        attributed: bool,
+    ) -> Result<Self, DrawError> {
         Ok(Self {
             scene: DisplayList::new(viewport, background),
+            origins: attributed.then(OriginsBuilder::default),
             viewport,
             viewport_rect: Rect::new(0.0, 0.0, viewport.width(), viewport.height())?,
             components: Vec::new(),
@@ -113,12 +121,15 @@ impl Composition {
         }
     }
 
-    /// Adds what the clips leave of `commands`, recorded by `entry`.
-    pub(super) fn place(
-        &mut self,
-        entry: &Entry,
-        commands: &[DrawCommand],
-    ) -> Result<(), DrawError> {
+    /// Adds what the clips leave of what `entry` recorded below its children,
+    /// or above them for its foreground.
+    pub(super) fn place(&mut self, entry: &Entry, foreground: bool) -> Result<(), DrawError> {
+        let (below, above) = entry.drawing.split_at(entry.foreground);
+        let (first, commands) = if foreground {
+            (below.len(), above)
+        } else {
+            (0, below)
+        };
         let clip = entry.node.clip();
         if self.hidden > 0 || commands.is_empty() || clip.is_some_and(Rect::is_empty) {
             return Ok(());
@@ -127,7 +138,7 @@ impl Composition {
         let mut layers = Vec::new();
         // As `self.hidden`, for the layers that `commands` opens.
         let mut hidden = 0usize;
-        for command in commands {
+        for (index, command) in commands.iter().enumerate() {
             match *command {
                 DrawCommand::PushLayer { .. } if hidden > 0 => hidden += 1,
                 DrawCommand::PopLayer if hidden > 0 => hidden -= 1,
@@ -156,9 +167,13 @@ impl Composition {
                         self.finish(layer);
                     }
                 }
-                command => {
-                    if let Some(command) = placer.command(command, &mut self.scene)? {
-                        self.scene.push(command);
+                ref recorded => {
+                    if let Some(placed) = placer.command(*command, &mut self.scene)? {
+                        if let Some(origins) = &mut self.origins {
+                            let index = first + index;
+                            attribute(origins, &placer, index, foreground, (recorded, &placed));
+                        }
+                        self.scene.push(placed);
                     }
                 }
             }
@@ -197,6 +212,9 @@ impl Composition {
         let limit = clip.map_or(self.viewport_rect, |clip| clip.bounds);
         let content = &self.scene.commands()[start..];
         let Some(bounds) = slice_content_bounds(content, &self.scene, self.viewport, limit) else {
+            if let Some(origins) = &mut self.origins {
+                origins.discard(content.iter().filter(|command| draws(command)).count());
+            }
             self.scene.commands_mut().truncate(start);
             return;
         };
@@ -228,4 +246,32 @@ impl Composition {
         }
         self.finish(layer);
     }
+}
+
+/// Notes where a drawing command comes from: the `index`th that the component
+/// of `placer` recorded, as it was recorded and as it is placed.
+fn attribute(
+    origins: &mut OriginsBuilder,
+    placer: &Placer<'_>,
+    index: usize,
+    foreground: bool,
+    (command, placed): (&DrawCommand, &DrawCommand),
+) {
+    let recorded = placer.entry.origins.as_ref();
+    let origin = crate::OriginRun {
+        component_id: placer.entry.node.serial,
+        part: recorded.and_then(|recorded| recorded.part(index)),
+        foreground,
+        count: 1,
+    };
+    let whole = recorded.and_then(|recorded| recorded.unclipped(index));
+    origins.push(origin, placer.unclipped(command, whole, placed));
+}
+
+/// Whether a command draws, rather than opening or closing a layer.
+const fn draws(command: &DrawCommand) -> bool {
+    !matches!(
+        command,
+        DrawCommand::PushLayer { .. } | DrawCommand::PopLayer
+    )
 }

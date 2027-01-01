@@ -95,7 +95,12 @@ pub use layout::{
     Orientation, Presence, RowItem, SizeLimits,
 };
 pub use live_data::requests::{RequestTicket, RequestTracker, TicketStatus};
-pub use painting::{error::DrawError, images::ExternalTextureOptions, painter::Painter};
+pub use painting::{
+    error::DrawError,
+    images::ExternalTextureOptions,
+    origins::{OriginRun, PaintOrigins, PaintPart, PresentedComponent},
+    painter::Painter,
+};
 pub use theme::paint::{
     PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePaintGeometry, ThemePoint,
     ThemeSource, ThemeSourceKind,
@@ -329,10 +334,10 @@ pub mod component {
         Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand,
         ExternalTextureAlpha, ExternalTextureId, ExternalTextureOptions, FillRule, FontStyle,
         FontWeight, Icon, IconSource, ImageId, ImageSampling, LayerClip, Length, LineCap, LineJoin,
-        MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintRole, Painter, Path, PathBuilder,
-        PathElement, QuarterTurn, RasterImage, RichText, Shadow, ShadowCaster, Shape, ShapeStyle,
-        StrokeStyle, TextFormat, TextLayout, TextOverflow, TextStyle, VectorGeometry, VectorId,
-        VectorStyle,
+        MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintPart, PaintRole, Painter, Path,
+        PathBuilder, PathElement, QuarterTurn, RasterImage, RichText, Shadow, ShadowCaster, Shape,
+        ShapeStyle, StrokeStyle, TextFormat, TextLayout, TextOverflow, TextStyle, VectorGeometry,
+        VectorId, VectorStyle,
     };
     #[doc(no_inline)]
     pub use crate::{

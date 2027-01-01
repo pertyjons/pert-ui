@@ -27,6 +27,8 @@ pub struct Painter {
     pub(crate) clip: Option<Rect>,
     pub(crate) child_clip: Option<crate::LayerClip>,
     pub(crate) in_foreground: bool,
+    /// What the commands are, recorded only for an attributed scene.
+    pub(crate) origins: Option<Box<super::origins::RecordedOrigins>>,
     pub(crate) list: DisplayList,
 }
 

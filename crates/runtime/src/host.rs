@@ -70,10 +70,10 @@ pub use crate::{
     FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole, FontSource, FontStyle,
     FontWeight, FrameImage, InputOutcome, InteractionState, Invalidation, KeyAction, KeyCode,
     KeyDispatch, KeyboardState, LimitError, Magnification, ModalScope, Modifiers, NativeWindowId,
-    NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerDispatch, PointerEvent,
-    PointerKind, PreparedDetach, PresentationAction, PresentationRate, PresentationRequest,
-    PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState, TextPreedit, Viewport,
-    WidgetId, WindowError,
+    NativeWindowOptions, OriginRun, PaintOrigins, PaintPart, PhysicalExtent, Point, PointerButton,
+    PointerDispatch, PointerEvent, PointerKind, PreparedDetach, PresentationAction,
+    PresentationRate, PresentationRequest, PresentationStatus, PresentedComponent, Runtime,
+    RuntimeError, SceneError, TextInputState, TextPreedit, Viewport, WidgetId, WindowError,
 };
 
 /// The methods a host calls to drive a [`Runtime`] in place of the facade's

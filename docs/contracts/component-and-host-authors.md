@@ -365,6 +365,18 @@ or order, including direct calls to its public component hook. A closed runtime
 or forbidden write phase is a typed `RestoreRejection::Runtime`, not success
 with a delayed row refresh.
 
+## Parts of a drawing
+
+A component draws its frame, track, fill and handle inside
+`Painter::with_part`, so that a host that asks for
+[the origins of a scene](#custom-hosts) can tell them apart. The innermost part
+counts, and a part ends with its closure. What is drawn outside one, such as
+text, icons, carets, selections and separate focus rings, is content or
+decoration; focus that a control shows by its outline belongs to its frame. A
+`PaintPart` says what a part is, never how a host should show it, and it changes
+neither the drawing nor its cost in an ordinary paint. The built-in controls use
+the same method.
+
 ## Inspection in custom components
 
 Custom components reach the [naming precedence](inspection.md#inspection-and-diagnostics)
@@ -491,6 +503,19 @@ the facade's `host` page carries a complete host loop. A host takes on what
   the override, detached windows start with `None`, redocking preserves the
   destination window's setting, and opaque native surfaces still present with
   alpha one.
+- **Origins of a scene.** A host that does more with a scene than draw it flat,
+  such as one that places controls in a 3D scene, calls
+  `Runtime::paint_attributed` in place of `Runtime::paint`. It returns the same
+  `DisplayList`, and beside it a `PaintOrigins` with the component, the
+  `PaintPart` and the pass (below or above the children) behind each drawing
+  command, the whole rectangle of each `FillRect` that a clip cut, and the
+  bounds, presentation parent, `SemanticRole` and `SurfaceKind` of the visible
+  components in that frame. Runs and rectangles count drawing commands and skip
+  `PushLayer` and `PopLayer`. Numbers of components are those of
+  `ComponentInspection::id`. The scene itself carries none of this, so scenes
+  still compare equal across runtimes. Only this call records it: drawing that an
+  ordinary paint recorded is recorded again, and `HostIntegration::needs_paint`
+  does not ask for that. The development overlay is left out.
 - **Captures.** Frames that a host supplies with the wrong byte count, extent
   or crop region fail with a typed `CaptureError::Frame`. That error keeps the
   dimensions involved and serializes like other portable outcomes. A shape

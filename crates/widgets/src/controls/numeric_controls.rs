@@ -1492,9 +1492,11 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let extent = (long - diameter).max(0.0);
         let pos = inset + extent * if vertical { 1.0 - n } else { n };
         let thickness = mark_thickness(p, 2.0).min(short);
-        p.fill_shape(part(inset, extent, thickness)?, shape, neutral)?;
+        let track = part(inset, extent, thickness)?;
+        p.with_part(PaintPart::Track, |p| p.fill_shape(track, shape, neutral))?;
         let low = if vertical { pos } else { inset };
-        p.fill_shape(part(low, extent * n, thickness)?, shape, active)?;
+        let fill = part(low, extent * n, thickness)?;
+        p.with_part(PaintPart::Fill, |p| p.fill_shape(fill, shape, active))?;
         // Keep the full drag span and the same thumb center at both endpoints.
         // Reserve the outline even at rest. Tiny tracks keep half the thumb.
         let focus = p.metric(MetricRole::FocusWidth);
@@ -1505,7 +1507,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         };
         let radius = (inset - clearance).max(inset * 0.5);
         let thumb = part(pos - radius, 2.0 * radius, diameter * 0.65)?;
-        p.fill_shape(thumb, shape, active)?;
+        p.with_part(PaintPart::Handle, |p| p.fill_shape(thumb, shape, active))?;
         self.paint_value(p)?;
         // A separate readout is outside the slider's pointer target. Keep
         // both focus and validation strokes off its text, as for drag faces.

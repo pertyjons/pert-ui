@@ -91,13 +91,11 @@ pub(crate) fn field_frame(
     invalid: bool,
     hovered: bool,
 ) -> Result<(), DrawError> {
-    p.field_frame(
-        rect,
-        crate::ControlState::new()
-            .focused(focused)
-            .invalid(invalid)
-            .hovered(hovered),
-    )
+    let state = crate::ControlState::new()
+        .focused(focused)
+        .invalid(invalid)
+        .hovered(hovered);
+    p.with_part(PaintPart::Frame, |p| p.field_frame(rect, state))
 }
 /// The focus ring on the standard rounded control silhouette.
 pub(crate) fn focus_ring(p: &mut Painter, rect: Rect) -> Result<(), DrawError> {
@@ -169,7 +167,7 @@ pub(crate) fn control_frame(
             p.color(ColorRole::FocusRing),
         );
     }
-    p.draw_shape(rect, shape, style)?;
+    p.with_part(PaintPart::Frame, |p| p.draw_shape(rect, shape, style))?;
     if focus_ring && border.is_some() {
         p.focus_ring(rect, shape)?;
     }

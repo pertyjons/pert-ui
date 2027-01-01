@@ -652,10 +652,11 @@ pub mod host {
         FontDiscovery, FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole, FontSource,
         FontStyle, FontWeight, FrameImage, InputOutcome, InteractionState, Invalidation, KeyAction,
         KeyCode, KeyDispatch, KeyboardState, LimitError, Magnification, ModalScope, Modifiers,
-        NativeWindowId, NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerDispatch,
-        PointerEvent, PointerKind, PreparedDetach, PresentationAction, PresentationRate,
-        PresentationRequest, PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState,
-        TextPreedit, Viewport, WidgetId, WindowError,
+        NativeWindowId, NativeWindowOptions, OriginRun, PaintOrigins, PaintPart, PhysicalExtent,
+        Point, PointerButton, PointerDispatch, PointerEvent, PointerKind, PreparedDetach,
+        PresentationAction, PresentationRate, PresentationRequest, PresentationStatus,
+        PresentedComponent, Runtime, RuntimeError, SceneError, TextInputState, TextPreedit,
+        Viewport, WidgetId, WindowError,
     };
     #[doc(inline)]
     pub use pert_ui_runtime::host::{

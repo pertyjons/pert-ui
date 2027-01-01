@@ -6,6 +6,19 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.4 (2027-01-01): Scenes that say where their drawing comes from
+
+- `Runtime::paint_attributed` returns the scene of `Runtime::paint` and a
+  `PaintOrigins`, for a host that does more with it than draw it flat. It has the
+  component, the part and the pass behind each drawing command (`OriginRun`), the
+  whole rectangle of each fill that a clip cut, and the visible components with
+  their bounds, presentation parent, role and surface kind (`PresentedComponent`).
+  `DisplayList` is unchanged, and ordinary painting records none of it.
+- `PaintPart` and `Painter::with_part`: a component says that what it draws is a
+  `Frame`, `Track`, `Fill` or `Handle`. `Slider`, `InlineSlider`, `Toggle`,
+  `ProgressBar`, `Button`, the text and number fields, `Select`, `MultiSelect`,
+  `SegmentedControl`, `Container` and `Group` do.
+
 ## 0.4.3 (2027-01-01): Simpler code inside
 
 - No public item changed. Every package, the gallery and the examples were simplified

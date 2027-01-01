@@ -60,6 +60,9 @@ pub use pert_ui::host::Modifiers
 pub use pert_ui::host::NativeImeEvent
 pub use pert_ui::host::NativeWindowId
 pub use pert_ui::host::NativeWindowOptions
+pub use pert_ui::host::OriginRun
+pub use pert_ui::host::PaintOrigins
+pub use pert_ui::host::PaintPart
 pub use pert_ui::host::PhysicalExtent
 pub use pert_ui::host::Point
 pub use pert_ui::host::PointerButton
@@ -71,6 +74,7 @@ pub use pert_ui::host::PresentationAction
 pub use pert_ui::host::PresentationRate
 pub use pert_ui::host::PresentationRequest
 pub use pert_ui::host::PresentationStatus
+pub use pert_ui::host::PresentedComponent
 pub use pert_ui::host::Runtime
 pub use pert_ui::host::RuntimeError
 pub use pert_ui::host::SceneError
