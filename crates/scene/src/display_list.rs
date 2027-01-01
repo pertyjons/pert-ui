@@ -46,7 +46,7 @@ impl MaskBlend {
                 let l = if y <= 0.003_130_8 {
                     12.92 * y
                 } else {
-                    1.055 * y.max(0.003_130_8).powf(1.0 / 2.4) - 0.055
+                    1.055 * y.powf(1.0 / 2.4) - 0.055
                 };
                 TEXT_CONTRAST * (1.0 - 2.0 * l)
             }
@@ -369,7 +369,7 @@ impl DrawCommand {
 pub struct DisplayList {
     pub(crate) background: Color,
     pub(crate) viewport: Viewport,
-    pub(crate) fills: Vec<DrawCommand>,
+    pub(crate) commands: Vec<DrawCommand>,
     pub(crate) masks: crate::resources::Arena<MaskImage>,
     pub(crate) images: crate::resources::Arena<crate::RasterImage>,
     pub(crate) gradients: Option<Box<crate::resources::Arena<crate::Gradient>>>,
@@ -380,7 +380,7 @@ impl Default for DisplayList {
         Self {
             background: Color::BACKGROUND,
             viewport: Viewport::default(),
-            fills: Vec::new(),
+            commands: Vec::new(),
             masks: crate::resources::Arena::default(),
             images: crate::resources::Arena::default(),
             gradients: None,
@@ -415,11 +415,11 @@ impl DisplayList {
     }
     /// Appends a drawing command to this scene.
     pub fn push(&mut self, command: DrawCommand) {
-        self.fills.push(command);
+        self.commands.push(command);
     }
     /// Mutable access to the ordered drawing commands for composition passes.
     pub fn commands_mut(&mut self) -> &mut Vec<DrawCommand> {
-        &mut self.fills
+        &mut self.commands
     }
     /// Interns a coverage mask, returning its scene-local [`MaskId`].
     pub fn intern_mask(&mut self, mask: &MaskImage) -> MaskId {
@@ -437,7 +437,7 @@ impl DisplayList {
     #[must_use]
     pub fn into_parts(self) -> DisplayListParts {
         DisplayListParts {
-            commands: self.fills,
+            commands: self.commands,
             masks: self.masks.into_items(),
             images: self.images.into_items(),
             gradients: self
@@ -536,7 +536,7 @@ impl DisplayList {
     /// Window creation and presentation remain the adapter/host's responsibility.
     #[must_use]
     pub fn commands(&self) -> &[DrawCommand] {
-        &self.fills
+        &self.commands
     }
 
     /// Number of commands in the scene, including fully transparent ones.
@@ -546,12 +546,12 @@ impl DisplayList {
     /// tree recorded.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.fills.len()
+        self.commands.len()
     }
     /// Whether no commands were recorded; the same as `len() == 0`.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.fills.is_empty()
+        self.commands.is_empty()
     }
 }
 

@@ -1,5 +1,5 @@
 //! Immutable gradient descriptions and the reference sampler used by renderers.
-use crate::{Color, FrameMapping, Point, Size};
+use crate::{Color, FrameMapping, Point, Size, resources::hash_f32};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     sync::Arc,
@@ -131,7 +131,7 @@ impl GradientStops {
             .iter()
             .map(|(t, color)| {
                 for v in std::iter::once(*t).chain(color.channels()) {
-                    (if v == 0. { 0 } else { v.to_bits() }).hash(&mut hash);
+                    hash_f32(v, &mut hash);
                 }
                 let [r, g, b, a] = color.channels();
                 let components = match space {
@@ -323,10 +323,7 @@ impl Gradient {
         sweep_degrees: f32,
         stops: impl AsRef<[(f32, Color)]>,
     ) -> Result<Self, GradientError> {
-        if !start_degrees.is_finite()
-            || !sweep_degrees.is_finite()
-            || !(sweep_degrees > 0.0 && sweep_degrees <= 360.0)
-        {
+        if !start_degrees.is_finite() || !(sweep_degrees > 0.0 && sweep_degrees <= 360.0) {
             return Err(GradientError::Geometry);
         }
         let mut start = f64::from(start_degrees).rem_euclid(360.0) as f32;
@@ -480,49 +477,12 @@ impl Gradient {
                 start_degrees,
                 sweep_degrees,
             } => {
-                let origin = [x * sx, y * sy];
-                let inv_sx = 1.0 / sx;
-                let inv_sy = 1.0 / sy;
-                let start_rad = f64::from(start_degrees).to_radians();
-                let span_rad = f64::from(sweep_degrees).to_radians();
-                let inv_span = 1.0 / span_rad;
-                if !origin[0].is_finite()
-                    || !origin[1].is_finite()
-                    || origin[0].abs() > 4194304.0
-                    || origin[1].abs() > 4194304.0
-                    || [inv_sx, inv_sy, inv_span].iter().any(|v| {
-                        !v.is_finite()
-                            || v.abs() > 65536.0
-                            || (*v != 0.0 && (*v as f32).abs() < f32::MIN_POSITIVE)
-                    })
-                {
-                    return Err(GradientError::OutOfRange);
-                }
-                let mut gap = 1f64;
-                for pair in self.stops().windows(2) {
-                    let d = f64::from(pair[1].0) - f64::from(pair[0].0);
-                    if d > 0.0 {
-                        gap = gap.min(d);
-                    }
-                }
-                let uncertainty = 8.0 * f64::from(f32::EPSILON) * std::f64::consts::TAU / span_rad;
-                if !uncertainty.is_finite() || uncertainty > gap / 1024.0 {
-                    return Err(GradientError::OutOfRange);
-                }
-                let cos_start = start_rad.cos() as f32;
-                let sin_start = start_rad.sin() as f32;
-                let span = span_rad as f32;
-                if !cos_start.is_finite()
-                    || !sin_start.is_finite()
-                    || !span.is_finite()
-                    || span <= 0.0
-                {
-                    return Err(GradientError::OutOfRange);
-                }
-                return Ok(GradientMapping {
-                    coefficients: [origin[0], origin[1], inv_sx, inv_sy].map(|v| v as f32),
-                    parameters: [cos_start, sin_start, span, 0.0],
-                });
+                return self.prepare_sweep(
+                    [x * sx, y * sy],
+                    [1.0 / sx, 1.0 / sy],
+                    f64::from(start_degrees).to_radians(),
+                    f64::from(sweep_degrees).to_radians(),
+                );
             }
             GradientGeometry::Linear {
                 start: [x, y],
@@ -541,18 +501,7 @@ impl Gradient {
             (dx / norm / sx, dy / norm / sy)
         };
         let origin = [x * sx, y * sy];
-        if !origin[0].is_finite()
-            || !origin[1].is_finite()
-            || origin[0].abs() > 4194304.
-            || origin[1].abs() > 4194304.
-            || [a, b].iter().any(|v| {
-                !v.is_finite()
-                    || v.abs() > 65536.
-                    || (*v != 0. && (*v as f32).abs() < f32::MIN_POSITIVE)
-            })
-        {
-            return Err(GradientError::OutOfRange);
-        }
+        check_range(origin, &[a, b])?;
         let axis = [dx * sx, dy * sy].map(|v| v as f32);
         if axis.iter().any(|v| !v.is_finite()) {
             return Err(GradientError::OutOfRange);
@@ -581,16 +530,9 @@ impl Gradient {
             .map(|(&v, k)| (v - f64::from(v as f32)).abs() * k.abs())
             .sum::<f64>();
         let uncertainty = (rounding + 8. * f64::from(f32::EPSILON) * magnitude) / remaining;
-        let mut gap = 1f64;
-        let mut hard = self.extend == GradientExtend::Repeat;
-        for pair in self.stops().windows(2) {
-            let d = f64::from(pair[1].0) - f64::from(pair[0].0);
-            if d > 0. {
-                gap = gap.min(d);
-            } else {
-                hard = true;
-            }
-        }
+        let gap = self.narrowest_interval();
+        let hard = self.extend == GradientExtend::Repeat
+            || self.stops().windows(2).any(|pair| pair[1].0 <= pair[0].0);
         let slope = if inner.is_some() {
             a.abs().min(b.abs()) / remaining
         } else {
@@ -606,6 +548,37 @@ impl Gradient {
             coefficients: [origin[0], origin[1], a, b].map(|v| v as f32),
             parameters: [axis[0], axis[1], inner.unwrap_or(0.0), 0.0],
         })
+    }
+    // Prepares a sweep around `origin`, in physical pixels, where `inverse` maps
+    // physical distances back to logical ones, for angles in radians.
+    fn prepare_sweep(
+        &self,
+        origin: [f64; 2],
+        inverse: [f64; 2],
+        start: f64,
+        span: f64,
+    ) -> Result<GradientMapping, GradientError> {
+        check_range(origin, &[inverse[0], inverse[1], 1.0 / span])?;
+        let uncertainty = 8.0 * f64::from(f32::EPSILON) * std::f64::consts::TAU / span;
+        if !uncertainty.is_finite() || uncertainty > self.narrowest_interval() / 1024.0 {
+            return Err(GradientError::OutOfRange);
+        }
+        let [cos_start, sin_start, span] = [start.cos(), start.sin(), span].map(|v| v as f32);
+        if !cos_start.is_finite() || !sin_start.is_finite() || !span.is_finite() || span <= 0.0 {
+            return Err(GradientError::OutOfRange);
+        }
+        Ok(GradientMapping {
+            coefficients: [origin[0], origin[1], inverse[0], inverse[1]].map(|v| v as f32),
+            parameters: [cos_start, sin_start, span, 0.0],
+        })
+    }
+    // The narrowest distance between two stops that differ, at most one.
+    fn narrowest_interval(&self) -> f64 {
+        self.stops()
+            .windows(2)
+            .map(|pair| f64::from(pair[1].0) - f64::from(pair[0].0))
+            .filter(|distance| *distance > 0.)
+            .fold(1., f64::min)
     }
     /// Evaluates physical pixel (x, y) using this gradient's frame mapping,
     /// returning premultiplied linear RGBA with frame-anchored ordered RGB dither.
@@ -649,9 +622,7 @@ impl Gradient {
         if alpha != 1. {
             return None;
         }
-        let thresholds = thresholds(rank(x, y));
-        let [r, g, b] = [r, g, b].map(|v| quantize(v, thresholds));
-        Some([r, g, b, 255])
+        Some(opaque_srgba8([r, g, b], thresholds(rank(x, y))))
     }
 
     /// Writes the dithered sRGB bytes of consecutive physical pixels of row
@@ -716,9 +687,7 @@ impl Gradient {
             };
             if !clear(column) {
                 let [r, g, b, _] = self.interpolate(mapping, column, y);
-                let table = tables[column as usize % LANES];
-                let [r, g, b] = [r, g, b].map(|v| quantize(v, table));
-                out[done] = [r, g, b, 255];
+                out[done] = opaque_srgba8([r, g, b], tables[column as usize % LANES]);
                 done += 1;
                 continue;
             }
@@ -738,9 +707,7 @@ impl Gradient {
             if end == 0 || end == stops.len() {
                 let [r, g, b, _] = self.interpolate(mapping, column, y);
                 let period: [_; LANES] = std::array::from_fn(|i| {
-                    let table = tables[(column as usize + i) % LANES];
-                    let [r, g, b] = [r, g, b].map(|v| quantize(v, table));
-                    [r, g, b, 255]
+                    opaque_srgba8([r, g, b], tables[(column as usize + i) % LANES])
                 });
                 for (i, pixel) in run.iter_mut().enumerate() {
                     *pixel = period[i % LANES];
@@ -771,8 +738,7 @@ impl Gradient {
                     }
                     for (i, pixel) in pixels.iter_mut().enumerate() {
                         let table = tables[(start as usize + i) % LANES];
-                        let [r, g, b] = channels.map(|lanes| quantize(lanes[i], table));
-                        *pixel = [r, g, b, 255];
+                        *pixel = opaque_srgba8(channels.map(|lanes| lanes[i]), table);
                     }
                 }
             }
@@ -826,11 +792,11 @@ impl Gradient {
         let side = |phase: f32| {
             let (value, magnitude) = match self.geometry {
                 GradientGeometry::Radial { inner, .. } => {
-                    let radius = (inner + phase * (1. - inner)) * params[0].min(params[1]);
+                    let minor = params[0].min(params[1]);
+                    let radius = (inner + phase * (1. - inner)) * minor;
                     if radius < 0. {
                         return 1.;
                     }
-                    let minor = params[0].min(params[1]);
                     let u = dx * (minor / params[0]);
                     let v = dy * (minor / params[1]);
                     let norm = radius.abs().max(u.abs()).max(v.abs());
@@ -920,6 +886,20 @@ impl Gradient {
     }
 }
 
+// Refuses an origin beyond 2^22 pixels and coefficients that overflow,
+// underflow or exceed 65,536 per pixel.
+fn check_range(origin: [f64; 2], coefficients: &[f64]) -> Result<(), GradientError> {
+    let origin_fits = origin.iter().all(|v| v.abs() <= 4194304.);
+    let coefficients_fit = coefficients
+        .iter()
+        .all(|&v| v == 0. || (v.abs() <= 65536. && (v as f32).abs() >= f32::MIN_POSITIVE));
+    if origin_fits && coefficients_fit {
+        Ok(())
+    } else {
+        Err(GradientError::OutOfRange)
+    }
+}
+
 fn rank(x: u32, y: u32) -> usize {
     let mut rank = 0;
     for bit in 0..3 {
@@ -938,6 +918,12 @@ fn dithered(v: f32, d: f64) -> f32 {
     crate::color::srgb_decode(
         (crate::color::srgb_encode(f64::from(v.clamp(0., 1.))) + d).clamp(0., 1.),
     )
+}
+
+// The dithered sRGB bytes of an opaque pixel whose phase has `thresholds`.
+fn opaque_srgba8(rgb: [f32; 3], thresholds: &[f32; 256]) -> [u8; 4] {
+    let [r, g, b] = rgb.map(|v| quantize(v, thresholds));
+    [r, g, b, 255]
 }
 
 // The darkest dither at the lower end of each linear bin gives a lower
@@ -1057,10 +1043,8 @@ impl crate::resources::SceneResource for Gradient {
         self.stops.key.hash(&mut h);
         self.extend.hash(&mut h);
         self.policy.hash(&mut h);
+        // As `hash_f32`, for the geometry's `f64` coordinates.
         let hash_f64 = |v: f64, h: &mut DefaultHasher| {
-            (if v == 0. { 0 } else { v.to_bits() }).hash(h);
-        };
-        let hash_f32 = |v: f32, h: &mut DefaultHasher| {
             (if v == 0. { 0 } else { v.to_bits() }).hash(h);
         };
         match self.geometry {

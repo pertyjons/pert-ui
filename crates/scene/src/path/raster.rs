@@ -4,7 +4,7 @@ use super::{FillRule, Path, PathError, Verb};
 use crate::{MaskImage, Point, Rect, SceneError};
 
 // Largest deviation of flattened curves from the exact curve, in physical pixels.
-const TOLERANCE: f64 = 0.2;
+pub(crate) const CHORD_TOLERANCE: f64 = 0.2;
 // Budget for flattened points of one recorded primitive, published as
 // `VectorRasterizer::MAX_FLATTENED_POINTS`.
 pub(crate) const MAX_EDGES: usize = 1 << 20;
@@ -33,11 +33,16 @@ struct Flattener {
     total: usize,
 }
 impl Flattener {
-    fn push(&mut self, p: Vec2, incoming: Option<Vec2>) -> Result<(), PathError> {
+    // Counts one more point against the budget.
+    fn count(&mut self) -> Result<(), PathError> {
         self.total += 1;
         if self.total > MAX_EDGES {
             return Err(PathError::TooLarge);
         }
+        Ok(())
+    }
+    fn push(&mut self, p: Vec2, incoming: Option<Vec2>) -> Result<(), PathError> {
+        self.count()?;
         if let Some(subpath) = &mut self.current {
             subpath.points.push(p);
             subpath.tangents.push([incoming, None]);
@@ -76,10 +81,7 @@ fn flatten(path: &Path, tolerance: f64) -> Result<Vec<Subpath>, PathError> {
             Verb::Move(p) => {
                 f.finish();
                 last = v(p);
-                f.total += 1;
-                if f.total > MAX_EDGES {
-                    return Err(PathError::TooLarge);
-                }
+                f.count()?;
                 f.current = Some(Subpath {
                     points: vec![last],
                     tangents: vec![[None, None]],
@@ -98,21 +100,15 @@ fn flatten(path: &Path, tolerance: f64) -> Result<Vec<Subpath>, PathError> {
                 f.begin(tangent(&[sub(p1, p0), sub(p2, p0)]));
                 let dd = len(sub(add(p0, p2), scale(p1, 2.0)));
                 let n = divisions((dd / (4.0 * tolerance)).sqrt(), MAX_EDGES - f.total)?;
+                let end = tangent(&[sub(p2, p1), sub(p2, p0)]);
                 for i in 1..=n {
                     let t = i as f64 / n as f64;
                     let u = 1.0 - t;
-                    let end = if i == n {
-                        tangent(&[sub(p2, p1), sub(p2, p0)])
-                    } else {
-                        None
-                    };
-                    f.push(
-                        add(
-                            add(scale(p0, u * u), scale(p1, 2.0 * u * t)),
-                            scale(p2, t * t),
-                        ),
-                        end,
-                    )?;
+                    let point = add(
+                        add(scale(p0, u * u), scale(p1, 2.0 * u * t)),
+                        scale(p2, t * t),
+                    );
+                    f.push(point, if i == n { end } else { None })?;
                 }
                 last = p2;
             }
@@ -122,32 +118,24 @@ fn flatten(path: &Path, tolerance: f64) -> Result<Vec<Subpath>, PathError> {
                 let dd = len(sub(add(p0, p2), scale(p1, 2.0)))
                     .max(len(sub(add(p1, p3), scale(p2, 2.0))));
                 let n = divisions((0.75 * dd / tolerance).sqrt(), MAX_EDGES - f.total)?;
+                let end = tangent(&[sub(p3, p2), sub(p3, p1), sub(p3, p0)]);
                 for i in 1..=n {
                     let t = i as f64 / n as f64;
                     let u = 1.0 - t;
-                    let end = if i == n {
-                        tangent(&[sub(p3, p2), sub(p3, p1), sub(p3, p0)])
-                    } else {
-                        None
-                    };
-                    f.push(
-                        add(
-                            add(scale(p0, u * u * u), scale(p1, 3.0 * u * u * t)),
-                            add(scale(p2, 3.0 * u * t * t), scale(p3, t * t * t)),
-                        ),
-                        end,
-                    )?;
+                    let point = add(
+                        add(scale(p0, u * u * u), scale(p1, 3.0 * u * u * t)),
+                        add(scale(p2, 3.0 * u * t * t), scale(p3, t * t * t)),
+                    );
+                    f.push(point, if i == n { end } else { None })?;
                 }
                 last = p3;
             }
             Verb::Close => {
-                let Some(start) = f.current.as_ref().map(|subpath| subpath.points[0]) else {
+                let Some(subpath) = &f.current else {
                     continue;
                 };
-                if f.current
-                    .as_ref()
-                    .is_some_and(|subpath| subpath.points.len() == 1)
-                {
+                let start = subpath.points[0];
+                if subpath.points.len() == 1 {
                     // A close is a segment, so `M p Z` is a zero-length subpath.
                     f.push(start, None)?;
                 } else if last != start {
@@ -184,9 +172,6 @@ pub(crate) struct StrokeSubpath {
     pub(crate) smooth: Vec<bool>,
     pub(crate) closed: bool,
 }
-
-/// The chord tolerance of flattened curves, in physical pixels.
-pub(crate) const CHORD_TOLERANCE: f64 = TOLERANCE;
 
 /// The subpaths of a path for the stroke coverage, with curves flattened
 /// within `tolerance` in the path's units.
@@ -332,6 +317,7 @@ pub(crate) fn line_x(a: Vec2, b: Vec2, y: f64) -> f64 {
 struct RasterGrid {
     width: usize,
     height: usize,
+    // The first corner in the rings' units, before narrowing.
     origin: Vec2,
     offset: Vec2,
     min: Vec2,
@@ -429,9 +415,33 @@ impl RasterGrid {
             )
         }
     }
-    /// The grid's first corner in the rings' units, before narrowing.
-    const fn corner(&self) -> Vec2 {
-        self.origin
+    /// The line from `a` to `b` on this grid, or `None` for a horizontal one,
+    /// which no sub-scanline crosses.
+    fn edge(&self, a: Vec2, b: Vec2) -> Option<Edge> {
+        let (ax, ay) = self.point(a);
+        let (bx, by) = self.point(b);
+        if ay == by {
+            return None;
+        }
+        let (top, bottom, x, winding) = if ay < by {
+            (ay, by, ax, 1)
+        } else {
+            (by, ay, bx, -1)
+        };
+        let (x, anchor_y, slope) = if self.remote {
+            let x = (line_x(a, b, self.origin.1) - self.origin.0) * self.factor;
+            (x, 0.0, (b.0 - a.0) / (b.1 - a.1))
+        } else {
+            (x, top, (bx - ax) / (by - ay))
+        };
+        Some(Edge {
+            top,
+            bottom,
+            x,
+            slope,
+            anchor_y,
+            winding,
+        })
     }
     fn rect(&self) -> Result<Rect, crate::GeometryError> {
         Rect::new(
@@ -503,38 +513,14 @@ fn fill_in(
         return Ok(None);
     };
     let (width, height) = (grid.width, grid.height);
+    let inside = |winding: i32| match rule {
+        FillRule::NonZero => winding != 0,
+        FillRule::EvenOdd => winding % 2 != 0,
+    };
     let mut edges = Vec::new();
     for ring in rings {
-        for i in 0..ring.len() {
-            let a = ring[i];
-            let b = ring[(i + 1) % ring.len()];
-            let (ax, ay) = grid.point(a);
-            let (bx, by) = grid.point(b);
-            if ay == by {
-                continue;
-            }
-            let (top, bottom, x, winding) = if ay < by {
-                (ay, by, ax, 1)
-            } else {
-                (by, ay, bx, -1)
-            };
-            let (x, anchor_y) = if grid.remote {
-                ((line_x(a, b, grid.origin.1) - grid.origin.0) * scale, 0.0)
-            } else {
-                (x, top)
-            };
-            edges.push(Edge {
-                top,
-                bottom,
-                x,
-                slope: if grid.remote {
-                    (b.0 - a.0) / (b.1 - a.1)
-                } else {
-                    (bx - ax) / (by - ay)
-                },
-                anchor_y,
-                winding,
-            });
+        for (i, &a) in ring.iter().enumerate() {
+            edges.extend(grid.edge(a, ring[(i + 1) % ring.len()]));
         }
     }
     if fill_work(&edges, height) > crate::VectorRasterizer::MAX_COVERAGE_WORK as f64 {
@@ -556,7 +542,7 @@ fn fill_in(
             }
             active.retain(|&i| edges[i].bottom > sy);
             crossings.clear();
-            crossings.extend(active.iter().filter(|&&i| edges[i].top <= sy).map(|&i| {
+            crossings.extend(active.iter().map(|&i| {
                 let edge = &edges[i];
                 (edge.x + (sy - edge.anchor_y) * edge.slope, edge.winding)
             }));
@@ -564,10 +550,6 @@ fn fill_in(
             let mut winding = 0;
             let mut start = 0.0;
             for &(x, w) in &crossings {
-                let inside = |w: i32| match rule {
-                    FillRule::NonZero => w != 0,
-                    FillRule::EvenOdd => w % 2 != 0,
-                };
                 let was = inside(winding);
                 winding += w;
                 match (was, inside(winding)) {
@@ -589,7 +571,7 @@ fn fill_in(
     }
     let rect = grid.rect()?;
     let mask = MaskImage::new(width as u32, height as u32, pixels)?;
-    Ok(Some((mask, rect, grid.corner())))
+    Ok(Some((mask, rect, grid.origin)))
 }
 
 // The sub-scanline steps the scan below takes for `edges` in a mask `height`
@@ -659,7 +641,7 @@ pub(crate) fn rasterize_fill(
     clip: Option<Rect>,
     phase: (f64, f64),
 ) -> Result<Option<FillCoverage>, SceneError> {
-    let rings: Vec<_> = flatten(path, TOLERANCE / scale)?
+    let rings: Vec<_> = flatten(path, CHORD_TOLERANCE / scale)?
         .into_iter()
         .map(|s| s.points)
         .collect();

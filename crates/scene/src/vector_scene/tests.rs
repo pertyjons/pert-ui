@@ -15,7 +15,7 @@ fn scene(color: Color, size: f32) -> DisplayList {
         path,
         VectorStyle::Fill(FillRule::NonZero),
     )));
-    scene.fills.push(DrawCommand::DrawVector {
+    scene.commands.push(DrawCommand::DrawVector {
         vector: id,
         origin: Point::default(),
         scale: 1.0,
@@ -44,7 +44,7 @@ fn preparing_fills_leaves_strokes_and_masks_fills() -> Result<(), Box<dyn std::e
         (line, VectorStyle::Stroke(style)),
     ] {
         let id = VectorId(scene.vectors.intern(&VectorGeometry::new(path, style)));
-        scene.fills.push(DrawCommand::DrawVector {
+        scene.commands.push(DrawCommand::DrawVector {
             vector: id,
             origin: Point::new(1.0, 0.5)?,
             scale: 1.5,
@@ -97,7 +97,7 @@ fn preparing_fills_leaves_strokes_and_masks_fills() -> Result<(), Box<dyn std::e
             .all(|command| matches!(command, DrawCommand::DrawMask { .. }))
     );
     // A stroke with a non-finite scale is the renderer's to refuse.
-    let Some(DrawCommand::DrawVector { scale, .. }) = scene.fills.get_mut(2) else {
+    let Some(DrawCommand::DrawVector { scale, .. }) = scene.commands.get_mut(2) else {
         unreachable!("recorded above");
     };
     *scale = f32::NAN;
@@ -119,7 +119,7 @@ fn a_reference_missing_from_its_scene_names_the_id() {
         viewport: Viewport::new(16.0, 16.0, 1.0).unwrap(),
         ..Default::default()
     };
-    masked.fills.push(DrawCommand::DrawMask {
+    masked.commands.push(DrawCommand::DrawMask {
         rect: Rect::new(0.0, 0.0, 4.0, 4.0).unwrap(),
         mask: MaskId(3),
         paint: Paint::Solid(Color::WHITE),
@@ -180,7 +180,7 @@ fn shadowed(blur: f32, color: Color, pixels: Vec<u8>) -> DisplayList {
         ..Default::default()
     };
     let mask = MaskId(scene.masks.intern(&MaskImage::new(8, 8, pixels).unwrap()));
-    scene.fills.push(DrawCommand::DrawShadow {
+    scene.commands.push(DrawCommand::DrawShadow {
         caster: crate::ShadowCaster::Mask {
             rect: Rect::new(20.0, 20.0, 8.0, 8.0).unwrap(),
             mask,
@@ -199,11 +199,11 @@ fn invisible_mask_shadows_are_dropped_before_derivation() {
         let mut scene = shadowed(blur, Color::WHITE, vec![255; 64]);
         // Moved wholly past the window's right edge, by its offset and
         // further than its blur reaches.
-        if let DrawCommand::DrawShadow { shadow, .. } = &mut scene.fills[0] {
+        if let DrawCommand::DrawShadow { shadow, .. } = &mut scene.commands[0] {
             *shadow = shadow.with_offset(Point::new(45.0 + 4.0 * blur, 0.0).unwrap());
         }
         let lowered = cache.prepare(&scene).unwrap();
-        assert!(lowered.fills.is_empty(), "blur {blur}");
+        assert!(lowered.commands.is_empty(), "blur {blur}");
         assert!(lowered.masks().is_empty(), "blur {blur}");
         assert!(cache.shadows.is_empty(), "blur {blur}: nothing derived");
     }
@@ -243,7 +243,7 @@ fn vector_shadowed(
         ..Default::default()
     };
     let vector = VectorId(scene.vectors.intern(&VectorGeometry::new(path, style)));
-    scene.fills.push(DrawCommand::DrawShadow {
+    scene.commands.push(DrawCommand::DrawShadow {
         caster: crate::ShadowCaster::Vector {
             vector,
             origin: Point::new(20.0, 20.0).unwrap(),
@@ -268,7 +268,7 @@ fn vector_shadows_check_their_reference_and_scale_before_skipping() {
         if let DrawCommand::DrawShadow {
             caster: crate::ShadowCaster::Vector { vector, .. },
             ..
-        } = &mut missing.fills[0]
+        } = &mut missing.commands[0]
         {
             *vector = VectorId(9);
         }
@@ -291,7 +291,7 @@ fn vector_shadows_check_their_reference_and_scale_before_skipping() {
 fn unblurred_stroke_shadows_stay_vectors_for_stroke_renderers() {
     let hard = popup(0.0).with_offset(Point::new(3.0, 2.0).unwrap());
     let mut scene = vector_shadowed(outline(), hard, 1.0, None);
-    scene.fills.push(DrawCommand::DrawShadow {
+    scene.commands.push(DrawCommand::DrawShadow {
         caster: crate::ShadowCaster::Shape {
             rect: Rect::new(4.0, 4.0, 8.0, 8.0).unwrap(),
             shape: crate::Shape::RECTANGLE,
@@ -303,7 +303,7 @@ fn unblurred_stroke_shadows_stay_vectors_for_stroke_renderers() {
     let kept = VectorRasterizer::default().prepare_fills(&scene).unwrap();
     assert!(
         matches!(
-            kept.fills.as_slice(),
+            kept.commands.as_slice(),
             [
                 DrawCommand::DrawVector { origin, .. },
                 DrawCommand::DrawShadow {
@@ -313,11 +313,11 @@ fn unblurred_stroke_shadows_stay_vectors_for_stroke_renderers() {
             ] if *origin == Point::new(23.0, 22.0).unwrap()
         ),
         "{:?}",
-        kept.fills
+        kept.commands
     );
     let covered = VectorRasterizer::default().prepare(&scene).unwrap();
     assert!(matches!(
-        covered.fills.as_slice(),
+        covered.commands.as_slice(),
         [
             DrawCommand::DrawMask { .. },
             DrawCommand::DrawShadow {
@@ -345,12 +345,12 @@ fn derived_vector_shadows_are_reused_across_frames() {
 fn only_unblurred_mask_shadows_snap_to_whole_pixels() {
     for (blur, snapped) in [(0.0, true), (6.0, false)] {
         let mut scene = shadowed(blur, Color::WHITE, vec![255; 64]);
-        if let DrawCommand::DrawShadow { shadow, .. } = &mut scene.fills[0] {
+        if let DrawCommand::DrawShadow { shadow, .. } = &mut scene.commands[0] {
             *shadow = popup(blur).with_offset(Point::new(0.4, 0.6).unwrap());
         }
         let lowered = VectorRasterizer::default().prepare(&scene).unwrap();
-        let DrawCommand::DrawMask { rect, .. } = lowered.fills[0] else {
-            panic!("a mask: {:?}", lowered.fills);
+        let DrawCommand::DrawMask { rect, .. } = lowered.commands[0] else {
+            panic!("a mask: {:?}", lowered.commands);
         };
         if snapped {
             assert_eq!((rect.x(), rect.y()), (20.0, 21.0));
@@ -400,7 +400,7 @@ fn derived_shadows_are_reused_by_source_and_parameters_not_tint() {
         .unwrap();
     let kept = again.masks()[0].pixels().as_ptr();
     let mut failing = shadowed(6.0, Color::WHITE, square.clone());
-    failing.fills.push(DrawCommand::DrawShadow {
+    failing.commands.push(DrawCommand::DrawShadow {
         caster: crate::ShadowCaster::Mask {
             rect: Rect::new(0.0, 0.0, 8.0, 8.0).unwrap(),
             mask: MaskId(7),
@@ -487,7 +487,7 @@ fn square(viewport: Viewport, origin: (f32, f32), view: f32) -> DisplayList {
     scene.viewport = viewport;
     let DrawCommand::DrawVector {
         origin: o, scale, ..
-    } = &mut scene.fills[0]
+    } = &mut scene.commands[0]
     else {
         unreachable!()
     };
@@ -567,7 +567,7 @@ fn a_fill_far_from_its_origin_is_still_placed_on_its_pixels() {
         path,
         VectorStyle::Fill(FillRule::NonZero),
     )));
-    scene.fills.push(DrawCommand::DrawVector {
+    scene.commands.push(DrawCommand::DrawVector {
         vector: id,
         origin: p(-20_971_504.0, 2.0),
         scale: 1.25,
@@ -645,7 +645,7 @@ fn strokes(viewport: Viewport, strokes: &[Stroke]) -> DisplayList {
                 .vectors
                 .intern(&VectorGeometry::new(path, VectorStyle::Stroke(style))),
         );
-        scene.fills.push(DrawCommand::DrawVector {
+        scene.commands.push(DrawCommand::DrawVector {
             vector: id,
             origin,
             scale,
@@ -1147,7 +1147,7 @@ fn the_coverage_budget_bounds_fills_only() -> Result<(), Box<dyn std::error::Err
         trace()?,
         VectorStyle::Fill(FillRule::NonZero),
     )));
-    filled.fills.push(DrawCommand::DrawVector {
+    filled.commands.push(DrawCommand::DrawVector {
         vector: id,
         origin: Point::ZERO,
         scale: 1.0,
@@ -1163,7 +1163,7 @@ fn a_non_finite_scale_is_non_finite_and_a_non_positive_one_is_not_positive() {
     use crate::GeometryError;
     let with_scale = |scale: f32| {
         let mut scene = scene(Color::WHITE, 16.0);
-        if let Some(DrawCommand::DrawVector { scale: s, .. }) = scene.fills.first_mut() {
+        if let Some(DrawCommand::DrawVector { scale: s, .. }) = scene.commands.first_mut() {
             *s = scale;
         }
         scene

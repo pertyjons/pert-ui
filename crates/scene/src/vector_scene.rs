@@ -1,5 +1,6 @@
 //! Preserved vector resources and an explicit renderer-side coverage fallback.
-use crate::*;
+use crate::{resources::hash_f32, *};
+use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 
 /// Opaque scene-local index; never persist or reuse with another display list.
@@ -30,33 +31,18 @@ impl VectorGeometry {
     /// Creates immutable vector geometry from a path and fill/stroke style.
     #[must_use]
     pub fn new(path: Path, style: VectorStyle) -> Self {
-        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        let mut hash = DefaultHasher::new();
         for element in path.elements() {
             std::mem::discriminant(element).hash(&mut hash);
             let points: &[Point] = match element {
-                PathElement::Move(a) | PathElement::Line(a) => std::slice::from_ref(a),
-                _ => &[],
-            };
-            let point = |p: &Point, hash: &mut std::collections::hash_map::DefaultHasher| {
-                // Equal positive/negative zeros must hash equally.
-                for v in [p.x(), p.y()] {
-                    (if v == 0.0 { 0 } else { v.to_bits() }).hash(hash);
-                }
+                PathElement::Move(a) | PathElement::Line(a) => &[*a],
+                PathElement::Quad(a, b) => &[*a, *b],
+                PathElement::Cubic(a, b, c) => &[*a, *b, *c],
+                PathElement::Close => &[],
             };
             for p in points {
-                point(p, &mut hash);
-            }
-            match element {
-                PathElement::Quad(a, b) => {
-                    point(a, &mut hash);
-                    point(b, &mut hash);
-                }
-                PathElement::Cubic(a, b, c) => {
-                    point(a, &mut hash);
-                    point(b, &mut hash);
-                    point(c, &mut hash);
-                }
-                _ => {}
+                hash_f32(p.x(), &mut hash);
+                hash_f32(p.y(), &mut hash);
             }
         }
         // Style equality is checked on each hit; the path digest selects a bucket.
@@ -85,18 +71,21 @@ impl crate::resources::SceneResource for VectorGeometry {
         self.key
     }
 }
-// What a vector's coverage was prepared from. A fill's coverage is in the
+// What a fill's coverage was rasterized from. The coverage is in the
 // geometry's own units, on the pixel grid `phase` places, and positioned by
-// its command; a stroke's is in window coordinates, so every input of its
-// preparation is part of the key.
+// its command.
+#[derive(Clone, PartialEq)]
+struct FillKey {
+    vector: VectorGeometry,
+    scale: f64,
+    clip: Rect,
+    phase: [f64; 2],
+}
+// What a vector's coverage was prepared from. A stroke's is in window
+// coordinates, so every input of its preparation is part of the key.
 #[derive(Clone, PartialEq)]
 enum Key {
-    Fill {
-        vector: VectorGeometry,
-        scale: f64,
-        clip: Rect,
-        phase: [f64; 2],
-    },
+    Fill(FillKey),
     Stroke {
         vector: VectorGeometry,
         origin: Point,
@@ -105,10 +94,26 @@ enum Key {
         cut: [f64; 4],
     },
 }
-// The mask, its rectangle and, for a fill, the rectangle's first corner in
-// the geometry's units before narrowing.
-type Coverage = Option<(MaskImage, Rect, Option<(f64, f64)>)>;
-type Cache = std::collections::HashMap<u64, Vec<(Key, Coverage)>>;
+impl Key {
+    fn bucket(&self) -> u64 {
+        match self {
+            Self::Fill(FillKey { vector, .. }) | Self::Stroke { vector, .. } => {
+                vector.content_key()
+            }
+        }
+    }
+}
+/// Where a vector's coverage lies: its rectangle, its size in pixels and, for
+/// a fill, the rectangle's first corner in the geometry's units before
+/// narrowing.
+#[derive(Clone, Copy)]
+struct Placement {
+    rect: Rect,
+    corner: Option<(f64, f64)>,
+    size: (u32, u32),
+}
+/// A vector's mask and its placement, or `None` when nothing is covered.
+type Coverage = Option<(MaskImage, Placement)>;
 
 // What a coverage shadow was derived from: a mask, or a vector's coverage as
 // its key describes it, rasterized for a stroke over a frame padded by
@@ -121,15 +126,15 @@ enum ShadowSource {
 #[derive(Clone, PartialEq)]
 struct ShadowKey {
     source: ShadowSource,
-    derivation: crate::shapes::Derivation,
+    derivation: shapes::Derivation,
 }
-/// Where a vector's source coverage lies: its rectangle and, for a fill, its
-/// first corner, as [`Coverage`] holds them, with its size in pixels.
-#[derive(Clone, Copy)]
-struct Placement {
-    rect: Rect,
-    corner: Option<(f64, f64)>,
-    size: (u32, u32),
+impl ShadowKey {
+    fn bucket(&self) -> u64 {
+        match &self.source {
+            ShadowSource::Mask(mask) => mask.content_key(),
+            ShadowSource::Vector { key, .. } => key.bucket(),
+        }
+    }
 }
 /// A shadow's source coverage, with its placement for a vector.
 type ShadowSourceMask = Option<(MaskImage, Option<Placement>)>;
@@ -141,48 +146,60 @@ struct DerivedShadow {
     pad: [u32; 2],
     placement: Option<Placement>,
 }
-type ShadowCache = std::collections::HashMap<u64, Vec<(ShadowKey, Option<DerivedShadow>)>>;
 
-impl ShadowKey {
-    fn bucket(&self) -> u64 {
-        match &self.source {
-            ShadowSource::Mask(mask) => mask.content_key(),
-            ShadowSource::Vector {
-                key: Key::Fill { vector, .. } | Key::Stroke { vector, .. },
-                ..
-            } => vector.content_key(),
-        }
-    }
-}
+/// Prepared values in buckets of a digest of their keys.
+type Cache<K, V> = HashMap<u64, Vec<(K, V)>>;
 
-/// The derived shadow for `key` in this preparation or the last successful
-/// one.
-fn find_shadow(
-    cache: &ShadowCache,
-    next: &ShadowCache,
-    key: &ShadowKey,
-) -> Option<Option<DerivedShadow>> {
-    let bucket = key.bucket();
-    next.get(&bucket)
-        .into_iter()
-        .flatten()
-        .chain(cache.get(&bucket).into_iter().flatten())
-        .find(|(k, _)| k == key)
-        .map(|(_, derived)| derived.clone())
-}
-
-/// The coverage prepared for `key` in this preparation or the last
-/// successful one.
-fn find(cache: &Cache, next: &Cache, key: &Key) -> Option<Coverage> {
-    let bucket = match key {
-        Key::Fill { vector, .. } | Key::Stroke { vector, .. } => vector.content_key(),
+/// The value for `key` from this preparation (`next`) or the last successful
+/// one, or else from `prepare`. It is kept in `next`.
+fn cached<K: PartialEq, V: Clone>(
+    last: &Cache<K, V>,
+    next: &mut Cache<K, V>,
+    bucket: u64,
+    key: K,
+    prepare: impl FnOnce() -> Result<V, SceneError>,
+) -> Result<V, SceneError> {
+    let find = |cache: &Cache<K, V>| {
+        let (_, value) = cache.get(&bucket)?.iter().find(|(k, _)| *k == key)?;
+        Some(value.clone())
     };
-    next.get(&bucket)
-        .into_iter()
-        .flatten()
-        .chain(cache.get(&bucket).into_iter().flatten())
-        .find(|(k, _)| k == key)
-        .map(|(_, coverage)| coverage.clone())
+    if let Some(value) = find(next) {
+        return Ok(value);
+    }
+    let value = match find(last) {
+        Some(value) => value,
+        None => prepare()?,
+    };
+    next.entry(bucket).or_default().push((key, value.clone()));
+    Ok(value)
+}
+
+/// Refuses a command's scale that is not finite and positive.
+pub(crate) fn check_scale(scale: f32) -> Result<(), GeometryError> {
+    if !scale.is_finite() {
+        return Err(GeometryError::NonFinite);
+    }
+    if scale <= 0.0 {
+        return Err(GeometryError::NonPositiveScale);
+    }
+    Ok(())
+}
+
+/// The cache key of a stroke's coverage over the frame `mapping` describes.
+fn stroke_key(
+    vector: &VectorGeometry,
+    origin: Point,
+    scale: f32,
+    clip: Option<Rect>,
+    mapping: &FrameMapping,
+) -> Key {
+    Key::Stroke {
+        vector: vector.clone(),
+        origin,
+        scale,
+        factors: mapping.factors(),
+        cut: mapping.cut(clip),
+    }
 }
 
 /// A stroke's mask sampled from its reference coverage, one texel per frame
@@ -192,9 +209,9 @@ fn stroke_coverage(
     origin: Point,
     scale: f32,
     clip: Option<Rect>,
-    mapping: &crate::FrameMapping,
+    mapping: &FrameMapping,
 ) -> Result<Coverage, SceneError> {
-    let Some(stroke) = crate::PreparedStroke::new(vector, origin, scale, clip, mapping)? else {
+    let Some(stroke) = PreparedStroke::new(vector, origin, scale, clip, mapping)? else {
         return Ok(None);
     };
     let [x0, y0, x1, y1] = stroke.span();
@@ -219,12 +236,15 @@ fn stroke_coverage(
         (f64::from(x1 - x0) / sx) as f32,
         (f64::from(y1 - y0) / sy) as f32,
     )?;
-    Ok(Some((
-        MaskImage::new(width as u32, height as u32, pixels)?,
+    let size = (width as u32, height as u32);
+    let placement = Placement {
         rect,
-        None,
-    )))
+        corner: None,
+        size,
+    };
+    Ok(Some((MaskImage::new(size.0, size.1, pixels)?, placement)))
 }
+
 /// The cache key of a fill's coverage over the window region `clip`, and
 /// the frame's position factors and window scale when the coverage lies on
 /// the frame's pixels.
@@ -233,9 +253,9 @@ fn fill_key(
     origin: Point,
     scale: f32,
     clip: Rect,
-    mapping: Option<&crate::FrameMapping>,
+    mapping: Option<&FrameMapping>,
     window: f64,
-) -> Result<(Key, Option<[f64; 3]>), SceneError> {
+) -> Result<(FillKey, Option<[f64; 3]>), SceneError> {
     // The clip in the geometry's own units, which a view transform
     // magnifies by `scale` on the way to the window.
     let local = Rect::new(
@@ -247,7 +267,7 @@ fn fill_key(
     // Prepared at the displayed size up to the ceiling every magnifying view
     // shares; the destination still uses the full factor, so coverage beyond
     // it is stretched.
-    let raster_scale = crate::Viewport::raster_scale(window, scale);
+    let raster_scale = Viewport::raster_scale(window, scale);
     // At the displayed size the coverage is rasterized on the frame's own
     // pixels: the grid takes the origin's position within a pixel. Coverage
     // held below that size is stretched wherever it lies, so it keeps one
@@ -266,10 +286,10 @@ fn fill_key(
     }
     // Only the visible part of the coverage matters, so a clip change that
     // leaves it whole (a window resize) still hits.
-    let clip = crate::path::coverage_bounds(vector.path(), raster_scale)
+    let clip = path::coverage_bounds(vector.path(), raster_scale)
         .map_or(local, |bounds| local.intersection(bounds));
     Ok((
-        Key::Fill {
+        FillKey {
             vector: vector.clone(),
             scale: raster_scale,
             clip,
@@ -279,51 +299,47 @@ fn fill_key(
     ))
 }
 
-/// Rasterizes the fill a [`Key::Fill`] describes.
-fn rasterize_fill_key(key: &Key, rule: FillRule) -> Result<Coverage, SceneError> {
-    let Key::Fill {
-        vector,
-        scale,
-        clip,
-        phase,
-    } = key
-    else {
-        return Ok(None);
-    };
-    Ok(crate::path::rasterize_fill(
-        vector.path(),
+/// Rasterizes the fill `key` describes.
+fn fill_coverage(key: &FillKey, rule: FillRule) -> Result<Coverage, SceneError> {
+    let coverage = path::rasterize_fill(
+        key.vector.path(),
         rule,
-        *scale,
-        Some(*clip),
-        (phase[0], phase[1]),
-    )?
-    .map(|(mask, rect, corner)| (mask, rect, Some(corner))))
+        key.scale,
+        Some(key.clip),
+        (key.phase[0], key.phase[1]),
+    )?;
+    Ok(coverage.map(|(mask, rect, corner)| {
+        let size = (mask.width(), mask.height());
+        let placement = Placement {
+            rect,
+            corner: Some(corner),
+            size,
+        };
+        (mask, placement)
+    }))
 }
 
-/// The window rectangle of a fill's coverage `rect` (in the geometry's
-/// units, with its unnarrowed first corner `corner`) placed by `origin` and
-/// `scale`: on the frame's pixels when `frame` says it was rasterized on
-/// them, stretched as given otherwise.
+/// The window rectangle of a fill's coverage placed by `origin` and `scale`:
+/// on the frame's pixels when `frame` says it was rasterized on them,
+/// stretched as given otherwise.
 fn place_fill(
-    size: (u32, u32),
-    rect: Rect,
-    corner: Option<(f64, f64)>,
+    Placement { rect, corner, size }: Placement,
     origin: Point,
     scale: f32,
     frame: Option<[f64; 3]>,
-) -> Result<Rect, SceneError> {
+) -> Result<Rect, GeometryError> {
     let on_frame = frame
         .zip(corner)
         .and_then(|(frame, corner)| fill_on_pixels(corner, origin, scale, size, frame));
-    Ok(match on_frame {
-        Some(rect) => rect,
+    match on_frame {
+        Some(rect) => Ok(rect),
         None => Rect::new(
             rect.x() * scale + origin.x(),
             rect.y() * scale + origin.y(),
             rect.width() * scale,
             rect.height() * scale,
-        )?,
-    })
+        ),
+    }
 }
 
 /// The window rectangle of a fill's coverage that was rasterized on the
@@ -368,7 +384,7 @@ fn fill_on_pixels(
 /// of a frame pixel edge, as it does in a frame up to 16 384 pixels per
 /// axis. Beyond that, narrowing to `f32` can move an edge across a pixel
 /// center.
-fn on_pixels(rect: Rect, mapping: &crate::FrameMapping) -> bool {
+fn on_pixels(rect: Rect, mapping: &FrameMapping) -> bool {
     let [sx, sy, _] = mapping.factors();
     let [x, y, w, h] = rect.values().map(f64::from);
     [x * sx, y * sy, (x + w) * sx, (y + h) * sy]
@@ -432,8 +448,8 @@ fn on_pixels(rect: Rect, mapping: &crate::FrameMapping) -> bool {
 /// window renderer. Backends can instead consume the original geometry directly.
 #[derive(Default)]
 pub struct VectorRasterizer {
-    cache: Cache,
-    shadows: ShadowCache,
+    cache: Cache<Key, Coverage>,
+    shadows: Cache<ShadowKey, Option<DerivedShadow>>,
 }
 
 /// Shows the rasterizer without its cached coverage.
@@ -533,516 +549,470 @@ impl VectorRasterizer {
         scene: &DisplayList,
         keep_strokes: bool,
     ) -> Result<DisplayList, SceneError> {
-        let mut result = DisplayList {
-            gradients: scene.gradients.clone(),
-            background: scene.background,
-            viewport: scene.viewport,
-            ..Default::default()
+        let extent = scene.viewport.frame_extent();
+        let mut lowering = Lowering {
+            scene,
+            keep_strokes,
+            window: Rect::new(0.0, 0.0, scene.viewport.width(), scene.viewport.height())?,
+            mapping: FrameMapping::new(extent.width(), extent.height(), scene.viewport).ok(),
+            last: self,
+            next: Self::default(),
+            result: DisplayList {
+                gradients: scene.gradients.clone(),
+                background: scene.background,
+                viewport: scene.viewport,
+                ..Default::default()
+            },
         };
-        let mut next = Cache::new();
-        let mut next_shadows = ShadowCache::new();
-        let viewport = Rect::new(0.0, 0.0, scene.viewport.width(), scene.viewport.height())?;
-        let mut mapping: Option<crate::FrameMapping> = None;
         for command in scene.commands() {
-            let mut command = *command;
-            if let DrawCommand::DrawShadow {
+            if let Some(command) = lowering.command(*command)? {
+                lowering.result.push(command);
+            }
+        }
+        let Lowering { next, result, .. } = lowering;
+        *self = next;
+        Ok(result)
+    }
+}
+
+/// One scene being lowered.
+struct Lowering<'a> {
+    scene: &'a DisplayList,
+    /// Whether strokes stay vectors, for a renderer that covers them itself.
+    keep_strokes: bool,
+    /// The window's area.
+    window: Rect,
+    /// `None` for a frame without pixels, where no stroke or coverage shadow
+    /// has anything to cover.
+    mapping: Option<FrameMapping>,
+    /// The last successful preparation's coverage.
+    last: &'a VectorRasterizer,
+    /// The coverage this preparation uses, for the next one.
+    next: VectorRasterizer,
+    /// The lowered scene, whose resource tables the commands refer to.
+    result: DisplayList,
+}
+
+impl Lowering<'_> {
+    /// What `command` becomes in the lowered scene, or `None` when it draws
+    /// nothing.
+    fn command(&mut self, command: DrawCommand) -> Result<Option<DrawCommand>, SceneError> {
+        let scene = self.scene;
+        let lowered = match command {
+            DrawCommand::DrawVector {
+                vector,
+                origin,
+                scale,
+                paint,
+                clip,
+            } => return self.vector(vector, origin, scale, paint, clip),
+            DrawCommand::DrawShadow {
                 caster,
                 shadow,
                 color,
                 clip,
-            } = command
-            {
-                if mapping.is_none() {
-                    let extent = scene.viewport.frame_extent();
-                    mapping =
-                        crate::FrameMapping::new(extent.width(), extent.height(), scene.viewport)
-                            .ok();
-                }
-                let lowered = ShadowLowering {
-                    scene,
-                    cache: &self.shadows,
-                    next: &mut next_shadows,
-                    mapping: mapping.as_ref(),
-                    viewport,
-                }
-                .lower(caster, shadow, color, clip)?;
-                match lowered {
-                    Lowered::Keep => {
-                        result.fills.push(command);
-                        continue;
-                    }
-                    Lowered::Nothing => continue,
-                    Lowered::Mask { mask, rect, turn } => {
-                        result.fills.push(DrawCommand::DrawMask {
-                            mask: MaskId(result.masks.intern(&mask)),
-                            rect,
-                            paint: Paint::Solid(color),
-                            turn,
-                            blend: if shadow.blur_radius().get() > 0.0 {
-                                crate::MaskBlend::Squared
-                            } else {
-                                crate::MaskBlend::Linear
-                            },
-                            clip,
-                        });
-                        continue;
-                    }
-                    Lowered::Vector(vector) => command = vector,
-                }
-            }
-            let command = match command {
-                DrawCommand::DrawVector {
-                    vector,
-                    origin,
-                    scale,
-                    paint,
-                    clip,
-                } => {
-                    let vector = scene
-                        .vector(vector)
-                        .ok_or(SceneError::MissingVector(vector))?;
-                    if let Paint::Gradient(id) = paint {
-                        scene.gradient(id).ok_or(SceneError::MissingGradient(id))?;
-                    }
-                    if keep_strokes && crate::PreparedStroke::accepts(vector) {
-                        result.fills.push(DrawCommand::DrawVector {
-                            vector: VectorId(result.vectors.intern(vector)),
-                            origin,
-                            scale,
-                            paint,
-                            clip,
-                        });
-                        continue;
-                    }
-                    let command_clip = clip;
-                    let clip = clip.map_or(viewport, |c| c.intersection(viewport));
-                    if clip.is_empty() || matches!(paint, Paint::Solid(c) if c.alpha() == 0.0) {
-                        continue;
-                    }
-                    if !scale.is_finite() {
-                        return Err(crate::GeometryError::NonFinite.into());
-                    }
-                    if scale <= 0.0 {
-                        return Err(crate::GeometryError::NonPositiveScale.into());
-                    }
-                    let mut placed = None;
-                    let mut frame = None;
-                    // Built at the first vector; a frame without pixels has
-                    // nothing to cover.
-                    if mapping.is_none() {
-                        let extent = scene.viewport.frame_extent();
-                        mapping = crate::FrameMapping::new(
-                            extent.width(),
-                            extent.height(),
-                            scene.viewport,
-                        )
-                        .ok();
-                    }
-                    let (key, coverage) = match vector.style() {
-                        VectorStyle::Stroke(_) => {
-                            let Some(mapping) = &mapping else {
-                                continue;
-                            };
-                            let key = Key::Stroke {
-                                vector: vector.clone(),
-                                origin,
-                                scale,
-                                factors: mapping.factors(),
-                                cut: mapping.cut(command_clip),
-                            };
-                            let coverage = match find(&self.cache, &next, &key) {
-                                Some(coverage) => coverage,
-                                None => {
-                                    stroke_coverage(vector, origin, scale, command_clip, mapping)?
-                                }
-                            };
-                            placed = coverage
-                                .as_ref()
-                                .map(|(_, rect, _)| on_pixels(*rect, mapping));
-                            (key, coverage)
-                        }
-                        VectorStyle::Fill(rule) => {
-                            let (key, on_frame) = fill_key(
-                                vector,
-                                origin,
-                                scale,
-                                clip,
-                                mapping.as_ref(),
-                                scene.viewport.scale(),
-                            )?;
-                            frame = on_frame;
-                            let coverage = match find(&self.cache, &next, &key) {
-                                Some(coverage) => coverage,
-                                None => rasterize_fill_key(&key, rule)?,
-                            };
-                            (key, coverage)
-                        }
-                    };
-                    let key_is_fill = matches!(key, Key::Fill { .. });
-                    let entries = next.entry(vector.content_key()).or_default();
-                    if !entries.iter().any(|(k, _)| k == &key) {
-                        entries.push((key, coverage.clone()));
-                    }
-                    let Some((mask, rect, corner)) = coverage else {
-                        continue;
-                    };
-                    // A fill's coverage is in its own units, placed here and
-                    // clipped by its command's clip; rasterized on the frame's
-                    // pixels, it is placed on them exactly. A stroke's mask is its
-                    // span, already cut to the clip on the frame's pixels;
-                    // clipping it again would apply a renderer's own rounding
-                    // of the clip's edges, which can differ by a row where an
-                    // edge lies on pixel centers. A mask whose placement left
-                    // the pixel edges, in a frame beyond 16 384 pixels, keeps
-                    // the clip, so that it never draws outside it.
-                    let (rect, clip) = if key_is_fill {
-                        (
-                            place_fill(
-                                (mask.width(), mask.height()),
-                                rect,
-                                corner,
-                                origin,
-                                scale,
-                                frame,
-                            )?,
-                            command_clip,
-                        )
-                    } else if placed == Some(true) {
-                        (rect, None)
-                    } else {
-                        (rect, command_clip)
-                    };
-                    DrawCommand::DrawMask {
-                        mask: MaskId(result.masks.intern(&mask)),
-                        rect,
-                        paint,
-                        turn: crate::QuarterTurn::None,
-                        blend: crate::MaskBlend::Linear,
-                        clip,
-                    }
-                }
+            } => return self.shadow(caster, shadow, color, clip),
+            DrawCommand::DrawMask {
+                mask,
+                rect,
+                paint,
+                turn,
+                blend,
+                clip,
+            } => {
+                self.check_paint(paint)?;
+                let mask = scene.mask(mask).ok_or(SceneError::MissingMask(mask))?;
                 DrawCommand::DrawMask {
-                    mask,
+                    mask: self.result.intern_mask(mask),
                     rect,
                     paint,
                     turn,
                     blend,
                     clip,
-                } => {
-                    if let Paint::Gradient(id) = paint {
-                        scene.gradient(id).ok_or(SceneError::MissingGradient(id))?;
-                    }
-                    DrawCommand::DrawMask {
-                        mask: MaskId(
-                            result
-                                .masks
-                                .intern(scene.mask(mask).ok_or(SceneError::MissingMask(mask))?),
-                        ),
-                        rect,
-                        paint,
-                        turn,
-                        blend,
-                        clip,
-                    }
                 }
+            }
+            DrawCommand::DrawImage {
+                image,
+                rect,
+                tint,
+                sampling,
+                turn,
+                clip,
+            } => {
+                let image = scene.image(image).ok_or(SceneError::MissingImage(image))?;
                 DrawCommand::DrawImage {
-                    image,
+                    image: self.result.intern_image(image),
                     rect,
                     tint,
                     sampling,
                     turn,
                     clip,
-                } => DrawCommand::DrawImage {
-                    image: ImageId(
-                        result
-                            .images
-                            .intern(scene.image(image).ok_or(SceneError::MissingImage(image))?),
-                    ),
-                    rect,
-                    tint,
-                    sampling,
-                    turn,
-                    clip,
-                },
-                other => other,
-            };
-            result.fills.push(command);
-        }
-        self.cache = next;
-        self.shadows = next_shadows;
-        Ok(result)
+                }
+            }
+            other => other,
+        };
+        Ok(Some(lowered))
     }
-}
 
-/// What a [`DrawCommand::DrawShadow`] becomes in a lowered scene.
-enum Lowered {
-    /// A box shadow, which the renderer evaluates itself.
-    Keep,
-    /// Nothing to draw.
-    Nothing,
-    /// A coverage mask to draw with the shadow's color.
-    Mask {
-        mask: MaskImage,
-        rect: Rect,
-        turn: crate::QuarterTurn,
-    },
-    /// An unblurred, unspread vector shadow: the geometry at the offset,
-    /// lowered as any other vector.
-    Vector(DrawCommand),
-}
+    /// Checks that a gradient paint is in the scene.
+    fn check_paint(&self, paint: RecordedPaint) -> Result<(), SceneError> {
+        if let Paint::Gradient(id) = paint {
+            self.scene
+                .gradient(id)
+                .ok_or(SceneError::MissingGradient(id))?;
+        }
+        Ok(())
+    }
 
-/// One scene's lowering of coverage shadows.
-struct ShadowLowering<'a> {
-    scene: &'a DisplayList,
-    cache: &'a ShadowCache,
-    next: &'a mut ShadowCache,
-    mapping: Option<&'a crate::FrameMapping>,
-    viewport: Rect,
-}
+    /// The part of the window `clip` leaves visible.
+    fn visible(&self, clip: Option<Rect>) -> Rect {
+        clip.map_or(self.window, |clip| clip.intersection(self.window))
+    }
 
-impl ShadowLowering<'_> {
-    fn lower(
+    fn vector(
         &mut self,
-        caster: crate::ShadowCaster,
-        shadow: crate::Shadow,
+        id: VectorId,
+        origin: Point,
+        scale: f32,
+        paint: RecordedPaint,
+        clip: Option<Rect>,
+    ) -> Result<Option<DrawCommand>, SceneError> {
+        let vector = self.scene.vector(id).ok_or(SceneError::MissingVector(id))?;
+        self.check_paint(paint)?;
+        if self.keep_strokes && PreparedStroke::accepts(vector) {
+            return Ok(Some(DrawCommand::DrawVector {
+                vector: self.result.intern_vector(vector),
+                origin,
+                scale,
+                paint,
+                clip,
+            }));
+        }
+        let visible = self.visible(clip);
+        if visible.is_empty() || matches!(paint, Paint::Solid(c) if c.alpha() == 0.0) {
+            return Ok(None);
+        }
+        check_scale(scale)?;
+        let (mask, rect, clip) = match vector.style() {
+            VectorStyle::Stroke(_) => {
+                let Some(mapping) = self.mapping else {
+                    return Ok(None);
+                };
+                let key = stroke_key(vector, origin, scale, clip, &mapping);
+                let coverage = self.coverage(key, || {
+                    stroke_coverage(vector, origin, scale, clip, &mapping)
+                })?;
+                let Some((mask, Placement { rect, .. })) = coverage else {
+                    return Ok(None);
+                };
+                // The mask is the stroke's span, already cut to the clip on the
+                // frame's pixels; clipping it again would apply a renderer's own
+                // rounding of the clip's edges, which can differ by a row where
+                // an edge lies on pixel centers. A mask whose placement left the
+                // pixel edges, in a frame beyond 16 384 pixels, keeps the clip,
+                // so that it never draws outside it.
+                let clip = if on_pixels(rect, &mapping) {
+                    None
+                } else {
+                    clip
+                };
+                (mask, rect, clip)
+            }
+            VectorStyle::Fill(rule) => {
+                let window = self.scene.viewport.scale();
+                let (key, frame) = fill_key(
+                    vector,
+                    origin,
+                    scale,
+                    visible,
+                    self.mapping.as_ref(),
+                    window,
+                )?;
+                let coverage =
+                    self.coverage(Key::Fill(key.clone()), || fill_coverage(&key, rule))?;
+                let Some((mask, placement)) = coverage else {
+                    return Ok(None);
+                };
+                // The coverage is in the geometry's own units, placed here and
+                // clipped by its command's clip; rasterized on the frame's
+                // pixels, it is placed on them exactly.
+                (mask, place_fill(placement, origin, scale, frame)?, clip)
+            }
+        };
+        Ok(Some(DrawCommand::DrawMask {
+            mask: self.result.intern_mask(&mask),
+            rect,
+            paint,
+            turn: QuarterTurn::None,
+            blend: MaskBlend::Linear,
+            clip,
+        }))
+    }
+
+    /// The coverage `key` describes, from `prepare` when no cache holds it.
+    fn coverage(
+        &mut self,
+        key: Key,
+        prepare: impl FnOnce() -> Result<Coverage, SceneError>,
+    ) -> Result<Coverage, SceneError> {
+        cached(
+            &self.last.cache,
+            &mut self.next.cache,
+            key.bucket(),
+            key,
+            prepare,
+        )
+    }
+
+    /// Lowers a shadow cast from coverage to a mask with the shadow's color, or
+    /// to the moved vector when it is neither blurred nor spread. The renderer
+    /// evaluates a box shadow itself, so it stays.
+    fn shadow(
+        &mut self,
+        caster: ShadowCaster,
+        shadow: Shadow,
         color: Color,
         clip: Option<Rect>,
-    ) -> Result<Lowered, SceneError> {
-        // References are checked before anything is skipped.
-        let source = match caster {
-            crate::ShadowCaster::Shape { .. } | crate::ShadowCaster::InnerShape { .. } => {
-                return Ok(Lowered::Keep);
+    ) -> Result<Option<DrawCommand>, SceneError> {
+        let scene = self.scene;
+        let region = self.visible(clip);
+        let mapping = self
+            .mapping
+            .filter(|_| color.alpha() != 0.0 && !region.is_empty());
+        // References and scales are checked before anything is skipped.
+        let (mask, rect, turn) = match caster {
+            ShadowCaster::Shape { .. } | ShadowCaster::InnerShape { .. } => {
+                return Ok(Some(DrawCommand::DrawShadow {
+                    caster,
+                    shadow,
+                    color,
+                    clip,
+                }));
             }
-            crate::ShadowCaster::Mask { mask, .. } => {
-                Ok(self.scene.mask(mask).ok_or(SceneError::MissingMask(mask))?)
-            }
-            crate::ShadowCaster::Vector { vector, scale, .. } => {
-                let vector = self
-                    .scene
-                    .vector(vector)
-                    .ok_or(SceneError::MissingVector(vector))?;
-                if !scale.is_finite() {
-                    return Err(crate::GeometryError::NonFinite.into());
-                }
-                if scale <= 0.0 {
-                    return Err(crate::GeometryError::NonPositiveScale.into());
-                }
-                Err(vector)
-            }
-        };
-        let region = clip.map_or(self.viewport, |c| c.intersection(self.viewport));
-        let Some(mapping) = self.mapping else {
-            return Ok(Lowered::Nothing);
-        };
-        if color.alpha() == 0.0 || region.is_empty() {
-            return Ok(Lowered::Nothing);
-        }
-        let [sx, sy, scale] = mapping.factors();
-        let sigma = shadow.sigma(scale);
-        let spread = f64::from(shadow.spread()) * scale;
-        let offset = shadow.offset();
-        match (caster, source) {
-            (crate::ShadowCaster::Mask { rect, turn, .. }, Ok(mask)) => {
-                if rect.is_empty() {
-                    return Ok(Lowered::Nothing);
-                }
-                let size = (mask.width(), mask.height());
-                let (rect, derivation) = shadow.mask_rect(rect, size, turn, mapping.factors())?;
-                // Checked before anything is derived or drawn.
-                if rect.intersection(region).is_empty() {
-                    return Ok(Lowered::Nothing);
-                }
-                let Some(derivation) = derivation else {
-                    return Ok(Lowered::Mask {
-                        mask: mask.clone(),
-                        rect,
-                        turn,
-                    });
+            ShadowCaster::Mask { rect, mask, turn } => {
+                let mask = scene.mask(mask).ok_or(SceneError::MissingMask(mask))?;
+                let Some(mapping) = mapping else {
+                    return Ok(None);
                 };
-                let key = ShadowKey {
-                    source: ShadowSource::Mask(mask.clone()),
-                    derivation,
+                let Some((mask, rect)) =
+                    self.mask_shadow(mask, rect, turn, shadow, region, &mapping)?
+                else {
+                    return Ok(None);
                 };
-                let Some(derived) = self.derive(key, || Ok(Some((mask.clone(), None))))? else {
-                    return Ok(Lowered::Nothing);
-                };
-                Ok(drawn(derived.mask, rect, turn, region))
+                (mask, rect, turn)
             }
-            (
-                crate::ShadowCaster::Vector {
-                    vector: id,
-                    origin,
-                    scale: vector_scale,
-                },
-                Err(vector),
-            ) => {
+            ShadowCaster::Vector {
+                vector: id,
+                origin,
+                scale,
+            } => {
+                let vector = scene.vector(id).ok_or(SceneError::MissingVector(id))?;
+                check_scale(scale)?;
+                let Some(mapping) = mapping else {
+                    return Ok(None);
+                };
+                let offset = shadow.offset();
                 let origin = Point::new(origin.x() + offset.x(), origin.y() + offset.y())?;
-                if sigma == 0.0 && spread == 0.0 {
-                    return Ok(Lowered::Vector(DrawCommand::DrawVector {
-                        vector: id,
-                        origin,
-                        scale: vector_scale,
-                        paint: Paint::Solid(color),
-                        clip,
-                    }));
+                let [_, _, frame_scale] = mapping.factors();
+                if shadow.sigma(frame_scale) == 0.0
+                    && f64::from(shadow.spread()) * frame_scale == 0.0
+                {
+                    return self.vector(id, origin, scale, Paint::Solid(color), clip);
                 }
-                // A stroke is sampled on the frame's pixels; a fill on them at
-                // its displayed size, and on larger pixels when a magnifying
-                // view holds it below that size.
-                let window = self.scene.viewport.scale();
-                let step = match vector.style() {
-                    VectorStyle::Fill(_) => {
-                        let held = f64::from(vector_scale)
-                            / crate::Viewport::raster_scale(window, vector_scale);
-                        [sx * held, sy * held]
-                    }
-                    VectorStyle::Stroke(_) => [1.0, 1.0],
+                let Some((mask, rect)) =
+                    self.vector_shadow(vector, origin, scale, shadow, region, &mapping)?
+                else {
+                    return Ok(None);
                 };
-                let derivation = crate::shapes::Derivation {
-                    sigma,
-                    spread,
-                    step,
-                };
-                // Refused before anything is covered, as for a mask caster.
-                derivation.padding()?;
-                // Geometry within the shadow's reach of the visible region
-                // casts into it, inside the window or not. Two more coverage
-                // pixels, larger than the frame's where a magnifying view
-                // holds a fill below its displayed size, keep the raster's
-                // cut and the stretched mask's sampling outside that reach.
-                let reach = shadow.reach(scale).ceil() + 1.0;
-                let (rx, ry) = (
-                    (reach + 2.0 * step[0].max(1.0)) / sx,
-                    (reach + 2.0 * step[1].max(1.0)) / sy,
-                );
-                let around = Rect::new(
-                    region.x() - rx as f32,
-                    region.y() - ry as f32,
-                    region.width() + (2.0 * rx) as f32,
-                    region.height() + (2.0 * ry) as f32,
-                )?;
-                let (key, frame, pad, around) = match vector.style() {
-                    VectorStyle::Fill(_) => {
-                        let (key, frame) =
-                            fill_key(vector, origin, vector_scale, around, Some(mapping), window)?;
-                        (key, frame, 0, around)
-                    }
-                    VectorStyle::Stroke(_) => {
-                        // Over a frame padded by the reach, so the stroke's
-                        // span is not cut at the window's edges.
-                        let pad = reach as u32;
-                        let padded = mapping.padded(pad).ok_or(SceneError::CoverageTooLarge)?;
-                        let (px, py) = ((f64::from(pad) / sx) as f32, (f64::from(pad) / sy) as f32);
-                        let shifted = Point::new(origin.x() + px, origin.y() + py)?;
-                        let around = Rect::new(
-                            around.x() + px,
-                            around.y() + py,
-                            around.width(),
-                            around.height(),
-                        )?;
-                        (
-                            Key::Stroke {
-                                vector: vector.clone(),
-                                origin: shifted,
-                                scale: vector_scale,
-                                factors: padded.factors(),
-                                cut: padded.cut(Some(around)),
-                            },
-                            None,
-                            pad,
-                            around,
-                        )
-                    }
-                };
-                let shadow_key = ShadowKey {
-                    source: ShadowSource::Vector {
-                        key: key.clone(),
-                        pad,
-                    },
-                    derivation,
-                };
-                let source = || -> Result<ShadowSourceMask, SceneError> {
-                    let coverage = match (&key, vector.style()) {
-                        (Key::Fill { .. }, VectorStyle::Fill(rule)) => {
-                            rasterize_fill_key(&key, rule)?
-                        }
-                        (Key::Stroke { origin, .. }, _) => {
-                            let padded = mapping.padded(pad).ok_or(SceneError::CoverageTooLarge)?;
-                            stroke_coverage(vector, *origin, vector_scale, Some(around), &padded)?
-                        }
-                        _ => None,
-                    };
-                    Ok(coverage.map(|(mask, rect, corner)| {
-                        let size = (mask.width(), mask.height());
-                        (mask, Some(Placement { rect, corner, size }))
-                    }))
-                };
-                let Some(derived) = self.derive(shadow_key, source)? else {
-                    return Ok(Lowered::Nothing);
-                };
-                let Some(Placement { rect, corner, size }) = derived.placement else {
-                    return Ok(Lowered::Nothing);
-                };
-                // The source coverage's window rectangle: a fill placed by its
-                // command, a stroke moved back from the padded frame.
-                let placed = match key {
-                    Key::Fill { .. } => {
-                        place_fill(size, rect, corner, origin, vector_scale, frame)?
-                    }
-                    Key::Stroke { .. } => Rect::new(
-                        (f64::from(rect.x()) - f64::from(pad) / sx) as f32,
-                        (f64::from(rect.y()) - f64::from(pad) / sy) as f32,
-                        rect.width(),
-                        rect.height(),
-                    )?,
-                };
-                let rect = crate::shapes::padded_rect(
-                    placed,
-                    size,
-                    derived.pad,
-                    crate::QuarterTurn::None,
-                )?;
-                Ok(drawn(derived.mask, rect, crate::QuarterTurn::None, region))
+                (mask, rect, QuarterTurn::None)
             }
-            _ => Ok(Lowered::Nothing),
-        }
+        };
+        Ok(Some(DrawCommand::DrawMask {
+            mask: self.result.intern_mask(&mask),
+            rect,
+            paint: Paint::Solid(color),
+            turn,
+            blend: if shadow.blur_radius().get() > 0.0 {
+                MaskBlend::Squared
+            } else {
+                MaskBlend::Linear
+            },
+            clip,
+        }))
     }
 
-    /// The shadow `key` describes, derived from the mask `source` returns,
-    /// through this preparation's and the last successful one's cache.
+    /// The mask of the shadow `mask` casts where it is drawn over `rect`, and
+    /// the shadow's rectangle; `None` when it misses the visible `region`.
+    fn mask_shadow(
+        &mut self,
+        mask: &MaskImage,
+        rect: Rect,
+        turn: QuarterTurn,
+        shadow: Shadow,
+        region: Rect,
+        mapping: &FrameMapping,
+    ) -> Result<Option<(MaskImage, Rect)>, SceneError> {
+        if rect.is_empty() {
+            return Ok(None);
+        }
+        let size = (mask.width(), mask.height());
+        let (rect, derivation) = shadow.mask_rect(rect, size, turn, mapping.factors())?;
+        // Checked before anything is derived.
+        if rect.intersection(region).is_empty() {
+            return Ok(None);
+        }
+        let Some(derivation) = derivation else {
+            return Ok(Some((mask.clone(), rect)));
+        };
+        let key = ShadowKey {
+            source: ShadowSource::Mask(mask.clone()),
+            derivation,
+        };
+        let derived = self.derive(key, || Ok(Some((mask.clone(), None))))?;
+        Ok(derived.map(|derived| (derived.mask, rect)))
+    }
+
+    /// The mask of the blurred or spread shadow `vector` casts, and the
+    /// shadow's rectangle; `None` when it misses the visible `region`. `origin`
+    /// includes the shadow's offset.
+    fn vector_shadow(
+        &mut self,
+        vector: &VectorGeometry,
+        origin: Point,
+        scale: f32,
+        shadow: Shadow,
+        region: Rect,
+        mapping: &FrameMapping,
+    ) -> Result<Option<(MaskImage, Rect)>, SceneError> {
+        let [sx, sy, frame_scale] = mapping.factors();
+        // A stroke is sampled on the frame's pixels; a fill on them at its
+        // displayed size, and on larger pixels when a magnifying view holds it
+        // below that size.
+        let window = self.scene.viewport.scale();
+        let step = match vector.style() {
+            VectorStyle::Fill(_) => {
+                let held = f64::from(scale) / Viewport::raster_scale(window, scale);
+                [sx * held, sy * held]
+            }
+            VectorStyle::Stroke(_) => [1.0, 1.0],
+        };
+        let derivation = shapes::Derivation {
+            sigma: shadow.sigma(frame_scale),
+            spread: f64::from(shadow.spread()) * frame_scale,
+            step,
+        };
+        // Refused before anything is covered, as for a mask caster.
+        derivation.padding()?;
+        // Geometry within the shadow's reach of the visible region casts into
+        // it, inside the window or not. Two more coverage pixels, larger than
+        // the frame's where a magnifying view holds a fill below its displayed
+        // size, keep the raster's cut and the stretched mask's sampling outside
+        // that reach.
+        let reach = shadow.reach(frame_scale).ceil() + 1.0;
+        let (rx, ry) = (
+            (reach + 2.0 * step[0].max(1.0)) / sx,
+            (reach + 2.0 * step[1].max(1.0)) / sy,
+        );
+        let around = Rect::new(
+            region.x() - rx as f32,
+            region.y() - ry as f32,
+            region.width() + (2.0 * rx) as f32,
+            region.height() + (2.0 * ry) as f32,
+        )?;
+        // The derived mask, and the source coverage's size and window rectangle.
+        let (derived, size, placed) = match vector.style() {
+            VectorStyle::Fill(rule) => {
+                let (key, frame) = fill_key(vector, origin, scale, around, Some(mapping), window)?;
+                let source = Key::Fill(key.clone());
+                let Some((derived, placement)) =
+                    self.derive_vector(source, 0, derivation, || fill_coverage(&key, rule))?
+                else {
+                    return Ok(None);
+                };
+                let placed = place_fill(placement, origin, scale, frame)?;
+                (derived, placement.size, placed)
+            }
+            VectorStyle::Stroke(_) => {
+                // Over a frame padded by the reach, so the stroke's span is not
+                // cut at the window's edges.
+                let pad = reach as u32;
+                let padded = mapping.padded(pad).ok_or(SceneError::CoverageTooLarge)?;
+                let (px, py) = (f64::from(pad) / sx, f64::from(pad) / sy);
+                let origin = Point::new(origin.x() + px as f32, origin.y() + py as f32)?;
+                let around = Rect::new(
+                    around.x() + px as f32,
+                    around.y() + py as f32,
+                    around.width(),
+                    around.height(),
+                )?;
+                let source = stroke_key(vector, origin, scale, Some(around), &padded);
+                let Some((derived, Placement { rect, size, .. })) =
+                    self.derive_vector(source, pad, derivation, || {
+                        stroke_coverage(vector, origin, scale, Some(around), &padded)
+                    })?
+                else {
+                    return Ok(None);
+                };
+                // Moved back from the padded frame.
+                let placed = Rect::new(
+                    (f64::from(rect.x()) - px) as f32,
+                    (f64::from(rect.y()) - py) as f32,
+                    rect.width(),
+                    rect.height(),
+                )?;
+                (derived, size, placed)
+            }
+        };
+        let rect = shapes::padded_rect(placed, size, derived.pad, QuarterTurn::None)?;
+        Ok((!rect.intersection(region).is_empty()).then_some((derived.mask, rect)))
+    }
+
+    /// As [`Self::derive`], from a vector's coverage, with its placement.
+    fn derive_vector(
+        &mut self,
+        key: Key,
+        pad: u32,
+        derivation: shapes::Derivation,
+        coverage: impl FnOnce() -> Result<Coverage, SceneError>,
+    ) -> Result<Option<(DerivedShadow, Placement)>, SceneError> {
+        let key = ShadowKey {
+            source: ShadowSource::Vector { key, pad },
+            derivation,
+        };
+        let derived = self.derive(key, || {
+            Ok(coverage()?.map(|(mask, placement)| (mask, Some(placement))))
+        })?;
+        Ok(derived.and_then(|derived| {
+            let placement = derived.placement?;
+            Some((derived, placement))
+        }))
+    }
+
+    /// The shadow `key` describes, derived from the mask `source` returns when
+    /// no cache holds it.
     fn derive(
         &mut self,
         key: ShadowKey,
         source: impl FnOnce() -> Result<ShadowSourceMask, SceneError>,
     ) -> Result<Option<DerivedShadow>, SceneError> {
-        let derived = match find_shadow(self.cache, self.next, &key) {
-            Some(derived) => derived,
-            None => match source()? {
-                None => None,
-                Some((mask, placement)) => {
-                    crate::shapes::derive(&mask, key.derivation)?.map(|(mask, pad)| DerivedShadow {
-                        mask,
-                        pad,
-                        placement,
-                    })
-                }
+        let derivation = key.derivation;
+        cached(
+            &self.last.shadows,
+            &mut self.next.shadows,
+            key.bucket(),
+            key,
+            || {
+                let Some((mask, placement)) = source()? else {
+                    return Ok(None);
+                };
+                let derived = shapes::derive(&mask, derivation)?;
+                Ok(derived.map(|(mask, pad)| DerivedShadow {
+                    mask,
+                    pad,
+                    placement,
+                }))
             },
-        };
-        let entries = self.next.entry(key.bucket()).or_default();
-        if !entries.iter().any(|(k, _)| k == &key) {
-            entries.push((key, derived.clone()));
-        }
-        Ok(derived)
-    }
-}
-
-/// The derived `mask` drawn over `rect`, or nothing where `rect` misses the
-/// visible `region`.
-fn drawn(mask: MaskImage, rect: Rect, turn: crate::QuarterTurn, region: Rect) -> Lowered {
-    if rect.intersection(region).is_empty() {
-        Lowered::Nothing
-    } else {
-        Lowered::Mask { mask, rect, turn }
+        )
     }
 }
 

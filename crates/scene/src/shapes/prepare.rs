@@ -11,6 +11,7 @@
 //! `Painter::draw_shape` records these shapes
 //! as [`DrawCommand::DrawShape`](crate::DrawCommand::DrawShape); a backend
 //! prepares each one with [`PreparedShape::new`].
+use super::stroke::drawn_half_width;
 use crate::{Color, GeometryError, Length, PathError, Point, Rect, Viewport};
 use std::f32::consts::SQRT_2;
 
@@ -190,9 +191,7 @@ impl Shape {
     pub const fn corner(self, position: CornerPosition) -> Corner {
         self.0[position.index()]
     }
-}
 
-impl Shape {
     /// The shape with every corner size multiplied by `factor`.
     ///
     /// # Errors
@@ -273,11 +272,8 @@ impl ShapeGeometry {
     /// Whether the geometry cannot touch a pixel of `clip` in `viewport`.
     #[must_use]
     pub fn misses(self, clip: Rect, viewport: crate::Viewport) -> bool {
-        let Some([x0, y0, x1, y1]) = self.conservative_bounds(viewport) else {
-            return false;
-        };
-        let [cx, cy, cw, ch] = clip.values().map(f64::from);
-        x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
+        self.conservative_bounds(viewport)
+            .is_some_and(|bounds| outside(bounds, clip))
     }
 
     /// The geometry of a component at `origin` under the view scale `view`:
@@ -351,10 +347,7 @@ impl ArcGeometry {
         sweep_degrees: f32,
         width: Length,
     ) -> Result<Self, PathError> {
-        if !start_degrees.is_finite()
-            || !sweep_degrees.is_finite()
-            || !(0.0..=360.0).contains(&sweep_degrees)
-        {
+        if !start_degrees.is_finite() || !(0.0..=360.0).contains(&sweep_degrees) {
             return Err(PathError::InvalidParameter);
         }
         // A tiny negative angle reduces to just below 360, which narrows to
@@ -807,6 +800,27 @@ impl Boundary {
         let (first, past) = (left.ceil(), right.floor());
         (past > first).then_some([first, past])
     }
+
+    /// The box `[x0, y0, x1, y1]` of whole pixels inside every edge and clear
+    /// of every row a corner reaches, as [`Self::interior`] clears them; empty
+    /// when no row is clear.
+    pub(super) fn solid_box(&self) -> [f32; 4] {
+        // How many rows from its horizontal edge a corner reaches.
+        let [top_left, top_right, bottom_right, bottom_left] =
+            self.corners
+                .map(|PreparedCorner { kind, size }| match kind {
+                    CornerKind::Round if size > 0.0 => size,
+                    CornerKind::Cut if size > 0.0 => size + 1.0,
+                    _ => 0.0,
+                });
+        let [x0, y0, x1, y1] = self.edges;
+        [
+            x0.ceil(),
+            (y0 + top_left.max(top_right)).ceil(),
+            x1.floor(),
+            (y1 - bottom_left.max(bottom_right)).floor(),
+        ]
+    }
 }
 
 /// What lies inside a rectangle's border.
@@ -1078,9 +1092,7 @@ impl Span {
             self.y1 as u32,
         ]
     }
-}
 
-impl Span {
     /// How far the point `(x, y)`, relative to the span's origin, lies from
     /// the farthest pixel of the span, per axis. An evaluation subtracts a
     /// parameter from a pixel center, so this bounds what it forms.
@@ -1101,6 +1113,48 @@ pub(super) fn narrow<const N: usize>(values: [f64; N]) -> Result<[f32; N], Shape
         return Err(ShapePrepareError::OutOfRange);
     }
     Ok(values.map(|value| value as f32))
+}
+
+/// The mapped corner `sizes`, clockwise from the top left, scaled down
+/// together where two of them do not fit their side, as CSS does.
+pub(super) fn fit_corners(sizes: [f64; 4], width: f64, height: f64) -> [f64; 4] {
+    // Each side with the corners at its ends: top, right, bottom, left.
+    let sides = [(0, 1, width), (1, 2, height), (2, 3, width), (3, 0, height)];
+    let factor = sides
+        .iter()
+        .filter_map(|&(a, b, length)| {
+            let sum = sizes[a] + sizes[b];
+            (sum > 0.0).then_some(length / sum)
+        })
+        .fold(1.0f64, f64::min);
+    if factor < 1.0 {
+        sizes.map(|size| size * factor)
+    } else {
+        sizes
+    }
+}
+
+/// Whether `bounds`, `[x0, y0, x1, y1]`, share no area with `clip`.
+pub(super) fn outside([x0, y0, x1, y1]: [f64; 4], clip: Rect) -> bool {
+    let [cx, cy, cw, ch] = clip.values().map(f64::from);
+    x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
+}
+
+/// The frame pixels of a box of whole pixels given relative to a span's
+/// origin, cut to that span; `None` when nothing remains.
+pub(super) fn frame_box(span: [u32; 4], [left, top, right, bottom]: [f32; 4]) -> Option<[u32; 4]> {
+    let [x0, y0, x1, y1] = span;
+    let (width, height) = ((x1 - x0) as f32, (y1 - y0) as f32);
+    let (first, past) = (left.clamp(0.0, width), right.clamp(0.0, width));
+    let (above, below) = (top.clamp(0.0, height), bottom.clamp(0.0, height));
+    (past > first && below > above).then(|| {
+        [
+            x0 + first as u32,
+            y0 + above as u32,
+            x0 + past as u32,
+            y0 + below as u32,
+        ]
+    })
 }
 
 impl PreparedShape {
@@ -1175,22 +1229,11 @@ impl PreparedShape {
             return Ok(None);
         }
         // Step 3: the overlap rule on the mapped corner sizes.
-        let mut sizes = corners.0.map(|corner| match corner.kind {
+        let sizes = corners.0.map(|corner| match corner.kind {
             CornerKind::Square => 0.0,
             _ => f64::from(corner.size.get()) * mapping.scale,
         });
-        // Each side with the corners at its ends: top, right, bottom, left.
-        let sides = [(0, 1, width), (1, 2, height), (2, 3, width), (3, 0, height)];
-        let factor = sides
-            .iter()
-            .filter_map(|&(a, b, length)| {
-                let sum = sizes[a] + sizes[b];
-                (sum > 0.0).then_some(length / sum)
-            })
-            .fold(1.0f64, f64::min);
-        if factor < 1.0 {
-            sizes = sizes.map(|size| size * factor);
-        }
+        let mut sizes = fit_corners(sizes, width, height);
         let kinds = corners.0.map(|corner| corner.kind);
         // Step 4: a border or an inset is whole physical pixels, at least one.
         let whole = |width: Option<Length>| {
@@ -1221,12 +1264,6 @@ impl PreparedShape {
             (edges, sizes) = inward(edges, sizes, inset);
             (width, height) = (edges[2] - edges[0], edges[3] - edges[1]);
         }
-        // The inner geometry, from the unrelocated outer one.
-        let inner = match whole(border) {
-            None => None,
-            Some(border) if 2.0 * border >= width.min(height) => Some(None),
-            Some(border) => Some(Some(inward(edges, sizes, border))),
-        };
         // Step 6: the span, one pixel beyond the snapped rectangle.
         let Some(span) = Span::new(
             [
@@ -1256,21 +1293,13 @@ impl PreparedShape {
             narrow(span.reach(relative[0], relative[1]))?;
             narrow(span.reach(relative[2], relative[3]))?;
             // The corner centers an evaluation forms stay in the domain too.
-            for index in 0..4 {
-                let (near_x, near_y) = match CornerPosition::ALL[index] {
-                    CornerPosition::TopLeft => (relative[0] + sizes_at(&sizes, index), relative[1]),
-                    CornerPosition::TopRight => {
-                        (relative[2] - sizes_at(&sizes, index), relative[1])
-                    }
-                    CornerPosition::BottomRight => {
-                        (relative[2] - sizes_at(&sizes, index), relative[3])
-                    }
-                    CornerPosition::BottomLeft => {
-                        (relative[0] + sizes_at(&sizes, index), relative[3])
-                    }
-                };
-                narrow([near_x, near_y])?;
-            }
+            let [top_left, top_right, bottom_right, bottom_left] = sizes.map(f64::from);
+            narrow([
+                relative[0] + top_left,
+                relative[2] - top_right,
+                relative[2] - bottom_right,
+                relative[0] + bottom_left,
+            ])?;
             Ok(Boundary {
                 edges,
                 corners: std::array::from_fn(|index| PreparedCorner {
@@ -1280,22 +1309,26 @@ impl PreparedShape {
             })
         };
         let outer = boundary(edges, sizes)?;
-        let inner = match inner {
+        // The inner geometry, from the unrelocated outer one.
+        let inner = match whole(border) {
             None => Inner::NoBorder,
-            Some(None) => Inner::Filled,
-            // An inner rectangle lying at least one pixel outside `span` has
-            // zero inner coverage everywhere in `span`; collapsing it to
-            // `Inner::Filled` avoids relocating far edges that would invert or
-            // exceed the evaluation domain.
-            Some(Some((edges, _)))
-                if edges[0] >= span.x1 + 1.0
+            Some(border) if 2.0 * border >= width.min(height) => Inner::Filled,
+            Some(border) => {
+                let (edges, sizes) = inward(edges, sizes, border);
+                // An inner rectangle lying at least one pixel outside `span`
+                // has zero inner coverage everywhere in `span`; collapsing it
+                // to `Inner::Filled` avoids relocating far edges that would
+                // invert or exceed the evaluation domain.
+                let beyond = edges[0] >= span.x1 + 1.0
                     || edges[2] <= span.x0 - 1.0
                     || edges[1] >= span.y1 + 1.0
-                    || edges[3] <= span.y0 - 1.0 =>
-            {
-                Inner::Filled
+                    || edges[3] <= span.y0 - 1.0;
+                if beyond {
+                    Inner::Filled
+                } else {
+                    Inner::Area(boundary(edges, sizes)?)
+                }
             }
-            Some(Some((edges, sizes))) => Inner::Area(boundary(edges, sizes)?),
         };
         Ok(Some(Self {
             span: span.pixels(),
@@ -1316,11 +1349,7 @@ impl PreparedShape {
         // A stroke thinner than a pixel is evaluated one pixel wide and its
         // coverage scaled, so it fades out instead of resting at the ramp's
         // half.
-        let (half_width, thin) = if width < 1.0 {
-            (0.5, width)
-        } else {
-            (width / 2.0, 1.0)
-        };
+        let (half_width, thin) = (drawn_half_width(width), width.min(1.0));
         let center = [
             f64::from(arc.center.x()) * mapping.sx,
             f64::from(arc.center.y()) * mapping.sy,
@@ -1447,14 +1476,7 @@ impl PreparedShape {
         if row < y0 || row >= y1 {
             return None;
         }
-        let ShapeParameters::Rect { outer, inner } = self.parameters else {
-            return None;
-        };
-        let boundary = match inner {
-            Inner::Area(inner) => inner,
-            Inner::NoBorder | Inner::Filled => outer,
-        };
-        let [first, past] = boundary.interior((row - y0) as f32 + 0.5)?;
+        let [first, past] = self.solid_boundary()?.interior((row - y0) as f32 + 0.5)?;
         // Relative to the span, clamped to it; whole numbers within `u32`.
         let width = (x1 - x0) as f32;
         let (first, past) = (first.clamp(0.0, width), past.clamp(0.0, width));
@@ -1472,46 +1494,20 @@ impl PreparedShape {
     /// `None` then, and always for arcs and triangles.
     #[must_use]
     pub fn solid_box(&self) -> Option<[u32; 4]> {
-        let [x0, y0, x1, y1] = self.span;
-        let ShapeParameters::Rect { outer, inner } = self.parameters else {
-            return None;
-        };
-        let boundary = match inner {
-            Inner::Area(inner) => inner,
-            Inner::NoBorder | Inner::Filled => outer,
-        };
-        // How many rows from its horizontal edge a corner reaches, as
-        // `Boundary::interior` clears them.
-        let reach = |position: CornerPosition| {
-            let PreparedCorner { kind, size } = boundary.corners[position.index()];
-            match kind {
-                CornerKind::Round if size > 0.0 => size,
-                CornerKind::Cut if size > 0.0 => size + 1.0,
-                _ => 0.0,
-            }
-        };
-        let [left, top, right, bottom] = boundary.edges;
-        let top = top + reach(CornerPosition::TopLeft).max(reach(CornerPosition::TopRight));
-        let bottom =
-            bottom - reach(CornerPosition::BottomLeft).max(reach(CornerPosition::BottomRight));
-        // Relative to the span, clamped to it; whole numbers within `u32`.
-        let (width, height) = ((x1 - x0) as f32, (y1 - y0) as f32);
-        let (first, past) = (
-            left.ceil().clamp(0.0, width),
-            right.floor().clamp(0.0, width),
-        );
-        let (above, below) = (
-            top.ceil().clamp(0.0, height),
-            bottom.floor().clamp(0.0, height),
-        );
-        (past > first && below > above).then(|| {
-            [
-                x0 + first as u32,
-                y0 + above as u32,
-                x0 + past as u32,
-                y0 + below as u32,
-            ]
-        })
+        frame_box(self.span, self.solid_boundary()?.solid_box())
+    }
+
+    /// The boundary of a rectangle's uniform interior: the border's inner one,
+    /// or the silhouette's where no border divides it. `None` for other shapes.
+    fn solid_boundary(&self) -> Option<Boundary> {
+        match self.parameters {
+            ShapeParameters::Rect {
+                inner: Inner::Area(inner),
+                ..
+            } => Some(inner),
+            ShapeParameters::Rect { outer, .. } => Some(outer),
+            ShapeParameters::Arc { .. } | ShapeParameters::Triangle { .. } => None,
+        }
     }
 
     /// Frame-space physical outer edges `[e_l, e_t, e_r, e_b]` and corner sizes
@@ -1525,13 +1521,7 @@ impl PreparedShape {
         let [sx, sy, _, _] = self.span.map(f64::from);
         let [l, t, r, b] = outer.edges.map(f64::from);
         let edges = [sx + l, sy + t, sx + r, sy + b];
-        let sizes = [
-            f64::from(outer.corners[CornerPosition::TopLeft.index()].size),
-            f64::from(outer.corners[CornerPosition::TopRight.index()].size),
-            f64::from(outer.corners[CornerPosition::BottomRight.index()].size),
-            f64::from(outer.corners[CornerPosition::BottomLeft.index()].size),
-        ];
-        Some((edges, sizes))
+        Some((edges, outer.corners.map(|corner| f64::from(corner.size))))
     }
 
     /// The reference evaluation of the frame pixel `(x, y)`, at its center
@@ -1628,10 +1618,6 @@ impl PreparedShape {
     }
 }
 
-fn sizes_at(sizes: &[f32; 4], index: usize) -> f64 {
-    f64::from(sizes[index])
-}
-
 /// The coverage of a distance: one pixel wide, centered on the boundary.
 pub(super) fn ramp(distance: f32) -> f32 {
     (0.5 - distance).clamp(0.0, 1.0)
@@ -1639,7 +1625,7 @@ pub(super) fn ramp(distance: f32) -> f32 {
 
 /// The length of `(x, y)`. With a zero component it is the other one's
 /// magnitude, without a square root, so axis-aligned distances stay exact.
-fn length(x: f32, y: f32) -> f32 {
+pub(super) fn length(x: f32, y: f32) -> f32 {
     if x == 0.0 {
         y.abs()
     } else if y == 0.0 {

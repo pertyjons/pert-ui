@@ -1,5 +1,5 @@
 use super::*;
-use crate::{FillRule, Length, Path, PathBuilder, StrokeStyle, Viewport};
+use crate::{FillRule, GeometryError, Length, Path, PathBuilder, StrokeStyle, Viewport};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

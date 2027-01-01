@@ -79,7 +79,7 @@ fn large_curves_keep_the_physical_chord_tolerance() -> Result<(), Box<dyn std::e
         .build()?;
     for scale in [1.0, 1.25, 8.0] {
         for (path, is_quad) in [(&quadratic, true), (&cubic, false)] {
-            let flattened = flatten(path, TOLERANCE / scale)?;
+            let flattened = flatten(path, CHORD_TOLERANCE / scale)?;
             let points = &flattened[0].points;
             let n = points.len() - 1;
             assert!(n > 1024);
@@ -111,7 +111,7 @@ fn large_curves_keep_the_physical_chord_tolerance() -> Result<(), Box<dyn std::e
                         scale_vec(chord[0], 1.0 - fraction),
                         scale_vec(chord[1], fraction),
                     );
-                    assert!(len(sub(exact, approximate)) * scale <= TOLERANCE + 1e-6);
+                    assert!(len(sub(exact, approximate)) * scale <= CHORD_TOLERANCE + 1e-6);
                 }
             }
         }
@@ -129,7 +129,10 @@ fn an_impossible_curve_count_returns_a_typed_budget_error() -> Result<(), Box<dy
         .move_to(Point::ZERO)
         .quad_to(Point::new(0.0, f32::MAX)?, Point::new(1.0, 0.0)?)
         .build()?;
-    assert_eq!(flatten(&path, TOLERANCE).err(), Some(PathError::TooLarge));
+    assert_eq!(
+        flatten(&path, CHORD_TOLERANCE).err(),
+        Some(PathError::TooLarge)
+    );
     Ok(())
 }
 

@@ -124,10 +124,7 @@ impl Color {
     /// `0..=1`.
     pub fn from_srgb(red: f32, green: f32, blue: f32, alpha: f32) -> Result<Self, SceneError> {
         let values = [red, green, blue, alpha];
-        if values
-            .iter()
-            .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
-        {
+        if values.iter().any(|v| !(0.0..=1.0).contains(v)) {
             return Err(SceneError::InvalidColor);
         }
         Ok(Self([
@@ -325,7 +322,7 @@ impl Color {
     /// [`SceneError::InvalidColor`] for a non-finite `factor` or one outside
     /// `0..=1`.
     pub fn scale_alpha(self, factor: f32) -> Result<Self, SceneError> {
-        if !factor.is_finite() || !(0.0..=1.0).contains(&factor) {
+        if !(0.0..=1.0).contains(&factor) {
             return Err(SceneError::InvalidColor);
         }
         // Both values are within 0..=1, so the product is too.
@@ -362,7 +359,7 @@ impl Color {
     /// # Errors
     /// [`SceneError::InvalidColor`] for a non-finite `t` or one outside `0..=1`.
     pub fn mix(self, other: Self, t: f32) -> Result<Self, SceneError> {
-        if !t.is_finite() || !(0.0..=1.0).contains(&t) {
+        if !(0.0..=1.0).contains(&t) {
             return Err(SceneError::InvalidColor);
         }
         const TRANSPARENT: Color = Color([0.0; 4]);

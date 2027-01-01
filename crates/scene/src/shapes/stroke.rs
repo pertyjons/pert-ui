@@ -6,17 +6,17 @@
 //! `f32`, and [`PreparedStroke::coverage`] evaluates them per pixel center.
 //! That evaluation is the reference a renderer reproduces.
 //!
-//!
 //! `Painter::stroke_path` records a stroke as
 //! [`DrawCommand::DrawVector`](crate::DrawCommand::DrawVector); a backend
 //! that covers strokes itself prepares each one with [`PreparedStroke::new`]
 //! and leaves the rest to
 //! [`VectorRasterizer::prepare_fills`](crate::VectorRasterizer::prepare_fills).
-use super::prepare::{DOMAIN, FrameMapping, PARITY_MARGIN, ShapePrepareError, Span};
+use super::prepare::{DOMAIN, FrameMapping, PARITY_MARGIN, ShapePrepareError, Span, length};
 use crate::{
-    GeometryError, LineCap, LineJoin, Point, Rect, SceneError, StrokeStyle, VectorGeometry,
-    VectorStyle,
+    LineCap, LineJoin, Point, Rect, SceneError, StrokeStyle, VectorGeometry, VectorStyle,
+    path::StrokeSubpath, vector_scene::check_scale,
 };
+use std::f64::consts::SQRT_2;
 
 const TILE: u32 = PreparedStroke::TILE;
 const MAX_REFERENCES: usize = PreparedStroke::MAX_TILE_REFERENCES;
@@ -372,12 +372,7 @@ pub struct PreparedStroke {
     h: f32,
     thin: f32,
     segments: Vec<StrokeSegment>,
-    // Tiles per row and rows.
-    grid: [u32; 2],
-    // Per tile, where its list begins in `lists`; one more entry ends the
-    // last.
-    starts: Vec<u32>,
-    lists: Vec<u32>,
+    tiles: TileLists,
 }
 
 type V = [f64; 2];
@@ -416,17 +411,6 @@ fn normal(d: V) -> V {
 
 fn narrow(v: V) -> [f32; 2] {
     [v[0] as f32, v[1] as f32]
-}
-
-/// The length of `(x, y)`, without a square root on an axis, as a shape's.
-fn length(x: f32, y: f32) -> f32 {
-    if x == 0.0 {
-        y.abs()
-    } else if y == 0.0 {
-        x.abs()
-    } else {
-        (x * x + y * y).sqrt()
-    }
 }
 
 /// The join at a vertex: its kind, the outer side, the bevel line and the
@@ -553,370 +537,247 @@ struct Subpath {
     joins: Vec<Option<Join>>,
 }
 
-impl PreparedStroke {
-    /// The side of a tile, in physical pixels.
-    pub const TILE: u32 = 16;
+impl Subpath {
+    /// Steps 2 and 3 for a flattened subpath whose points `map` maps, of a
+    /// stroke `h` pixels to each side; `None` when it draws nothing.
+    fn new(
+        source: StrokeSubpath,
+        map: impl Fn((f64, f64)) -> V,
+        style: StrokeStyle,
+        h: f64,
+    ) -> Option<Self> {
+        let mut points: Vec<V> = Vec::with_capacity(source.points.len());
+        // Whether each kept point lies inside a flattened curve; a
+        // repeated point is a path vertex if either copy is.
+        let mut smooth: Vec<bool> = Vec::with_capacity(source.points.len());
+        let mut last = None;
+        for (p, inside) in source.points.into_iter().zip(source.smooth) {
+            if last != Some(p) {
+                points.push(map(p));
+                smooth.push(inside);
+                last = Some(p);
+            } else if let Some(kept) = smooth.last_mut() {
+                *kept &= inside;
+            }
+        }
+        if source.closed && points.len() > 1 && points.first() == points.last() {
+            points.pop();
+            if let (Some(inside), Some(first)) = (smooth.pop(), smooth.first_mut()) {
+                *first &= inside;
+            }
+        }
+        let count = points.len();
+        if count == 0 || (count == 1 && style.cap() == LineCap::Butt) {
+            return None;
+        }
+        let closed = source.closed && count > 2;
+        let directions: Vec<Option<V>> = (0..count)
+            .map(|i| unit(sub(points[(i + 1) % count], points[i])))
+            .collect();
+        let limit = f64::from(style.miter_limit());
+        let join = |i: usize| {
+            if !closed && (i == 0 || i + 1 == count) {
+                return None;
+            }
+            // Inside a flattened curve the edge is smooth.
+            let join = if smooth[i] {
+                LineJoin::Round
+            } else {
+                style.join()
+            };
+            let before = directions[(i + count - 1) % count]?;
+            Join::at(before, directions[i]?, h, join, limit)
+        };
+        let joins = (0..count).map(join).collect();
+        Some(Self {
+            points,
+            closed,
+            directions,
+            joins,
+        })
+    }
+}
 
-    /// The most tile references one stroke may record, over all its tiles:
-    /// 1,048,576 (2^20). A segment is referenced once by every tile it can
-    /// cover a pixel of, so long segments across a large frame count most.
-    pub const MAX_TILE_REFERENCES: usize = 1 << 20;
+/// What step 7 reads for every segment of a stroke.
+struct Drafter {
+    cap: LineCap,
+    /// The span's origin.
+    origin: V,
+    /// The span grown by the support, which segments are clipped to.
+    grown: [f64; 4],
+    /// How far across a segment its body can have a candidate below the
+    /// listing threshold.
+    ramp: f64,
+}
 
-    /// The most segments one tile may list: 4,096 (2^12). Every pixel of a
-    /// tile evaluates its whole list, so this bounds the work per pixel.
-    pub const MAX_TILE_SEGMENTS: usize = 1 << 12;
-
-    /// The most segments one stroke may keep after its curves are
-    /// flattened and it is clipped to its span: 65,536 (2^16), the most
-    /// points a path holds.
-    pub const MAX_SEGMENTS: usize = 1 << 16;
-
-    /// Whether `vector` is a stroke, which this type prepares. A backend
-    /// leaves strokes to [`Self::new`] and fills to a mask, as
-    /// [`VectorRasterizer::prepare_fills`](crate::VectorRasterizer::prepare_fills)
-    /// does.
-    #[must_use]
-    pub fn accepts(vector: &VectorGeometry) -> bool {
-        matches!(vector.style(), VectorStyle::Stroke(_))
+impl Drafter {
+    fn holds(&self, p: V) -> bool {
+        let [x0, y0, x1, y1] = self.grown;
+        p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1
     }
 
-    /// Prepares the stroke `vector` for a frame. `origin`, `scale` and
-    /// `clip` are its command's: the translation into the window, the
-    /// magnification about it and the clip in window logical coordinates.
-    ///
-    /// `Ok(None)` means there is nothing to draw: the width is zero, the
-    /// path leaves no segment or point, or the span is empty. The color is
-    /// the caller's: a transparent stroke need not be prepared.
-    ///
-    /// # Errors
-    /// [`SceneError::Stroke`] holding [`StrokePrepareError::Unsupported`] for
-    /// a fill and [`StrokePrepareError::OutOfRange`] beyond the evaluation
-    /// domain; [`SceneError::TooComplex`] over [`Self::MAX_SEGMENTS`] or a
-    /// tile budget; [`SceneError::Geometry`]
-    /// with [`GeometryError::NonFinite`] for a NaN or infinite scale and
-    /// [`GeometryError::NonPositiveScale`] for a zero or negative one, as
-    /// [`VectorRasterizer::prepare`](crate::VectorRasterizer::prepare)
-    /// reports them; and [`SceneError::Path`] with
-    /// [`PathError::TooLarge`](crate::PathError::TooLarge) when flattening
-    /// the path's curves exceeds
-    /// [`VectorRasterizer::MAX_FLATTENED_POINTS`](crate::VectorRasterizer::MAX_FLATTENED_POINTS).
-    pub fn new(
-        vector: &VectorGeometry,
-        origin: Point,
-        scale: f32,
-        clip: Option<Rect>,
-        mapping: &FrameMapping,
-    ) -> Result<Option<Self>, SceneError> {
-        let VectorStyle::Stroke(style) = vector.style() else {
-            return Err(StrokePrepareError::Unsupported.into());
-        };
-        if !scale.is_finite() {
-            return Err(GeometryError::NonFinite.into());
-        }
-        if scale <= 0.0 {
-            return Err(GeometryError::NonPositiveScale.into());
-        }
-        let scale = f64::from(scale);
-        let width = f64::from(style.width().get()) * mapping.scale * scale;
-        // A NaN width compares false and so draws nothing.
-        if width.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-            return Ok(None);
-        }
-        let (h, thin) = (drawn_half_width(width), width.min(1.0));
-        let (ox, oy) = (f64::from(origin.x()), f64::from(origin.y()));
-        let map = |p: (f64, f64)| -> V {
-            [
-                (ox + p.0 * scale) * mapping.sx,
-                (oy + p.1 * scale) * mapping.sy,
-            ]
-        };
-        let cap = style.cap();
-        let limit = f64::from(style.miter_limit());
-
-        // A stroke whose path, grown by the most its style can reach, misses
-        // the frame or the clip draws nothing: decided from the path's
-        // bounds, which hold its curves, before any curve is flattened.
-        let reach = stroke_reach(style, h) + 1.0;
-        let [x, y, w, tall] = vector.path().bounds().values().map(f64::from);
-        let (near, far) = (map((x, y)), map((x + w, y + tall)));
-        let around = [
-            (near[0] - reach).floor(),
-            (near[1] - reach).floor(),
-            (far[0] + reach).ceil(),
-            (far[1] + reach).ceil(),
-        ];
-        if matches!(Span::new(around, clip, mapping), Ok(None)) {
-            return Ok(None);
-        }
-        // Curves become chords within the tolerance in pixels, on the axis
-        // that maps a unit to the most of them.
-        let subpaths = crate::path::stroke_subpaths(
-            vector.path(),
-            crate::path::CHORD_TOLERANCE / (mapping.sx.max(mapping.sy) * scale),
-        )?;
-
-        // Steps 2 and 3, and the largest miter ratio.
-        let mut paths: Vec<Subpath> = Vec::with_capacity(subpaths.len());
-        let mut ratio = 1.0f64;
-        let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for source in subpaths {
-            let closed = source.closed;
-            let mut points: Vec<V> = Vec::with_capacity(source.points.len());
-            // Whether each kept point lies inside a flattened curve; a
-            // repeated point is a path vertex if either copy is.
-            let mut smooth: Vec<bool> = Vec::with_capacity(source.points.len());
-            let mut last = None;
-            for (p, inside) in source.points.into_iter().zip(source.smooth) {
-                if last != Some(p) {
-                    points.push(map(p));
-                    smooth.push(inside);
-                    last = Some(p);
-                } else if let Some(kept) = smooth.last_mut() {
-                    *kept &= inside;
-                }
-            }
-            if closed && points.len() > 1 && points.first() == points.last() {
-                points.pop();
-                if let (Some(inside), Some(first)) = (smooth.pop(), smooth.first_mut()) {
-                    *first &= inside;
-                }
-            }
-            let count = points.len();
-            if count == 0 || (count == 1 && cap == LineCap::Butt) {
-                continue;
-            }
-            for p in &points {
-                low = [low[0].min(p[0]), low[1].min(p[1])];
-                high = [high[0].max(p[0]), high[1].max(p[1])];
-            }
-            let closed = closed && count > 2;
-            let directions: Vec<Option<V>> = (0..count)
-                .map(|i| unit(sub(points[(i + 1) % count], points[i])))
-                .collect();
-            let mut joins = vec![None; count];
-            if count > 1 {
-                for (i, slot) in joins.iter_mut().enumerate() {
-                    if !closed && (i == 0 || i + 1 == count) {
-                        continue;
-                    }
-                    if let (Some(d0), Some(d1)) =
-                        (directions[(i + count - 1) % count], directions[i])
-                        && let Some(join) = Join::at(
-                            d0,
-                            d1,
-                            h,
-                            // Inside a flattened curve the edge is smooth.
-                            if smooth[i] {
-                                LineJoin::Round
-                            } else {
-                                style.join()
-                            },
-                            limit,
-                        )
-                    {
-                        ratio = ratio.max(join.ratio);
-                        *slot = Some(join);
-                    }
-                }
-            }
-            paths.push(Subpath {
-                points,
-                closed,
-                directions,
-                joins,
-            });
-        }
-        if paths.is_empty() {
-            return Ok(None);
-        }
-
-        // Steps 4 to 6.
-        let reach = ratio.max(if cap == LineCap::Square {
-            std::f64::consts::SQRT_2
-        } else {
-            1.0
-        });
-        let support = (h + 0.5) * reach * (1.0 + reach * 2f64.powi(-22)) + 1.0;
-        let bounds = [
-            (low[0] - support).floor(),
-            (low[1] - support).floor(),
-            (high[0] + support).ceil(),
-            (high[1] + support).ceil(),
-        ];
-        let span = match Span::new(bounds, clip, mapping) {
-            Ok(Some(span)) => span,
-            Ok(None) => return Ok(None),
-            Err(ShapePrepareError::OutOfRange | ShapePrepareError::BorderNotAllowed) => {
-                return Err(StrokePrepareError::OutOfRange.into());
-            }
-        };
-        let size = [span.x1 - span.x0, span.y1 - span.y0];
-        // A NaN support compares false and is refused.
-        if support + size[0].max(size[1]) > DOMAIN || support.is_nan() {
-            return Err(StrokePrepareError::OutOfRange.into());
-        }
-        let grown = [
-            span.x0 - support,
-            span.y0 - support,
-            span.x1 + support,
-            span.y1 + support,
-        ];
-        let origin = [span.x0, span.y0];
-
-        // Step 7.
-        let ramp = h + 0.5 + f64::from(PARITY_MARGIN);
-        // A point beside a butt or round cap's end line lies at most half a
-        // pixel plus the margin beyond it and `ramp` across.
-        let beside_cap = ramp.hypot(0.5 + f64::from(PARITY_MARGIN));
-        let cap_bits = match cap {
+    fn cap_bits(&self) -> u32 {
+        let cap = match self.cap {
             LineCap::Butt => 0,
             LineCap::Round => CAP_ROUND,
             LineCap::Square => CAP_SQUARE,
-        } << CAP_SHIFT;
-        let within =
-            |p: V| p[0] >= grown[0] && p[0] <= grown[2] && p[1] >= grown[1] && p[1] <= grown[3];
+        };
+        cap << CAP_SHIFT
+    }
+
+    /// The draft of a subpath of the one point `p`, or `None` out of reach.
+    fn point(&self, p: V) -> Option<Draft> {
+        if !self.holds(p) {
+            return None;
+        }
+        let at = sub(p, self.origin);
+        let reach = match self.cap {
+            LineCap::Square => self.ramp * SQRT_2,
+            LineCap::Butt | LineCap::Round => self.ramp,
+        };
+        Some(Draft {
+            record: StrokeSegment {
+                a: narrow(at),
+                b: narrow(at),
+                flags: POINT | self.cap_bits(),
+                ..StrokeSegment::default()
+            },
+            a: at,
+            b: at,
+            body_reach: reach + PAD,
+            join_reach: 0.0,
+        })
+    }
+
+    /// The draft of the segment of `path` that begins at its point `i`, or
+    /// `None` when it has no length or is out of reach.
+    fn segment(&self, path: &Subpath, i: usize) -> Option<Draft> {
+        let count = path.points.len();
+        let next = (i + 1) % count;
+        let (mut start, mut end) = (path.points[i], path.points[next]);
+        let d = path.directions[i]?;
+        let (inside_start, inside_end) = (self.holds(start), self.holds(end));
+        if !(inside_start && inside_end) {
+            let (entry, exit) = chord(start, end, d, self.grown)?;
+            // An end outside lies before the entry or beyond the exit; the
+            // segment misses the rectangle when its start is beyond or its
+            // end before.
+            if (!inside_start && dot(sub(start, exit), d) > 0.0)
+                || (!inside_end && dot(sub(end, entry), d) < 0.0)
+            {
+                return None;
+            }
+            if !inside_start {
+                start = entry;
+            }
+            if !inside_end {
+                end = exit;
+            }
+        }
+        let treatment = |inside: bool, path_end: bool| match (inside, path_end) {
+            (false, _) => OPEN,
+            (true, true) => CAPPED,
+            (true, false) => JOINED,
+        };
+        let at_start = treatment(inside_start, !path.closed && i == 0);
+        let at_end = treatment(inside_end, !path.closed && next + 1 == count);
+        let (a, b) = (sub(start, self.origin), sub(end, self.origin));
+        let mut record = StrokeSegment {
+            a: narrow(a),
+            b: narrow(b),
+            d: narrow(d),
+            flags: self.cap_bits() | at_start << START_SHIFT | at_end << END_SHIFT,
+            ..StrokeSegment::default()
+        };
+        if at_start == JOINED
+            && let Some(join) = path.joins[i].filter(|join| join.kind == JOIN_BEVEL)
+        {
+            record.flags |= START_BEVEL;
+            record.start_m = narrow(join.m);
+            record.start_k = join.k as f32;
+        }
+        let mut join_reach = 0.0;
+        if at_end == JOINED
+            && let Some(join) = path.joins[next]
+        {
+            record.flags |= join.kind << JOIN_SHIFT;
+            if join.side_negative {
+                record.flags |= SIDE_NEGATIVE;
+            }
+            record.n = narrow(path.directions[next].unwrap_or(d));
+            match join.kind {
+                JOIN_BEVEL => {
+                    record.flags |= END_BEVEL;
+                    record.end_m = narrow(join.m);
+                    record.end_k = join.k as f32;
+                }
+                JOIN_MITER => {
+                    join_reach = self.ramp * join.ratio * (1.0 + join.ratio * 2f64.powi(-22)) + PAD;
+                    record.end_k = join_reach as f32;
+                }
+                _ => {}
+            }
+        }
+        let capped = at_start == CAPPED || at_end == CAPPED;
+        let reach = match self.cap {
+            LineCap::Square if capped => self.ramp * SQRT_2,
+            // A point beside a butt or round cap's end line lies at most half
+            // a pixel plus the margin beyond it and `ramp` across.
+            _ if capped => self.ramp.hypot(0.5 + f64::from(PARITY_MARGIN)),
+            _ => self.ramp,
+        };
+        Some(Draft {
+            record,
+            a,
+            b,
+            body_reach: reach + PAD,
+            join_reach,
+        })
+    }
+
+    /// The drafts of `paths`, in path order.
+    fn drafts(&self, paths: &[Subpath]) -> Result<Vec<Draft>, SceneError> {
         let most = paths.iter().map(|path| path.points.len()).sum::<usize>();
-        let mut drafts: Vec<Draft> = Vec::with_capacity(most.min(Self::MAX_SEGMENTS));
-        for path in &paths {
+        let mut drafts = Vec::with_capacity(most.min(PreparedStroke::MAX_SEGMENTS));
+        let mut push = |draft: Option<Draft>| {
+            let Some(draft) = draft else {
+                return Ok(());
+            };
+            if drafts.len() >= PreparedStroke::MAX_SEGMENTS {
+                return Err(SceneError::TooComplex);
+            }
+            drafts.push(draft);
+            Ok(())
+        };
+        for path in paths {
             let count = path.points.len();
             if count == 1 {
-                let p = path.points[0];
-                if within(p) {
-                    if drafts.len() >= Self::MAX_SEGMENTS {
-                        return Err(SceneError::TooComplex);
-                    }
-                    let at = sub(p, origin);
-                    drafts.push(Draft {
-                        record: StrokeSegment {
-                            a: narrow(at),
-                            b: narrow(at),
-                            flags: POINT | cap_bits,
-                            ..StrokeSegment::default()
-                        },
-                        a: at,
-                        b: at,
-                        body_reach: ramp
-                            * if cap == LineCap::Square {
-                                std::f64::consts::SQRT_2
-                            } else {
-                                1.0
-                            }
-                            + PAD,
-                        join_reach: 0.0,
-                    });
-                }
+                push(self.point(path.points[0]))?;
+                continue;
             }
             let segments = if path.closed { count } else { count - 1 };
             for i in 0..segments {
-                let next = (i + 1) % count;
-                let (a, b) = (path.points[i], path.points[next]);
-                let Some(d) = path.directions[i] else {
-                    continue;
-                };
-                // The kept part and whether each end of it was cut off.
-                let (inside_a, inside_b) = (within(a), within(b));
-                let (from, to) = if inside_a && inside_b {
-                    (a, b)
-                } else {
-                    let Some((entry, exit)) = chord(a, b, d, grown) else {
-                        continue;
-                    };
-                    // An end outside lies before the entry or beyond the
-                    // exit; the segment misses the rectangle when its start
-                    // is beyond or its end before.
-                    if (!inside_a && dot(sub(a, exit), d) > 0.0)
-                        || (!inside_b && dot(sub(b, entry), d) < 0.0)
-                    {
-                        continue;
-                    }
-                    (
-                        if inside_a { a } else { entry },
-                        if inside_b { b } else { exit },
-                    )
-                };
-                if drafts.len() >= Self::MAX_SEGMENTS {
-                    return Err(SceneError::TooComplex);
-                }
-                let mut flags = cap_bits;
-                let mut record = StrokeSegment {
-                    d: narrow(d),
-                    ..StrokeSegment::default()
-                };
-                let mut capped = false;
-                let start = if !inside_a {
-                    flags |= OPEN << START_SHIFT;
-                    from
-                } else {
-                    if path.closed || i > 0 {
-                        flags |= JOINED << START_SHIFT;
-                        if let Some(join) = path.joins[i].filter(|join| join.kind == JOIN_BEVEL) {
-                            flags |= START_BEVEL;
-                            record.start_m = narrow(join.m);
-                            record.start_k = join.k as f32;
-                        }
-                    } else {
-                        flags |= CAPPED << START_SHIFT;
-                        capped = true;
-                    }
-                    a
-                };
-                let mut join_reach = 0.0;
-                let end = if !inside_b {
-                    flags |= OPEN << END_SHIFT;
-                    to
-                } else {
-                    if path.closed || i + 2 < count {
-                        flags |= JOINED << END_SHIFT;
-                        if let Some(join) = path.joins[next] {
-                            flags |= join.kind << JOIN_SHIFT;
-                            if join.side_negative {
-                                flags |= SIDE_NEGATIVE;
-                            }
-                            record.n = narrow(path.directions[next].unwrap_or(d));
-                            match join.kind {
-                                JOIN_BEVEL => {
-                                    flags |= END_BEVEL;
-                                    record.end_m = narrow(join.m);
-                                    record.end_k = join.k as f32;
-                                }
-                                JOIN_MITER => {
-                                    join_reach =
-                                        ramp * join.ratio * (1.0 + join.ratio * 2f64.powi(-22))
-                                            + PAD;
-                                    record.end_k = join_reach as f32;
-                                }
-                                _ => {}
-                            }
-                        }
-                    } else {
-                        flags |= CAPPED << END_SHIFT;
-                        capped = true;
-                    }
-                    b
-                };
-                let (start, end) = (sub(start, origin), sub(end, origin));
-                record.a = narrow(start);
-                record.b = narrow(end);
-                record.flags = flags;
-                drafts.push(Draft {
-                    record,
-                    a: start,
-                    b: end,
-                    body_reach: match (capped, cap) {
-                        (true, LineCap::Square) => ramp * std::f64::consts::SQRT_2,
-                        (true, _) => beside_cap,
-                        (false, _) => ramp,
-                    } + PAD,
-                    join_reach,
-                });
+                push(self.segment(path, i))?;
             }
         }
-        if drafts.is_empty() {
-            return Ok(None);
-        }
+        Ok(drafts)
+    }
+}
 
-        // Steps 8 and 9. The span is whole pixels within the frame.
-        let size = [size[0] as u32, size[1] as u32];
+/// The segments each tile of a span lists.
+#[derive(Clone, Debug, PartialEq)]
+struct TileLists {
+    // Tiles per row and rows.
+    grid: [u32; 2],
+    // Per tile, where its list begins in `lists`; one more entry ends the
+    // last.
+    starts: Vec<u32>,
+    lists: Vec<u32>,
+}
+
+impl TileLists {
+    /// Steps 8 and 9: lists `drafts` in the tiles of a span of `size` pixels.
+    fn new(drafts: &[Draft], size: [u32; 2]) -> Result<Self, SceneError> {
         let grid = [size[0].div_ceil(TILE), size[1].div_ceil(TILE)];
         let tiles = grid[0] as usize * grid[1] as usize;
         let side = f64::from(TILE);
@@ -995,6 +856,8 @@ impl PreparedStroke {
         for tile in 0..tiles {
             starts[tile + 1] += starts[tile];
         }
+        // Where each tile's next segment goes. `listed` has done its work, and
+        // reusing it keeps to the memory per tile the documentation states.
         let mut next = listed;
         next.copy_from_slice(&starts[..tiles]);
         let mut lists = vec![0u32; pairs.len()];
@@ -1003,14 +866,189 @@ impl PreparedStroke {
             lists[*slot as usize] = segment;
             *slot += 1;
         }
+        Ok(Self {
+            grid,
+            starts,
+            lists,
+        })
+    }
+
+    fn count(&self) -> u32 {
+        self.grid[0] * self.grid[1]
+    }
+
+    /// The indices of the segments `tile` lists, in path order.
+    fn list(&self, tile: u32) -> &[u32] {
+        let tile = tile as usize;
+        &self.lists[self.starts[tile] as usize..self.starts[tile + 1] as usize]
+    }
+}
+
+impl PreparedStroke {
+    /// The side of a tile, in physical pixels.
+    pub const TILE: u32 = 16;
+
+    /// The most tile references one stroke may record, over all its tiles:
+    /// 1,048,576 (2^20). A segment is referenced once by every tile it can
+    /// cover a pixel of, so long segments across a large frame count most.
+    pub const MAX_TILE_REFERENCES: usize = 1 << 20;
+
+    /// The most segments one tile may list: 4,096 (2^12). Every pixel of a
+    /// tile evaluates its whole list, so this bounds the work per pixel.
+    pub const MAX_TILE_SEGMENTS: usize = 1 << 12;
+
+    /// The most segments one stroke may keep after its curves are
+    /// flattened and it is clipped to its span: 65,536 (2^16), the most
+    /// points a path holds.
+    pub const MAX_SEGMENTS: usize = 1 << 16;
+
+    /// Whether `vector` is a stroke, which this type prepares. A backend
+    /// leaves strokes to [`Self::new`] and fills to a mask, as
+    /// [`VectorRasterizer::prepare_fills`](crate::VectorRasterizer::prepare_fills)
+    /// does.
+    #[must_use]
+    pub fn accepts(vector: &VectorGeometry) -> bool {
+        matches!(vector.style(), VectorStyle::Stroke(_))
+    }
+
+    /// Prepares the stroke `vector` for a frame. `origin`, `scale` and
+    /// `clip` are its command's: the translation into the window, the
+    /// magnification about it and the clip in window logical coordinates.
+    ///
+    /// `Ok(None)` means there is nothing to draw: the width is zero, the
+    /// path leaves no segment or point, or the span is empty. The color is
+    /// the caller's: a transparent stroke need not be prepared.
+    ///
+    /// # Errors
+    /// [`SceneError::Stroke`] holding [`StrokePrepareError::Unsupported`] for
+    /// a fill and [`StrokePrepareError::OutOfRange`] beyond the evaluation
+    /// domain; [`SceneError::TooComplex`] over [`Self::MAX_SEGMENTS`] or a
+    /// tile budget; [`SceneError::Geometry`] with
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) for a NaN
+    /// or infinite scale and
+    /// [`GeometryError::NonPositiveScale`](crate::GeometryError::NonPositiveScale)
+    /// for a zero or negative one, as
+    /// [`VectorRasterizer::prepare`](crate::VectorRasterizer::prepare)
+    /// reports them; and [`SceneError::Path`] with
+    /// [`PathError::TooLarge`](crate::PathError::TooLarge) when flattening
+    /// the path's curves exceeds
+    /// [`VectorRasterizer::MAX_FLATTENED_POINTS`](crate::VectorRasterizer::MAX_FLATTENED_POINTS).
+    pub fn new(
+        vector: &VectorGeometry,
+        origin: Point,
+        scale: f32,
+        clip: Option<Rect>,
+        mapping: &FrameMapping,
+    ) -> Result<Option<Self>, SceneError> {
+        let VectorStyle::Stroke(style) = vector.style() else {
+            return Err(StrokePrepareError::Unsupported.into());
+        };
+        check_scale(scale)?;
+        let scale = f64::from(scale);
+        let width = f64::from(style.width().get()) * mapping.scale * scale;
+        // A NaN width compares false and so draws nothing.
+        if width.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+            return Ok(None);
+        }
+        let (h, thin) = (drawn_half_width(width), width.min(1.0));
+        let (ox, oy) = (f64::from(origin.x()), f64::from(origin.y()));
+        let map = |p: (f64, f64)| -> V {
+            [
+                (ox + p.0 * scale) * mapping.sx,
+                (oy + p.1 * scale) * mapping.sy,
+            ]
+        };
+
+        // A stroke whose path, grown by the most its style can reach, misses
+        // the frame or the clip draws nothing: decided from the path's
+        // bounds, which hold its curves, before any curve is flattened.
+        let reach = stroke_reach(style, h) + 1.0;
+        let [x, y, w, tall] = vector.path().bounds().values().map(f64::from);
+        let (near, far) = (map((x, y)), map((x + w, y + tall)));
+        let around = [
+            (near[0] - reach).floor(),
+            (near[1] - reach).floor(),
+            (far[0] + reach).ceil(),
+            (far[1] + reach).ceil(),
+        ];
+        if matches!(Span::new(around, clip, mapping), Ok(None)) {
+            return Ok(None);
+        }
+        // Curves become chords within the tolerance in pixels, on the axis
+        // that maps a unit to the most of them.
+        let subpaths = crate::path::stroke_subpaths(
+            vector.path(),
+            crate::path::CHORD_TOLERANCE / (mapping.sx.max(mapping.sy) * scale),
+        )?;
+
+        let paths: Vec<Subpath> = subpaths
+            .into_iter()
+            .filter_map(|source| Subpath::new(source, map, style, h))
+            .collect();
+        if paths.is_empty() {
+            return Ok(None);
+        }
+        let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for p in paths.iter().flat_map(|path| &path.points) {
+            low = [low[0].min(p[0]), low[1].min(p[1])];
+            high = [high[0].max(p[0]), high[1].max(p[1])];
+        }
+
+        // Steps 4 to 6.
+        let widest = if style.cap() == LineCap::Square {
+            SQRT_2
+        } else {
+            1.0
+        };
+        let reach = paths
+            .iter()
+            .flat_map(|path| path.joins.iter().flatten())
+            .fold(widest, |reach, join| reach.max(join.ratio));
+        let support = (h + 0.5) * reach * (1.0 + reach * 2f64.powi(-22)) + 1.0;
+        let bounds = [
+            (low[0] - support).floor(),
+            (low[1] - support).floor(),
+            (high[0] + support).ceil(),
+            (high[1] + support).ceil(),
+        ];
+        let span = match Span::new(bounds, clip, mapping) {
+            Ok(Some(span)) => span,
+            Ok(None) => return Ok(None),
+            Err(ShapePrepareError::OutOfRange | ShapePrepareError::BorderNotAllowed) => {
+                return Err(StrokePrepareError::OutOfRange.into());
+            }
+        };
+        let size = [span.x1 - span.x0, span.y1 - span.y0];
+        // A NaN support compares false and is refused.
+        if support + size[0].max(size[1]) > DOMAIN || support.is_nan() {
+            return Err(StrokePrepareError::OutOfRange.into());
+        }
+
+        // Step 7.
+        let drafter = Drafter {
+            cap: style.cap(),
+            origin: [span.x0, span.y0],
+            grown: [
+                span.x0 - support,
+                span.y0 - support,
+                span.x1 + support,
+                span.y1 + support,
+            ],
+            ramp: h + 0.5 + f64::from(PARITY_MARGIN),
+        };
+        let drafts = drafter.drafts(&paths)?;
+        if drafts.is_empty() {
+            return Ok(None);
+        }
+
+        // The span is whole pixels within the frame.
+        let tiles = TileLists::new(&drafts, [size[0] as u32, size[1] as u32])?;
         Ok(Some(Self {
             span: span.pixels(),
             h: h as f32,
             thin: thin as f32,
             segments: drafts.into_iter().map(|draft| draft.record).collect(),
-            grid,
-            starts,
-            lists,
+            tiles,
         }))
     }
 
@@ -1053,9 +1091,9 @@ impl PreparedStroke {
     /// renderer evaluates these and skips the rest of the span.
     pub fn tiles(&self) -> impl Iterator<Item = [u32; 4]> + '_ {
         let [x0, y0, x1, y1] = self.span;
-        let columns = self.grid[0];
-        (0..self.grid[0] * self.grid[1])
-            .filter(|&tile| self.starts[tile as usize] != self.starts[tile as usize + 1])
+        let columns = self.tiles.grid[0];
+        (0..self.tiles.count())
+            .filter(|&tile| !self.tiles.list(tile).is_empty())
             .map(move |tile| {
                 let (left, top) = (x0 + tile % columns * TILE, y0 + tile / columns * TILE);
                 [
@@ -1074,8 +1112,8 @@ impl PreparedStroke {
         if x < x0 || y < y0 || x >= x1 || y >= y1 {
             return &[];
         }
-        let tile = ((y - y0) / TILE * self.grid[0] + (x - x0) / TILE) as usize;
-        &self.lists[self.starts[tile] as usize..self.starts[tile + 1] as usize]
+        self.tiles
+            .list((y - y0) / TILE * self.tiles.grid[0] + (x - x0) / TILE)
     }
 
     /// Calls `visit` with the frame pixel and the coverage of every pixel
@@ -1093,14 +1131,14 @@ impl PreparedStroke {
         const PAD: f32 = 1.0 / 16.0;
         let [x0, y0, x1, y1] = self.span;
         let mut nearest = [f32::INFINITY; SIDE * SIDE];
-        for tile in 0..self.grid[0] * self.grid[1] {
-            let list = &self.lists
-                [self.starts[tile as usize] as usize..self.starts[tile as usize + 1] as usize];
+        let columns = self.tiles.grid[0];
+        for tile in 0..self.tiles.count() {
+            let list = self.tiles.list(tile);
             if list.is_empty() {
                 continue;
             }
             // The tile's corner relative to the span, and its extent.
-            let (left, top) = (tile % self.grid[0] * TILE, tile / self.grid[0] * TILE);
+            let (left, top) = (tile % columns * TILE, tile / columns * TILE);
             let (width, height) = ((x1 - x0 - left).min(TILE), (y1 - y0 - top).min(TILE));
             nearest.fill(f32::INFINITY);
             for &index in list {
@@ -1216,7 +1254,7 @@ pub(crate) fn stroke_reach(style: StrokeStyle, h: f64) -> f64 {
         LineJoin::Miter => f64::from(style.miter_limit()),
         LineJoin::Bevel | LineJoin::Round => 1.0,
     }
-    .max(std::f64::consts::SQRT_2);
+    .max(SQRT_2);
     (h + 0.5) * most * (1.0 + most * 2f64.powi(-22))
 }
 

@@ -6,7 +6,8 @@ pub use projection::Projection;
 mod raster;
 use crate::{Length, Point, Rect};
 pub(crate) use raster::{
-    CHORD_TOLERANCE, MAX_EDGES, coverage_bounds, line_x, rasterize_fill, stroke_subpaths,
+    CHORD_TOLERANCE, MAX_EDGES, StrokeSubpath, coverage_bounds, line_x, rasterize_fill,
+    stroke_subpaths,
 };
 use std::sync::Arc;
 
@@ -481,7 +482,7 @@ impl PathBuilder {
         sweep: f32,
         connect: bool,
     ) -> Self {
-        if !start.is_finite() || !sweep.is_finite() || !(-360.0..=360.0).contains(&sweep) {
+        if !start.is_finite() || !(-360.0..=360.0).contains(&sweep) {
             return self.fail(PathError::InvalidParameter);
         }
         let (cx, cy) = (f64::from(center.x()), f64::from(center.y()));
@@ -489,9 +490,8 @@ impl PathBuilder {
         let at = |angle: f64| point64(cx + rx * angle.cos(), cy + ry * angle.sin());
         let start = f64::from(start).to_radians();
         let sweep = f64::from(sweep).to_radians();
-        let first = match at(start) {
-            Ok(first) => first,
-            Err(error) => return self.fail(error),
+        let Ok(first) = at(start) else {
+            return self.fail(PathError::InvalidParameter);
         };
         self = if connect && self.open {
             self.line_to(first)
@@ -504,23 +504,18 @@ impl PathBuilder {
         for index in 0..count {
             let a0 = start + step * index as f64;
             let a1 = a0 + step;
-            let controls = (|| {
-                Ok::<_, PathError>((
-                    point64(
-                        cx + rx * (a0.cos() - k * a0.sin()),
-                        cy + ry * (a0.sin() + k * a0.cos()),
-                    )?,
-                    point64(
-                        cx + rx * (a1.cos() + k * a1.sin()),
-                        cy + ry * (a1.sin() - k * a1.cos()),
-                    )?,
-                    at(a1)?,
-                ))
-            })();
-            self = match controls {
-                Ok((c1, c2, end)) => self.cubic_to(c1, c2, end),
-                Err(error) => return self.fail(error),
+            let c1 = point64(
+                cx + rx * (a0.cos() - k * a0.sin()),
+                cy + ry * (a0.sin() + k * a0.cos()),
+            );
+            let c2 = point64(
+                cx + rx * (a1.cos() + k * a1.sin()),
+                cy + ry * (a1.sin() - k * a1.cos()),
+            );
+            let (Ok(c1), Ok(c2), Ok(end)) = (c1, c2, at(a1)) else {
+                return self.fail(PathError::InvalidParameter);
             };
+            self = self.cubic_to(c1, c2, end);
         }
         self
     }
@@ -553,36 +548,22 @@ impl PathBuilder {
 
 // Freezes validated operations, computing the bounds of their points.
 fn bounded(verbs: Vec<Verb>) -> Result<Path, PathError> {
+    if verbs.iter().all(|verb| matches!(verb, Verb::Move(_))) {
+        return Err(PathError::Empty);
+    }
     let mut min = (f32::INFINITY, f32::INFINITY);
     let mut max = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-    let mut segments = false;
     for verb in &verbs {
         let points: &[Point] = match verb {
-            Verb::Move(p) => std::slice::from_ref(p),
-            Verb::Line(p) => {
-                segments = true;
-                std::slice::from_ref(p)
-            }
-            Verb::Quad(a, b) => {
-                segments = true;
-                &[*a, *b]
-            }
-            Verb::Cubic(a, b, c) => {
-                segments = true;
-                &[*a, *b, *c]
-            }
-            Verb::Close => {
-                segments = true;
-                &[]
-            }
+            Verb::Move(p) | Verb::Line(p) => &[*p],
+            Verb::Quad(a, b) => &[*a, *b],
+            Verb::Cubic(a, b, c) => &[*a, *b, *c],
+            Verb::Close => &[],
         };
         for p in points {
             min = (min.0.min(p.x()), min.1.min(p.y()));
             max = (max.0.max(p.x()), max.1.max(p.y()));
         }
-    }
-    if !segments {
-        return Err(PathError::Empty);
     }
     let extent = |min: f32, max: f32| -> Result<f32, PathError> {
         let mut width = (f64::from(max) - f64::from(min)) as f32;

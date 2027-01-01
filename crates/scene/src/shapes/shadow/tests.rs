@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Corner, PreparedShape, ShapeGeometry};
+use crate::{Corner, CornerPosition, PreparedShape, ShapeGeometry};
 
 fn unit_mapping(w: u32, h: u32) -> FrameMapping {
     FrameMapping::new(w, h, Viewport::new(w as f32, h as f32, 1.0).unwrap()).unwrap()
@@ -238,15 +238,7 @@ fn solid_box_matches_formula_for_round_and_cut_corners() {
                     let direct = if sigma == 0.0 {
                         ramp(ps.parameters().boundary().distance([px, py]).0)
                     } else {
-                        let inv_s = 1.0 / sigma;
-                        let inv_s2 = inv_s * FRAC_1_SQRT_2;
-                        let gx = gauss_interval(
-                            px,
-                            ps.parameters().boundary().edges()[0],
-                            ps.parameters().boundary().edges()[2],
-                            inv_s2,
-                        );
-                        ps.eval_blurred(px, py, gx, inv_s, inv_s2)
+                        BlurredBox::new(ps.parameters().boundary(), sigma, false).coverage(px, py)
                     };
                     assert!(
                         direct >= 0.999,

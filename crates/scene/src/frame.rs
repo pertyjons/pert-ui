@@ -294,23 +294,17 @@ mod png {
     const BPP: usize = 4;
 
     fn crc_table() -> [u32; 256] {
-        let mut table = [0u32; 256];
-        let mut n = 0;
-        while n < 256 {
+        std::array::from_fn(|n| {
             let mut c = n as u32;
-            let mut k = 0;
-            while k < 8 {
+            for _ in 0..8 {
                 c = if c & 1 != 0 {
                     0xEDB8_8320 ^ (c >> 1)
                 } else {
                     c >> 1
                 };
-                k += 1;
             }
-            table[n] = c;
-            n += 1;
-        }
-        table
+            c
+        })
     }
 
     fn crc(table: &[u32; 256], bytes: &[u8]) -> u32 {
@@ -377,12 +371,8 @@ mod png {
         let zero = vec![0u8; stride];
         let mut candidate = Vec::with_capacity(stride + 1);
         let mut best = Vec::with_capacity(stride + 1);
-        for (index, row) in rgba.chunks_exact(stride.max(1)).enumerate() {
-            let prior = if index == 0 {
-                &zero[..]
-            } else {
-                &rgba[(index - 1) * stride..index * stride]
-            };
+        let mut prior = &zero[..];
+        for row in rgba.chunks_exact(stride.max(1)) {
             let mut best_cost = u64::MAX;
             for kind in 0..5 {
                 candidate.clear();
@@ -397,6 +387,7 @@ mod png {
                 }
             }
             raw.extend_from_slice(&best);
+            prior = row;
         }
         raw
     }

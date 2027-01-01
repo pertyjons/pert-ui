@@ -1,7 +1,7 @@
 //! The layer rules every renderer shares: nesting, visible area and clip.
 use crate::{
-    DisplayList, DrawCommand, FrameMapping, LimitError, Opacity, PreparedShape, Rect, SceneError,
-    ShapePrepareError,
+    DisplayList, DrawCommand, FrameMapping, LayerClip, LimitError, Opacity, PreparedShape, Rect,
+    SceneError, ShapePrepareError,
 };
 
 /// Why a scene's isolated layers could not be prepared.
@@ -95,26 +95,11 @@ impl PreparedLayer {
                         opacity,
                     };
                     if let Some(mapping) = mapping {
-                        layer.clip = clip
-                            .map(|clip| {
-                                PreparedShape::new(&clip.as_geometry(), None, Some(bounds), mapping)
-                            })
-                            .transpose()?
-                            .flatten();
-                        let area = match (&clip, &layer.clip) {
-                            _ if opacity.is_transparent() => None,
-                            (_, Some(shape)) => Some(shape.span()),
-                            // The clip leaves nothing of the layer.
-                            (Some(_), None) => None,
-                            (None, None) => rect_span(bounds, mapping),
-                        };
                         let within = match parent {
                             Some(parent) => layers[parent].span,
                             None => Some([0, 0, mapping.frame_width(), mapping.frame_height()]),
                         };
-                        layer.span = area
-                            .zip(within)
-                            .and_then(|(area, within)| intersect(area, within));
+                        layer.place(bounds, clip, within, mapping)?;
                     }
                     open.push(layers.len());
                     layers.push(layer);
@@ -130,6 +115,31 @@ impl PreparedLayer {
         } else {
             Err(SceneError::InvalidLayer.into())
         }
+    }
+
+    /// Prepares the clip and sets the span: what `bounds` and `clip` leave of
+    /// the pixels `within`, those the parent or the frame shows. The clip is
+    /// prepared also where nothing shows, so that its errors are reported.
+    fn place(
+        &mut self,
+        bounds: Rect,
+        clip: Option<LayerClip>,
+        within: Option<[u32; 4]>,
+        mapping: &FrameMapping,
+    ) -> Result<(), ShapePrepareError> {
+        let area = match clip {
+            Some(clip) => {
+                self.clip = PreparedShape::new(&clip.as_geometry(), None, Some(bounds), mapping)?;
+                self.clip.as_ref().map(PreparedShape::span)
+            }
+            None => Some(rect_span(bounds, mapping)),
+        };
+        if !self.opacity.is_transparent() {
+            self.span = area
+                .zip(within)
+                .and_then(|(area, within)| intersect(area, within));
+        }
+        Ok(())
     }
 
     /// The position in [`Self::of_scene`]'s result of the layer this one is
@@ -174,19 +184,19 @@ fn intersect(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
 }
 
-/// The frame pixels whose centers lie inside `bounds`.
-fn rect_span(bounds: Rect, mapping: &FrameMapping) -> Option<[u32; 4]> {
+/// The frame pixels whose centers lie inside `bounds`, an empty span when
+/// there are none.
+fn rect_span(bounds: Rect, mapping: &FrameMapping) -> [u32; 4] {
     let [sx, sy, _] = mapping.factors();
     let [x, y, w, h] = bounds.values().map(f64::from);
     let (width, height) = (mapping.frame_width(), mapping.frame_height());
     let pixel = |edge: f64, limit: u32| (edge - 0.5).ceil().clamp(0.0, f64::from(limit)) as u32;
-    let span = [
+    [
         pixel(x * sx, width),
         pixel(y * sy, height),
         pixel((x + w) * sx, width),
         pixel((y + h) * sy, height),
-    ];
-    (span[2] > span[0] && span[3] > span[1]).then_some(span)
+    ]
 }
 
 #[cfg(test)]

@@ -36,7 +36,7 @@ impl Derivation {
         let ramp = self.step[0].min(self.step[1]);
         let extent =
             self.spread.max(0.0) + if self.spread > 0.0 { ramp } else { 0.0 } + 4.0 * self.sigma;
-        if !(extent.is_finite()) {
+        if !extent.is_finite() {
             return Err(GeometryError::NonFinite.into());
         }
         if extent <= 0.0 {
@@ -92,7 +92,6 @@ pub(crate) fn derive(
     source: &MaskImage,
     derivation: Derivation,
 ) -> Result<Option<(MaskImage, [u32; 2])>, SceneError> {
-    derivation.validate()?;
     let [px, py] = derivation.padding()?;
     let width = u64::from(source.width()) + 2 * u64::from(px);
     let height = u64::from(source.height()) + 2 * u64::from(py);

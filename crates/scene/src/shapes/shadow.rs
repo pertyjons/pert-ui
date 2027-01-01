@@ -7,8 +7,8 @@
 //! parameters per pixel center and is the reference that both CPU and GPU
 //! renderers reproduce.
 use super::prepare::{
-    Boundary, CornerKind, CornerPosition, FrameMapping, PreparedCorner, Shape, ShapePrepareError,
-    Span, narrow, ramp,
+    Boundary, CornerKind, FrameMapping, PreparedCorner, Shape, ShapePrepareError, Span,
+    fit_corners, frame_box, narrow, outside, ramp,
 };
 use crate::{GeometryError, Length, Point, Rect, Viewport};
 use std::f32::consts::FRAC_1_SQRT_2;
@@ -255,23 +255,30 @@ impl Shadow {
         })
     }
 
+    /// The logical box `[x0, y0, x1, y1]` of `rect` moved by the offset and
+    /// grown by the spread, which may turn it inside out; `None` when it is not
+    /// finite.
+    fn spread_box(self, rect: Rect) -> Option<[f64; 4]> {
+        let [x, y, w, h] = rect.values().map(f64::from);
+        let dx = f64::from(self.offset.x());
+        let dy = f64::from(self.offset.y());
+        let spread = f64::from(self.spread);
+        let edges = [
+            x + dx - spread,
+            y + dy - spread,
+            x + w + dx + spread,
+            y + h + dy + spread,
+        ];
+        edges.iter().all(|v| v.is_finite()).then_some(edges)
+    }
+
     /// Conservative logical bounding box of a shadow cast by `rect` in
     /// `viewport`: `Some(Some([x0, y0, x1, y1]))` when finite and non-empty,
     /// `Some(None)` when the spread collapses the shadow to an empty box, and
     /// `None` when non-finite or the viewport has zero extent.
     #[must_use]
     pub fn conservative_bounds(self, rect: Rect, viewport: Viewport) -> Option<Option<[f64; 4]>> {
-        let [rx, ry, rw, rh] = rect.values().map(f64::from);
-        let dx = f64::from(self.offset.x());
-        let dy = f64::from(self.offset.y());
-        let spread = f64::from(self.spread);
-        let lx0 = rx + dx - spread;
-        let ly0 = ry + dy - spread;
-        let lx1 = rx + rw + dx + spread;
-        let ly1 = ry + rh + dy + spread;
-        if !(lx0.is_finite() && ly0.is_finite() && lx1.is_finite() && ly1.is_finite()) {
-            return None;
-        }
+        let [lx0, ly0, lx1, ly1] = self.spread_box(rect)?;
         if !(lx1 > lx0 && ly1 > ly0) {
             return Some(None);
         }
@@ -343,11 +350,8 @@ impl Shadow {
         viewport: Viewport,
         texel: f64,
     ) -> bool {
-        let Some([x0, y0, x1, y1]) = self.coverage_bounds(bounds, viewport, texel) else {
-            return false;
-        };
-        let [cx, cy, cw, ch] = clip.values().map(f64::from);
-        x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
+        self.coverage_bounds(bounds, viewport, texel)
+            .is_some_and(|bounds| outside(bounds, clip))
     }
 
     /// Whether a shadow cast by `rect` cannot touch a pixel of `clip` in a
@@ -356,14 +360,11 @@ impl Shadow {
     /// culled while covering visible pixels.
     #[must_use]
     pub fn misses(self, rect: Rect, clip: Rect, viewport: Viewport) -> bool {
-        let Some(bounds) = self.conservative_bounds(rect, viewport) else {
-            return false;
-        };
-        let Some([x0, y0, x1, y1]) = bounds else {
-            return true;
-        };
-        let [cx, cy, cw, ch] = clip.values().map(f64::from);
-        x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
+        match self.conservative_bounds(rect, viewport) {
+            Some(Some(bounds)) => outside(bounds, clip),
+            Some(None) => true,
+            None => false,
+        }
     }
 }
 
@@ -610,17 +611,9 @@ impl PreparedShadow {
         mapping: &FrameMapping,
         receiver_span: Option<[u32; 4]>,
     ) -> Result<Option<Self>, ShapePrepareError> {
-        let [rx, ry, rw, rh] = rect.values().map(f64::from);
-        let dx = f64::from(shadow.offset.x());
-        let dy = f64::from(shadow.offset.y());
-        let spread = f64::from(shadow.spread);
-        let lx0 = rx + dx - spread;
-        let ly0 = ry + dy - spread;
-        let lx1 = rx + rw + dx + spread;
-        let ly1 = ry + rh + dy + spread;
-        if !(lx0.is_finite() && ly0.is_finite() && lx1.is_finite() && ly1.is_finite()) {
-            return Err(ShapePrepareError::OutOfRange);
-        }
+        let [lx0, ly0, lx1, ly1] = shadow
+            .spread_box(rect)
+            .ok_or(ShapePrepareError::OutOfRange)?;
         if !(lx1 > lx0 && ly1 > ly0) {
             return Ok(None);
         }
@@ -661,12 +654,12 @@ impl PreparedShadow {
         // Corner adjustment under spread: square corners stay square; round
         // corners grow/shrink by `spread_px`; 45° cut corners grow/shrink by
         // `(2 - sqrt(2)) * spread_px`, matching `PreparedShape::rect`.
-        let spread_px = spread * mapping.scale;
+        let spread_px = f64::from(shadow.spread) * mapping.scale;
         if !spread_px.is_finite() {
             return Err(ShapePrepareError::OutOfRange);
         }
         let corners = shape.corners();
-        let mut sizes = corners.map(|corner| {
+        let sizes = corners.map(|corner| {
             let raw = f64::from(corner.size().get());
             if raw == 0.0 {
                 return 0.0;
@@ -682,18 +675,7 @@ impl PreparedShadow {
         if sizes.iter().any(|v| !v.is_finite()) {
             return Err(ShapePrepareError::OutOfRange);
         }
-        // CSS proportional overlap scaling across all four sides.
-        let sides = [(0, 1, width), (1, 2, height), (2, 3, width), (3, 0, height)];
-        let factor = sides
-            .iter()
-            .filter_map(|&(a, b, length)| {
-                let sum = sizes[a] + sizes[b];
-                (sum > 0.0).then_some(length / sum)
-            })
-            .fold(1.0f64, f64::min);
-        if factor < 1.0 {
-            sizes = sizes.map(|size| size * factor);
-        }
+        let sizes = fit_corners(sizes, width, height);
         let kinds: [CornerKind; 4] = std::array::from_fn(|i| {
             if sizes[i] <= 0.0 {
                 CornerKind::Square
@@ -752,17 +734,21 @@ impl PreparedShadow {
             edges_f32,
             std::array::from_fn(|i| PreparedCorner::new(kinds[i], sizes_f32[i])),
         );
-        let span_px = span.pixels();
-        let solid_box = compute_solid_box(span_px, boundary, sigma_f32);
-        Ok(Some(Self {
-            span: span_px,
+        let mut prepared = Self {
+            span: span.pixels(),
             parameters: ShadowParameters {
                 boundary,
                 sigma: sigma_f32,
             },
-            solid_box,
+            solid_box: None,
             receiver: None,
-        }))
+        };
+        let solid = match prepared.blurred_box() {
+            Some(blurred) => blurred.solid_box(),
+            None => boundary.solid_box(),
+        };
+        prepared.solid_box = frame_box(prepared.span, solid);
+        Ok(Some(prepared))
     }
 
     /// Half-open physical pixel span `[x0, y0, x1, y1]` inside the frame.
@@ -828,20 +814,20 @@ impl PreparedShadow {
     }
 
     fn box_coverage(&self, px: f32, py: f32) -> f32 {
-        let sigma = self.parameters.sigma;
-        if sigma == 0.0 {
-            let (distance, _) = self.parameters.boundary.distance([px, py]);
-            return ramp(distance);
+        match self.blurred_box() {
+            Some(blurred) => blurred.coverage(px, py),
+            None => self.unblurred(px, py),
         }
-        let inv_sigma = 1.0 / sigma;
-        let inv_s2 = inv_sigma * FRAC_1_SQRT_2;
-        let gx = gauss_interval(
-            px,
-            self.parameters.boundary.edges()[0],
-            self.parameters.boundary.edges()[2],
-            inv_s2,
-        );
-        self.eval_blurred(px, py, gx, inv_sigma, inv_s2)
+    }
+
+    fn unblurred(&self, px: f32, py: f32) -> f32 {
+        ramp(self.parameters.boundary.distance([px, py]).0)
+    }
+
+    /// The box with its Gaussian, or `None` for an unblurred shadow.
+    fn blurred_box(&self) -> Option<BlurredBox> {
+        let ShadowParameters { boundary, sigma } = self.parameters;
+        (sigma != 0.0).then(|| BlurredBox::new(boundary, sigma, self.receiver.is_some()))
     }
 
     /// Evaluates every pixel of [`Self::span`] outside [`Self::solid_box`],
@@ -859,20 +845,19 @@ impl PreparedShadow {
         if width == 0 {
             return;
         }
-        let sigma = self.parameters.sigma;
         let mut row = vec![0.0f32; width];
-        let gx = if sigma > 0.0 {
-            let inv_s2 = (1.0 / sigma) * FRAC_1_SQRT_2;
-            let [bx0, _, bx1, _] = self.parameters.boundary.edges();
-            (0..width)
-                .map(|i| gauss_interval(i as f32 + 0.5, bx0, bx1, inv_s2))
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
+        let mut blurred = self
+            .blurred_box()
+            .map(|blurred| BlurredRows::new(blurred, width));
+        // The box's coverage along the row at `py`, from column `start`.
+        let mut fill = |py: f32, start: usize, out: &mut [f32]| match &mut blurred {
+            Some(blurred) => blurred.fill(py, start, out),
+            None => {
+                for (slot, column) in out.iter_mut().zip(start..) {
+                    *slot = self.unblurred(column as f32 + 0.5, py);
+                }
+            }
         };
-        let inv_sigma = if sigma > 0.0 { 1.0 / sigma } else { 0.0 };
-        let inv_s2 = inv_sigma * FRAC_1_SQRT_2;
-        let mut caches = BandCaches::default();
 
         for y in sy0..sy1 {
             let py = (y - sy0) as f32 + 0.5;
@@ -883,361 +868,239 @@ impl PreparedShadow {
                 _ => (width, width),
             };
             if left_end > 0 {
-                self.fill_segment(
-                    py,
-                    0,
-                    left_end,
-                    width,
-                    &gx,
-                    inv_sigma,
-                    inv_s2,
-                    &mut caches,
-                    &mut row[..left_end],
-                );
+                let left = &mut row[..left_end];
+                fill(py, 0, left);
                 if self.receiver.is_some() {
                     // Inner shadows always evaluate the full row.
-                    for (i, cov) in row[..left_end].iter_mut().enumerate() {
+                    for (i, cov) in left.iter_mut().enumerate() {
                         *cov = self.composite(i as f32 + 0.5, py, *cov);
                     }
                 }
-                visit(y, sx0, &row[..left_end]);
+                visit(y, sx0, left);
             }
             if right_start < width {
-                self.fill_segment(
-                    py,
-                    right_start,
-                    width,
-                    width,
-                    &gx,
-                    inv_sigma,
-                    inv_s2,
-                    &mut caches,
-                    &mut row[right_start..width],
-                );
-                visit(y, sx0 + right_start as u32, &row[right_start..width]);
+                let right = &mut row[right_start..];
+                fill(py, right_start, right);
+                visit(y, sx0 + right_start as u32, right);
             }
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn fill_segment(
-        &self,
-        py: f32,
-        start: usize,
-        end: usize,
-        width: usize,
-        gx: &[f32],
-        inv_sigma: f32,
-        inv_s2: f32,
-        caches: &mut BandCaches,
-        out: &mut [f32],
-    ) {
-        let sigma = self.parameters.sigma;
-        if sigma == 0.0 {
-            for (slot, ix) in out.iter_mut().zip(start..end) {
-                let (distance, _) = self.parameters.boundary.distance([ix as f32 + 0.5, py]);
-                *slot = ramp(distance);
-            }
-            return;
-        }
-        let [x0, y0, x1, y1] = self.parameters.boundary.edges();
-        let corners = self.parameters.boundary.corners();
-        let r_top = corners[0].size().max(corners[1].size());
-        let r_bot = corners[2].size().max(corners[3].size());
-        let mid_lo = y0 + r_top;
-        let mid_hi = y1 - r_bot;
-        let m = 4.0 * sigma;
-
-        if mid_lo < mid_hi {
-            let gy_mid = gauss_interval(py, mid_lo, mid_hi, inv_s2);
-            let top_lo = y0.max(py - m);
-            let top_hi = mid_lo.min(py + m);
-            let has_top = r_top > 0.0 && top_hi > top_lo;
-            let gy_top = if has_top {
-                gauss_interval(py, top_lo, top_hi, inv_s2)
-            } else {
-                0.0
-            };
-            let bot_lo = mid_hi.max(py - m);
-            let bot_hi = y1.min(py + m);
-            let has_bot = r_bot > 0.0 && bot_hi > bot_lo;
-            let gy_bot = if has_bot {
-                gauss_interval(py, bot_lo, bot_hi, inv_s2)
-            } else {
-                0.0
-            };
-
-            if !has_top && !has_bot {
-                for (slot, ix) in out.iter_mut().zip(start..end) {
-                    *slot = (gy_mid * gx[ix]).clamp(0.0, 1.0);
-                }
-                return;
-            }
-
-            let top_left_lim = x0 + corners[0].size() + m;
-            let top_right_lim = x1 - corners[1].size() - m;
-            let bot_left_lim = x0 + corners[3].size() + m;
-            let bot_right_lim = x1 - corners[2].size() - m;
-
-            let top_nodes = has_top.then(|| {
-                BandNodes::new(
-                    py,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    corners,
-                    top_lo,
-                    top_hi,
-                    BandEnds::Top,
-                    inv_sigma,
-                    self.receiver.is_some(),
-                )
-            });
-            let top_cache = if let Some(nodes) = top_nodes.as_ref()
-                && top_lo == y0
-                && top_hi == mid_lo
-            {
-                Some(caches.top.get_or_insert_with(|| {
-                    FullBandCache::new(
-                        width,
-                        corners[0].size() > 0.0,
-                        top_left_lim,
-                        corners[1].size() > 0.0,
-                        top_right_lim,
-                        nodes,
-                        inv_s2,
-                    )
-                }))
-            } else {
-                None
-            };
-
-            let bot_nodes = has_bot.then(|| {
-                BandNodes::new(
-                    py,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    corners,
-                    bot_lo,
-                    bot_hi,
-                    BandEnds::Bottom,
-                    inv_sigma,
-                    self.receiver.is_some(),
-                )
-            });
-            let bot_cache = if let Some(nodes) = bot_nodes.as_ref()
-                && bot_lo == mid_hi
-                && bot_hi == y1
-            {
-                Some(caches.bot.get_or_insert_with(|| {
-                    FullBandCache::new(
-                        width,
-                        corners[3].size() > 0.0,
-                        bot_left_lim,
-                        corners[2].size() > 0.0,
-                        bot_right_lim,
-                        nodes,
-                        inv_s2,
-                    )
-                }))
-            } else {
-                None
-            };
-
-            for (slot, ix) in out.iter_mut().zip(start..end) {
-                let px = ix as f32 + 0.5;
-                let gx_i = gx[ix];
-                let mut total = gy_mid * gx_i;
-                if let Some(nodes) = top_nodes.as_ref() {
-                    let need_x = (corners[0].size() > 0.0 && px < top_left_lim)
-                        || (corners[1].size() > 0.0 && px > top_right_lim);
-                    total += if need_x {
-                        match top_cache.as_deref() {
-                            Some(cache) => cache.dot(ix, nodes),
-                            None => nodes.eval(px, inv_s2),
-                        }
-                    } else {
-                        gy_top * gx_i
-                    };
-                }
-                if let Some(nodes) = bot_nodes.as_ref() {
-                    let need_x = (corners[3].size() > 0.0 && px < bot_left_lim)
-                        || (corners[2].size() > 0.0 && px > bot_right_lim);
-                    total += if need_x {
-                        match bot_cache.as_deref() {
-                            Some(cache) => cache.dot(ix, nodes),
-                            None => nodes.eval(px, inv_s2),
-                        }
-                    } else {
-                        gy_bot * gx_i
-                    };
-                }
-                *slot = total.clamp(0.0, 1.0);
-            }
-        } else {
-            let a = y0.max(py - m);
-            let b = y1.min(py + m);
-            if b <= a {
-                out.fill(0.0);
-                return;
-            }
-            let gy = gauss_interval(py, a, b, inv_s2);
-            let left_r = corners[0].size().max(corners[3].size());
-            let right_r = corners[1].size().max(corners[2].size());
-            let left_lim = x0 + left_r + m;
-            let right_lim = x1 - right_r - m;
-            let nodes = BandNodes::new(
-                py,
-                x0,
-                y0,
-                x1,
-                y1,
-                corners,
-                a,
-                b,
-                BandEnds::Both,
-                inv_sigma,
-                self.receiver.is_some(),
-            );
-            let both_cache = if a == y0 && b == y1 {
-                Some(caches.both.get_or_insert_with(|| {
-                    FullBandCache::new(
-                        width,
-                        left_r > 0.0,
-                        left_lim,
-                        right_r > 0.0,
-                        right_lim,
-                        &nodes,
-                        inv_s2,
-                    )
-                }))
-            } else {
-                None
-            };
-            for (slot, ix) in out.iter_mut().zip(start..end) {
-                let px = ix as f32 + 0.5;
-                let need_x = (left_r > 0.0 && px < left_lim) || (right_r > 0.0 && px > right_lim);
-                let total = if need_x {
-                    match both_cache.as_deref() {
-                        Some(cache) => cache.dot(ix, &nodes),
-                        None => nodes.eval(px, inv_s2),
-                    }
-                } else {
-                    gy * gx[ix]
-                };
-                *slot = total.clamp(0.0, 1.0);
-            }
-        }
-    }
-
-    fn eval_blurred(&self, px: f32, py: f32, gx: f32, inv_sigma: f32, inv_s2: f32) -> f32 {
-        let [x0, y0, x1, y1] = self.parameters.boundary.edges();
-        let corners = self.parameters.boundary.corners();
-        let r_top = corners[0].size().max(corners[1].size());
-        let r_bot = corners[2].size().max(corners[3].size());
-        let mid_lo = y0 + r_top;
-        let mid_hi = y1 - r_bot;
-        let m = 4.0 * self.parameters.sigma;
-
-        if mid_lo < mid_hi {
-            let mut total = gauss_interval(py, mid_lo, mid_hi, inv_s2) * gx;
-            if r_top > 0.0 {
-                let a = y0.max(py - m);
-                let b = mid_lo.min(py + m);
-                if b > a {
-                    let need_x = (corners[0].size() > 0.0 && px < x0 + corners[0].size() + m)
-                        || (corners[1].size() > 0.0 && px > x1 - corners[1].size() - m);
-                    total += if need_x {
-                        integrate_band(
-                            px,
-                            py,
-                            x0,
-                            y0,
-                            x1,
-                            y1,
-                            corners,
-                            a,
-                            b,
-                            BandEnds::Top,
-                            inv_sigma,
-                            self.receiver.is_some(),
-                            inv_s2,
-                        )
-                    } else {
-                        gauss_interval(py, a, b, inv_s2) * gx
-                    };
-                }
-            }
-            if r_bot > 0.0 {
-                let a = mid_hi.max(py - m);
-                let b = y1.min(py + m);
-                if b > a {
-                    let need_x = (corners[3].size() > 0.0 && px < x0 + corners[3].size() + m)
-                        || (corners[2].size() > 0.0 && px > x1 - corners[2].size() - m);
-                    total += if need_x {
-                        integrate_band(
-                            px,
-                            py,
-                            x0,
-                            y0,
-                            x1,
-                            y1,
-                            corners,
-                            a,
-                            b,
-                            BandEnds::Bottom,
-                            inv_sigma,
-                            self.receiver.is_some(),
-                            inv_s2,
-                        )
-                    } else {
-                        gauss_interval(py, a, b, inv_s2) * gx
-                    };
-                }
-            }
-            total.clamp(0.0, 1.0)
-        } else {
-            let a = y0.max(py - m);
-            let b = y1.min(py + m);
-            if b <= a {
-                return 0.0;
-            }
-            let left_r = corners[0].size().max(corners[3].size());
-            let right_r = corners[1].size().max(corners[2].size());
-            let need_x =
-                (left_r > 0.0 && px < x0 + left_r + m) || (right_r > 0.0 && px > x1 - right_r - m);
-            let total = if need_x {
-                integrate_band(
-                    px,
-                    py,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    corners,
-                    a,
-                    b,
-                    BandEnds::Both,
-                    inv_sigma,
-                    self.receiver.is_some(),
-                    inv_s2,
-                )
-            } else {
-                gauss_interval(py, a, b, inv_s2) * gx
-            };
-            total.clamp(0.0, 1.0)
         }
     }
 }
 
-#[derive(Default)]
-struct BandCaches {
-    top: Option<FullBandCache>,
-    bot: Option<FullBandCache>,
-    both: Option<FullBandCache>,
+/// A blurred shadow's box with the constants of its Gaussian, in physical
+/// pixels relative to the span's origin.
+struct BlurredBox {
+    edges: [f32; 4],
+    corners: [PreparedCorner; 4],
+    /// Four standard deviations, where the blur is cut off.
+    margin: f32,
+    /// `1 / sigma`.
+    inv_sigma: f32,
+    /// `1 / (sigma * sqrt(2))`.
+    inv_s2: f32,
+    /// Whether the box is the hole of an inner shadow.
+    hole: bool,
+}
+
+/// A horizontal band of a blurred box whose width its corners shape, cut to
+/// the rows within the blur's margin of one pixel row.
+struct Band {
+    ends: BandEnds,
+    from: f32,
+    to: f32,
+    /// Whether the cut left the whole band.
+    whole: bool,
+    /// The corners shape the blur left of the first and right of the second;
+    /// infinite on a side with square corners.
+    curved: [f32; 2],
+}
+
+impl Band {
+    fn is_curved_at(&self, px: f32) -> bool {
+        px < self.curved[0] || px > self.curved[1]
+    }
+}
+
+/// What the blur of a box reads for one pixel row. Its coverage is the sum of
+/// the parts, added in this order and clamped.
+struct BlurredRow {
+    /// The vertical integral over the straight middle; zero without one.
+    middle: f32,
+    /// The bands above and below the middle, or one for the whole box without.
+    bands: [Option<Band>; 2],
+}
+
+impl BlurredBox {
+    fn new(boundary: Boundary, sigma: f32, hole: bool) -> Self {
+        let inv_sigma = 1.0 / sigma;
+        Self {
+            edges: boundary.edges(),
+            corners: boundary.corners(),
+            margin: 4.0 * sigma,
+            inv_sigma,
+            inv_s2: inv_sigma * FRAC_1_SQRT_2,
+            hole,
+        }
+    }
+
+    /// The largest corner size at the top and at the bottom.
+    fn corner_rows(&self) -> [f32; 2] {
+        let [top_left, top_right, bottom_right, bottom_left] =
+            self.corners.map(PreparedCorner::size);
+        [top_left.max(top_right), bottom_right.max(bottom_left)]
+    }
+
+    /// The box `[x0, y0, x1, y1]` of whole pixels beyond the blur of every edge
+    /// and corner.
+    fn solid_box(&self) -> [f32; 4] {
+        let [x0, y0, x1, y1] = self.edges;
+        let [top, bottom] = self.corner_rows();
+        [
+            (x0 + self.margin).ceil(),
+            (y0 + top + self.margin).ceil(),
+            (x1 - self.margin).floor(),
+            (y1 - bottom - self.margin).floor(),
+        ]
+    }
+
+    /// The Gaussian integral at `p` over `[a, b]`.
+    fn integral(&self, p: f32, a: f32, b: f32) -> f32 {
+        gauss_interval(p, a, b, self.inv_s2)
+    }
+
+    /// The horizontal integral over the whole width at `px`.
+    fn across(&self, px: f32) -> f32 {
+        self.integral(px, self.edges[0], self.edges[2])
+    }
+
+    fn row(&self, py: f32) -> BlurredRow {
+        let [_, y0, _, y1] = self.edges;
+        let [top, bottom] = self.corner_rows();
+        let (low, high) = (y0 + top, y1 - bottom);
+        if low < high {
+            BlurredRow {
+                middle: self.integral(py, low, high),
+                bands: [
+                    self.band(py, BandEnds::Top, y0, low),
+                    self.band(py, BandEnds::Bottom, high, y1),
+                ],
+            }
+        } else {
+            BlurredRow {
+                middle: 0.0,
+                bands: [self.band(py, BandEnds::Both, y0, y1), None],
+            }
+        }
+    }
+
+    /// The band between `top` and `bottom` as the row at `py` sees it, or
+    /// `None` beyond the blur's margin.
+    fn band(&self, py: f32, ends: BandEnds, top: f32, bottom: f32) -> Option<Band> {
+        let from = top.max(py - self.margin);
+        let to = bottom.min(py + self.margin);
+        if to <= from {
+            return None;
+        }
+        let [x0, _, x1, _] = self.edges;
+        let [top_left, top_right, bottom_right, bottom_left] =
+            self.corners.map(PreparedCorner::size);
+        let (left, right) = match ends {
+            BandEnds::Top => (top_left, top_right),
+            BandEnds::Bottom => (bottom_left, bottom_right),
+            BandEnds::Both => (top_left.max(bottom_left), top_right.max(bottom_right)),
+        };
+        Some(Band {
+            ends,
+            from,
+            to,
+            whole: from == top && to == bottom,
+            curved: [
+                if left > 0.0 {
+                    x0 + left + self.margin
+                } else {
+                    f32::NEG_INFINITY
+                },
+                if right > 0.0 {
+                    x1 - right - self.margin
+                } else {
+                    f32::INFINITY
+                },
+            ],
+        })
+    }
+
+    /// The box's coverage at one pixel center.
+    fn coverage(&self, px: f32, py: f32) -> f32 {
+        let gx = self.across(px);
+        let row = self.row(py);
+        let mut total = row.middle * gx;
+        for band in row.bands.iter().flatten() {
+            total += if band.is_curved_at(px) {
+                BandNodes::new(self, py, band).eval(px, self.inv_s2)
+            } else {
+                self.integral(py, band.from, band.to) * gx
+            };
+        }
+        total.clamp(0.0, 1.0)
+    }
+}
+
+/// Evaluates rows of a [`BlurredBox`], with values bit-identical to
+/// [`BlurredBox::coverage`].
+struct BlurredRows {
+    blurred: BlurredBox,
+    /// The horizontal integral over the box at each column of the span.
+    across: Vec<f32>,
+    /// The profiles of each band of [`BlurredRow::bands`] where a row sees the
+    /// whole of it.
+    caches: [Option<FullBandCache>; 2],
+}
+
+impl BlurredRows {
+    fn new(blurred: BlurredBox, width: usize) -> Self {
+        Self {
+            across: (0..width)
+                .map(|column| blurred.across(column as f32 + 0.5))
+                .collect(),
+            blurred,
+            caches: [None, None],
+        }
+    }
+
+    /// Writes the coverage of the row at `py`, from column `start`, to `out`.
+    fn fill(&mut self, py: f32, start: usize, out: &mut [f32]) {
+        let blurred = &self.blurred;
+        let width = self.across.len();
+        let across = &self.across[start..start + out.len()];
+        let row = blurred.row(py);
+        for (total, gx) in out.iter_mut().zip(across) {
+            *total = row.middle * gx;
+        }
+        for (band, cache) in row.bands.iter().zip(&mut self.caches) {
+            let Some(band) = band else {
+                continue;
+            };
+            let nodes = BandNodes::new(blurred, py, band);
+            let cache = band.whole.then(|| {
+                &*cache
+                    .get_or_insert_with(|| FullBandCache::new(width, band, &nodes, blurred.inv_s2))
+            });
+            let down = blurred.integral(py, band.from, band.to);
+            for ((total, gx), column) in out.iter_mut().zip(across).zip(start..) {
+                let px = column as f32 + 0.5;
+                *total += if !band.is_curved_at(px) {
+                    down * gx
+                } else if let Some(cache) = cache {
+                    cache.dot(column, &nodes)
+                } else {
+                    nodes.eval(px, blurred.inv_s2)
+                };
+            }
+        }
+        for total in out {
+            *total = total.clamp(0.0, 1.0);
+        }
+    }
 }
 
 /// Precomputed 8-node Gauss-Legendre vertical geometry and weights for one row.
@@ -1249,20 +1112,10 @@ struct BandNodes {
 }
 
 impl BandNodes {
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        py: f32,
-        x0: f32,
-        y0: f32,
-        x1: f32,
-        y1: f32,
-        corners: [PreparedCorner; 4],
-        a: f32,
-        b: f32,
-        ends: BandEnds,
-        inv_sigma: f32,
-        inner: bool,
-    ) -> Self {
+    fn new(blurred: &BlurredBox, py: f32, band: &Band) -> Self {
+        let [x0, y0, x1, y1] = blurred.edges;
+        let (corners, inv_sigma) = (blurred.corners, blurred.inv_sigma);
+        let (a, b) = (band.from, band.to);
         let mid = 0.5 * (a + b);
         let half = 0.5 * (b - a);
         let mut xl = [0.0f32; 8];
@@ -1270,7 +1123,7 @@ impl BandNodes {
         let mut w_gy = [0.0f32; 8];
         for i in 0..8 {
             let y = mid + half * GL8_X[i];
-            let (il, ir) = match ends {
+            let (il, ir) = match band.ends {
                 BandEnds::Top => (
                     corner_inset(y - y0, corners[0]),
                     corner_inset(y - y0, corners[1]),
@@ -1293,10 +1146,10 @@ impl BandNodes {
         // Inverting a near-opaque hole makes a small integration error
         // visible against black. Match the exact vertical integral wherever
         // the horizontal profile is constant, including at the band cutoff.
-        let factor = if inner {
+        let factor = if blurred.hole {
             let weight: f32 = w_gy.iter().sum();
             if weight > 0. {
-                gauss_interval(py, a, b, inv_sigma * FRAC_1_SQRT_2) / weight
+                blurred.integral(py, a, b) / weight
             } else {
                 0.
             }
@@ -1333,27 +1186,12 @@ struct FullBandCache {
 }
 
 impl FullBandCache {
-    fn new(
-        width: usize,
-        has_left: bool,
-        left_lim: f32,
-        has_right: bool,
-        right_lim: f32,
-        nodes: &BandNodes,
-        inv_s2: f32,
-    ) -> Self {
-        let left_end = if has_left {
-            (((left_lim - 0.5).ceil() + 1.0).clamp(0.0, width as f32) as usize).min(width)
-        } else {
-            0
-        };
-        let right_start = if has_right {
-            (((right_lim - 0.5).floor() - 1.0).clamp(0.0, width as f32) as usize)
-                .max(left_end)
-                .min(width)
-        } else {
-            width
-        };
+    fn new(width: usize, band: &Band, nodes: &BandNodes, inv_s2: f32) -> Self {
+        let [left, right] = band.curved;
+        // A column beyond each limit as headroom; none where it is infinite.
+        let column = |v: f32| (v.clamp(0.0, width as f32) as usize).min(width);
+        let left_end = column((left - 0.5).ceil() + 1.0);
+        let right_start = column((right - 0.5).floor() - 1.0).max(left_end);
         let eval_col = |ix: usize| {
             let px = ix as f32 + 0.5;
             let mut ex = [0.0f32; 8];
@@ -1397,25 +1235,6 @@ enum BandEnds {
     Both,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn integrate_band(
-    px: f32,
-    py: f32,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    corners: [PreparedCorner; 4],
-    a: f32,
-    b: f32,
-    ends: BandEnds,
-    inv_sigma: f32,
-    inner: bool,
-    inv_s2: f32,
-) -> f32 {
-    BandNodes::new(py, x0, y0, x1, y1, corners, a, b, ends, inv_sigma, inner).eval(px, inv_s2)
-}
-
 /// Horizontal inset from a vertical edge for a corner at vertical distance `d`
 /// inward from its horizontal edge. Uses `d * (2 * r - d)` for round corners to
 /// avoid catastrophic cancellation and FMA divergence between CPU and GPU.
@@ -1452,59 +1271,6 @@ fn erf_f32(x: f32) -> f32 {
         * t;
     let y = 1.0 - poly * (-a * a).exp();
     if x < 0.0 { -y } else { y }
-}
-
-fn compute_solid_box(span: [u32; 4], boundary: Boundary, sigma: f32) -> Option<[u32; 4]> {
-    let [sx0, sy0, sx1, sy1] = span;
-    let [x0, y0, x1, y1] = boundary.edges();
-    let corners = boundary.corners();
-    let (left, top, right, bottom) = if sigma == 0.0 {
-        let reach = |pos: CornerPosition| {
-            let c = corners[match pos {
-                CornerPosition::TopLeft => 0,
-                CornerPosition::TopRight => 1,
-                CornerPosition::BottomRight => 2,
-                CornerPosition::BottomLeft => 3,
-            }];
-            match c.kind() {
-                CornerKind::Round if c.size() > 0.0 => c.size(),
-                CornerKind::Cut if c.size() > 0.0 => c.size() + 1.0,
-                _ => 0.0,
-            }
-        };
-        let r_top = reach(CornerPosition::TopLeft).max(reach(CornerPosition::TopRight));
-        let r_bot = reach(CornerPosition::BottomLeft).max(reach(CornerPosition::BottomRight));
-        (
-            x0.ceil(),
-            (y0 + r_top).ceil(),
-            x1.floor(),
-            (y1 - r_bot).floor(),
-        )
-    } else {
-        let m = 4.0 * sigma;
-        let r_top = corners[0].size().max(corners[1].size());
-        let r_bot = corners[2].size().max(corners[3].size());
-        (
-            (x0 + m).ceil(),
-            (y0 + r_top + m).ceil(),
-            (x1 - m).floor(),
-            (y1 - r_bot - m).floor(),
-        )
-    };
-    let width = (sx1 - sx0) as f32;
-    let height = (sy1 - sy0) as f32;
-    let first = left.clamp(0.0, width);
-    let past = right.clamp(0.0, width);
-    let above = top.clamp(0.0, height);
-    let below = bottom.clamp(0.0, height);
-    (past > first && below > above).then(|| {
-        [
-            sx0 + first as u32,
-            sy0 + above as u32,
-            sx0 + past as u32,
-            sy0 + below as u32,
-        ]
-    })
 }
 
 #[cfg(test)]

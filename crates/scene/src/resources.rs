@@ -9,7 +9,12 @@
 //! then keep a GPU copy under that content identity instead of an allocation
 //! address. See `docs/rendering-platform.md` for the decisions.
 use crate::SceneError;
-use std::{collections::HashMap, num::NonZeroU64, sync::Arc};
+use std::{
+    collections::HashMap,
+    hash::{Hash, Hasher},
+    num::NonZeroU64,
+    sync::Arc,
+};
 
 /// Largest accepted raster image, in bytes of RGBA8 pixel data (64 MiB, for
 /// example 4096 by 4096 pixels).
@@ -29,6 +34,11 @@ pub(crate) fn content_key(width: u32, height: u32, pixels: &[u8]) -> u64 {
     let mut tail = [0u8; 8];
     tail[..rest.len()].copy_from_slice(rest);
     step(step(hash, u64::from_le_bytes(tail)), pixels.len() as u64)
+}
+
+// Hashes a value so that the equal positive and negative zeros hash equally.
+pub(crate) fn hash_f32(value: f32, state: &mut impl Hasher) {
+    (if value == 0. { 0 } else { value.to_bits() }).hash(state);
 }
 
 // Implemented by the immutable pixel resources a scene can reference.
@@ -341,10 +351,10 @@ impl PartialEq for RasterImage {
     }
 }
 impl Eq for RasterImage {}
-impl std::hash::Hash for RasterImage {
+impl Hash for RasterImage {
     /// Hashes the [`content key`](Self::content_key), in constant time. Equal
     /// images have equal keys, so the hash agrees with `==`.
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+    fn hash<H: Hasher>(&self, state: &mut H) {
         self.key.hash(state);
     }
 }
@@ -385,21 +395,21 @@ pub struct MaskImage {
     width: u32,
     height: u32,
     key: u64,
-    pixels: std::sync::Arc<[u8]>,
+    pixels: Arc<[u8]>,
 }
 impl PartialEq for MaskImage {
     fn eq(&self, other: &Self) -> bool {
         self.width == other.width
             && self.height == other.height
             && self.key == other.key
-            && (std::sync::Arc::ptr_eq(&self.pixels, &other.pixels) || self.pixels == other.pixels)
+            && (Arc::ptr_eq(&self.pixels, &other.pixels) || self.pixels == other.pixels)
     }
 }
 impl Eq for MaskImage {}
-impl std::hash::Hash for MaskImage {
+impl Hash for MaskImage {
     /// Hashes the content key computed at construction, in constant time.
     /// Equal masks have equal keys, so the hash agrees with `==`.
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+    fn hash<H: Hasher>(&self, state: &mut H) {
         self.key.hash(state);
     }
 }

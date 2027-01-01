@@ -24,7 +24,7 @@ reviews left out: the MCP adapter and `apps/`.
 | Step | Scope | State |
 |---|---|---|
 | 1. Core and fonts | `core`, `system-fonts`, `noto` | done |
-| 2. Scene | `scene` | open |
+| 2. Scene | `scene` | done |
 | 3. MCP adapter | `mcp` | open |
 | 4. Renderers | `cpu`, `wgpu` | open |
 | 5. Runtime tree | `runtime` — `runtime/` | open |
@@ -51,3 +51,13 @@ an earlier check guarantees. About 5.4 million results of `value_at`, `round` an
 `offset` were the same before and after. Both reviewers approved; Codex found that
 the test for repeated table tags passed without that check, which is repaired.
 `live/` and `noto` are unchanged.
+
+**2.** Lowering a scene and preparing a stroke were one function each, of 240 and
+400 lines, and are `Lowering` and `Subpath`, `Drafter` and `TileLists`. A blurred
+shadow was evaluated by two parallel functions with up to 13 arguments, and has
+one `BlurredBox` with its bands. The vector and shadow caches share one lookup.
+204,000 random shapes, strokes, shadows, gradients and scenes gave the same bits
+and the same errors as before, at the same speed. Only the derived `Debug` text
+of `DisplayList` and `PreparedStroke` names other private fields. agy approved.
+Codex noted that the sum of a shadow's bands starts from zero, which adds nothing
+to a value that is never negative zero, and that stays.
