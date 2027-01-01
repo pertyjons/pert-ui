@@ -291,8 +291,8 @@ pub(super) struct Window {
     /// Whether the user, the application or a restore chose its mode; until
     /// then it follows its description.
     pub(super) mode_chosen: bool,
-    /// Whether focus entered its panel since it last expanded: only then
-    /// does an overlay panel hide when focus leaves.
+    /// Whether focus entered its panel since it last expanded or changed mode:
+    /// only then does an overlay panel hide when focus leaves.
     pub(super) focus_entered: bool,
     /// The arrangement and the position the description gave; a restore
     /// returns to them for what its document leaves out.
@@ -314,7 +314,12 @@ impl Window {
             mode: self.mode,
         }
     }
-    pub(super) fn arrange(&mut self, arrangement: Arrangement) {
+    /// Takes over an arrangement. `focused` is whether focus is in its panel now:
+    /// where focus has been does not hide the overlay that a new mode makes of it.
+    pub(super) fn arrange(&mut self, arrangement: Arrangement, focused: bool) {
+        if (self.overlay, self.mode) != (arrangement.overlay, arrangement.mode) {
+            self.focus_entered = focused;
+        }
         self.edge = arrangement.edge;
         self.group = arrangement.group;
         self.overlay = arrangement.overlay;
@@ -333,7 +338,7 @@ impl Window {
     /// Takes over a new description of the same tool window. What the user,
     /// the application or a restore chose stays, a place as long as its edge
     /// holds panels, and so do its size, frame and expansion.
-    pub(super) fn describe(&mut self, next: Self, edges: &PerEdge<EdgeMode>) {
+    pub(super) fn describe(&mut self, next: Self, edges: &PerEdge<EdgeMode>, focused: bool) {
         // The same binding keeps the title it read.
         if adopt_source(&mut self.title_source, next.title_source) {
             self.title = next.title;
@@ -351,7 +356,7 @@ impl Window {
         if self.mode_chosen {
             (arrangement.overlay, arrangement.mode) = (self.overlay, self.mode);
         }
-        self.arrange(arrangement);
+        self.arrange(arrangement, focused);
     }
 }
 
@@ -530,7 +535,8 @@ impl Model {
             match previous.iter().position(|old| old.key == window.key) {
                 Some(old) => {
                     let mut old = previous.swap_remove(old);
-                    old.describe(window, edges);
+                    let focused = self.has_focus(&old.key);
+                    old.describe(window, edges, focused);
                     windows.push(old);
                 }
                 None => {
@@ -566,6 +572,10 @@ impl Model {
     }
     pub(super) fn window(&self, key: &str) -> Option<&Window> {
         self.windows.iter().find(|window| window.key == key)
+    }
+    /// Whether focus is in the panel of the tool window `key`.
+    pub(super) fn has_focus(&self, key: &str) -> bool {
+        self.focused_panel.as_deref() == Some(key)
     }
     pub(super) fn window_mut(&mut self, key: &str) -> Option<&mut Window> {
         self.windows.iter_mut().find(|window| window.key == key)
@@ -836,7 +846,7 @@ impl Model {
             window.expanded = expanded;
             window.focus_entered = false;
         }
-        if !expanded && self.focused_panel.as_deref() == Some(key) {
+        if !expanded && self.has_focus(key) {
             self.return_focus = true;
         }
         self.record(key, ToolWindowChangeKind::Expansion, origin);
@@ -945,7 +955,7 @@ impl Model {
                 window.overlay
                     && window.is_at_edge()
                     && window.focus_entered
-                    && self.focused_panel.as_deref() != Some(window.key.as_str())
+                    && !self.has_focus(&window.key)
                     && !held(window.edge)
             })
             .map(|window| window.key.clone())
@@ -964,8 +974,13 @@ impl Model {
             return false;
         }
         self.uncover(key, origin);
+        let focused = self.has_focus(key);
         if let Some(window) = self.window_mut(key) {
-            window.overlay = overlay;
+            let next = Arrangement {
+                overlay,
+                ..window.arrangement()
+            };
+            window.arrange(next, focused);
             window.mode_chosen = true;
         }
         self.record(key, ToolWindowChangeKind::Mode, origin);
@@ -985,10 +1000,15 @@ impl Model {
             return false;
         }
         self.uncover(key, origin);
+        let focused = self.has_focus(key);
         let Some(window) = self.window_mut(key) else {
             return false;
         };
-        window.mode = mode;
+        let next = Arrangement {
+            mode,
+            ..window.arrangement()
+        };
+        window.arrange(next, focused);
         window.mode_chosen = true;
         let (edge, group, expanded) = (window.edge, window.group, window.expanded);
         if mode == ToolWindowMode::Docked && expanded {

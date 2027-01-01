@@ -6,6 +6,17 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.5 (2027-01-01): Overlays that stay until focus leaves them
+
+- A tool window that becomes an overlay while focus is elsewhere stays open, also when
+  focus has been in it before. It hid at once. This holds for
+  `ToolWindowController::set_overlay` and `set_mode`, a restored workspace and a new
+  description.
+- When a pointer event fails after an operation has replaced the whole `Runtime`, the
+  component that held the pointer is no longer mistaken for one in the new runtime.
+- Gallery: the color roles on the Themes page show their names whole in a small window,
+  and a source listing keeps the `;` of a constant whose value has braces.
+
 ## 0.4.4 (2027-01-01): Scenes that say where their drawing comes from
 
 - `Runtime::paint_attributed` returns the scene of `Runtime::paint` and a

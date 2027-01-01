@@ -1876,3 +1876,29 @@ fn glyph_browser_filters_and_previews_before_applying_a_glyph() {
     click_in(&mut ui, &view, "apply-glyph");
     assert!(sample(&mut ui) == original);
 }
+
+#[test]
+fn every_color_role_is_named_whole_in_a_small_window() {
+    let (mut ui, root) = mounted();
+    for (width, height) in [(900.0, 600.0), (600.0, 600.0), (400.0, 600.0)] {
+        ui.set_viewport(pert_ui::Viewport::new(width, height, 1.0).unwrap())
+            .unwrap();
+        open(&mut ui, &root, "theme");
+        let inspected = ui.inspect();
+        let names: Vec<_> = inspected
+            .components
+            .iter()
+            .filter(|item| item.key == "name" && item.visible)
+            .collect();
+        assert!(names.len() >= 13, "{width}: {}", names.len());
+        for name in names {
+            let property = |key: &str| name.details.properties.get(key);
+            assert_ne!(
+                property("text_overflows"),
+                Some(&pert_ui::InspectValue::Bool(true)),
+                "{width}: {:?}",
+                property("text")
+            );
+        }
+    }
+}

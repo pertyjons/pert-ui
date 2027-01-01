@@ -259,14 +259,17 @@ impl<'a> Syntax<'a> {
         self.closers.get(open).copied().flatten()
     }
     /// The end of the item or statement whose body may be a block: the first
-    /// `;` or closing brace at its own depth.
+    /// `;` or closing brace at its own depth. A constant ends at its `;` also
+    /// when its value has braces.
     fn item_end(&self, start: usize) -> Option<usize> {
+        let constant = matches!(self.word(start), Some("const" | "static"))
+            && self.word(start + 1) != Some("fn");
         let mut index = start;
         while index < self.tokens.len() {
             match (self.tokens[index].0, self.text(index)) {
                 (Kind::Mark, ";") => return Some(index),
-                (Kind::Mark, "{") => return self.closing(index),
-                (Kind::Mark, "(" | "[") => index = self.closing(index)?,
+                (Kind::Mark, "{") if !constant => return self.closing(index),
+                (Kind::Mark, "(" | "[" | "{") => index = self.closing(index)?,
                 _ => {}
             }
             index += 1;
@@ -507,7 +510,10 @@ impl<'a> Syntax<'a> {
             let keyword = self.word(index);
             let Some(end) = keyword
                 .filter(|word| {
-                    matches!(*word, "fn" | "const" | "struct" | "enum" | "impl" | "type")
+                    matches!(
+                        *word,
+                        "fn" | "const" | "static" | "struct" | "enum" | "impl" | "type"
+                    )
                 })
                 .and_then(|_| self.item_end(index))
             else {
@@ -517,6 +523,9 @@ impl<'a> Syntax<'a> {
             };
             let named = match keyword {
                 Some("impl") => self.implementor(index, end) == Some(name),
+                Some("const") if self.word(index + 1) == Some("fn") => {
+                    self.word(index + 2) == Some(name)
+                }
                 _ => self.word(index + 1) == Some(name),
             };
             if named {

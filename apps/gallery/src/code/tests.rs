@@ -249,3 +249,22 @@ fn items_find_functions_constants_and_types_with_their_impls() {
     );
     assert_eq!(items(source, &["missing"]), "");
 }
+
+#[test]
+fn a_constant_ends_at_its_semicolon_whatever_its_value_is() {
+    for source in [
+        "const ROWS: &[u8] = {\n    use Key::*;\n    &[A, B]\n};",
+        "const ORIGIN: Point = Point { x: 0, y: 0 };",
+        "static NAMES: [u8; 2] = [1, 2];",
+        "const PICK: u8 = if WIDE { 1 } else { 2 };",
+    ] {
+        let name = source.split([' ', ':']).nth(1).unwrap();
+        let file = format!("{source}\nfn next() {{}}\n");
+        assert_eq!(items(&file, &[name]), source);
+        assert_eq!(items(&file, &["next"]), "fn next() {}");
+    }
+    let function = "const fn twice(n: u8) -> u8 { n * 2 }";
+    let file = format!("{function}\nconst N: u8 = 1;\n");
+    assert_eq!(items(&file, &["twice"]), function);
+    assert_eq!(items(&file, &["N"]), "const N: u8 = 1;");
+}

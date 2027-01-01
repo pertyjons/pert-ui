@@ -506,7 +506,7 @@ pub(crate) fn palette_seeds(
 }
 
 pub(crate) fn themes() -> Result<Element, RuntimeError> {
-    const SIX: std::num::NonZeroU16 = std::num::NonZeroU16::new(6).unwrap();
+    const THREE: std::num::NonZeroU16 = std::num::NonZeroU16::new(3).unwrap();
     let swatch = |(name, role, on): (&str, ColorRole, ColorRole)| {
         Element::new(
             name,
@@ -569,18 +569,20 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
                     "roles-help",
                     "Accent fills mark active state and status. Container fills are their static counterparts for noninteractive content.",
                 ),
-                // Each accent stands above its container, so a column reads
-                // as one family; the neutral surface container spans them.
+                // Each accent stands above its container, three families
+                // beside each other; the neutral surface container spans them.
                 Element::new(
                     "roles",
                     Grid::equal(
-                        SIX,
-                        Length::from(96),
+                        THREE,
+                        // The longest word and the padding beside it.
+                        Length::from(112),
                         roles
-                            .into_iter()
-                            .chain(containers)
+                            .chunks(3)
+                            .zip(containers.chunks(3))
+                            .flat_map(|(accents, containers)| [accents, containers].concat())
                             .map(swatch)
-                            .chain([swatch(surface).with_column_span(SIX)]),
+                            .chain([swatch(surface).with_column_span(THREE)]),
                     )?,
                 ),
             ],

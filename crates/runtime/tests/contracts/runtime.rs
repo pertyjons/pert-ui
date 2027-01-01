@@ -1285,3 +1285,50 @@ fn a_failed_key_does_not_cancel_input_in_a_runtime_that_replaced_its_own() -> Te
     assert_eq!(cancelled.get(), 0);
     Ok(())
 }
+
+/// The same for a pointer event: the component that held the pointer is gone
+/// with its runtime, and the new one's first component only has its serial.
+#[test]
+fn a_failed_pointer_event_does_not_cancel_input_in_a_runtime_that_replaced_its_own() -> TestResult {
+    struct Capturing;
+    impl Component for Capturing {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn pointer_input(
+            &mut self,
+            cx: &mut EventContext,
+            event: PointerEvent,
+        ) -> Result<InputOutcome, RuntimeError> {
+            if matches!(event.kind(), PointerKind::Press(_)) {
+                cx.capture_pointer()?;
+            }
+            Ok(InputOutcome::Handled)
+        }
+    }
+    let mut runtime = crate::noto_runtime();
+    runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    runtime.mount_tree(Element::new("old", Capturing))?;
+    runtime.flush(Duration::ZERO)?;
+    let press = PointerKind::Press(PointerButton::Primary);
+    runtime.pointer_input(PointerEvent::new(Point::new(5.0, 5.0)?, press))?;
+    assert!(runtime.interaction_state().pointer_captured);
+    let cancelled = Rc::new(Cell::new(0));
+    let counter = cancelled.clone();
+    runtime.defer(move |runtime| {
+        *runtime = crate::noto_runtime();
+        runtime.mount_tree(Element::new("new", Cancelled(counter)))?;
+        Err(RuntimeError::Hidden)
+    })?;
+    // A changed zoom makes the move flush first, which runs the operation.
+    runtime
+        .ui_settings()
+        .set_zoom(pert_ui_runtime::UiZoom::new(1.5)?)?;
+    let moved = PointerEvent::new(Point::new(6.0, 6.0)?, PointerKind::Move);
+    assert_eq!(
+        runtime.pointer_input(moved).err(),
+        Some(RuntimeError::Hidden)
+    );
+    assert_eq!(cancelled.get(), 0);
+    Ok(())
+}

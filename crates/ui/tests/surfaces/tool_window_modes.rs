@@ -2099,3 +2099,34 @@ fn pending_detach_docked_before_host_commits_requests_return_immediately() -> Te
     assert!(controller.is_expanded("files")?);
     Ok(())
 }
+
+/// The focus it had in its own window comes back with it.
+#[test]
+fn a_tool_window_docked_from_its_own_window_shows_as_an_overlay() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    ui.focus(&find(&ui, &root, "main"))?;
+    controller.set_overlay("files", true)?;
+    controller.set_mode("files", ToolWindowMode::Window)?;
+    controller.expand("files")?;
+    flush(&mut ui);
+    let panel = child(&ui, &root, "files");
+    let window = host_detach(&mut ui, &panel);
+    ui.select_window(&window)?;
+    ui.focus(&find(&ui, &root, "files-body"))?;
+    flush_all(&mut ui, std::slice::from_ref(&window));
+    controller.set_mode("files", ToolWindowMode::Docked)?;
+    flush_all(&mut ui, std::slice::from_ref(&window));
+    ui.redock(&window)?;
+    let primary = ui.primary_window();
+    ui.select_window(&primary)?;
+    flush(&mut ui);
+    assert!(controller.is_expanded("files")? && shown(&ui, "files-body"));
+    assert_eq!(ui.focused(), Some(find(&ui, &root, "files-body")));
+    ui.focus(&find(&ui, &root, "main"))?;
+    flush(&mut ui);
+    assert!(!controller.is_expanded("files")?);
+    Ok(())
+}

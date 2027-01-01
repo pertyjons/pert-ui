@@ -423,11 +423,10 @@ impl Runtime {
             }
             return Ok(dispatch);
         }
-        let owner = self.window.shared.capture.get();
-        if let Some(serial) = owner
-            && let Some(entry) = self.entries.get(&serial)
-        {
-            entry.node.input_cancelled.set(false);
+        let captor = |ui: &Self| ui.id_of(ui.window.shared.capture.get()?);
+        let owner = captor(self);
+        if let Some(owner) = &owner {
+            owner.0.input_cancelled.set(false);
         }
         // Help errors belong to this event: a refresh move dispatched from a
         // flush inside it reports only its own.
@@ -452,8 +451,8 @@ impl Runtime {
             result.and_then(|dispatch| self.deliver_input_notifications().map(|()| dispatch));
         if result.is_err()
             && notifications.cancel_on_error(terminal)
-            && let Some(serial) = self.window.shared.capture.get().or(owner)
-            && let Some(entry) = self.entries.get_mut(&serial)
+            && let Some(owner) = captor(self).or(owner)
+            && let Some(entry) = self.entry_of(&owner.0)
             && !entry.node.input_cancelled.get()
         {
             entry.cancel_input();

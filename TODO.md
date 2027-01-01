@@ -35,33 +35,7 @@ without instruction.
 
 ## Open on the development platform
 
-- [ ] **GALLERY-01** 2026-12-30 `apps/gallery/src/pages/tools.rs`, the Themes
-  page's color roles — In a window of 900 by 600, the tiles are too narrow for the
-  word "Secondary", and its last letter is cut in half. `ui_check` of
-  `pert-ui-gallery-mcp --page theme --size 900x600` reports both labels as
-  `text_overflows`. Give the tiles a minimum width that holds the word, so that
-  they wrap to more rows instead.
-- [ ] **OVERLAY-01** 2026-12-31 `crates/widgets/src/windows/tool_windows/model.rs`
-  `Model::set_overlay` — An overlay tool window hides when focus leaves it, and
-  `focus_entered` remembers that focus was there since it expanded. A docked panel
-  sets it too. So when focus has visited a docked tool window and is elsewhere, and
-  the application makes it an overlay (`ToolWindowController::set_overlay`), it
-  hides at once instead of showing as an overlay. Set `focus_entered` in
-  `set_overlay` to whether focus is in the panel now, and test it with focus in
-  the center.
-- [ ] **INPUT-01** 2027-01-01 `crates/runtime/src/runtime/pointer.rs`
-  `host_dispatch_pointer` — Rust and data invariants: recreation must not retarget
-  stale events. The cleanup after a failed pointer event finds the component to cancel
-  by its serial alone. When a deferred operation replaces the runtime and then fails
-  during that event, serials start over, and an unrelated component of the new
-  runtime gets `cancel_input`. Keep the owner as a `WidgetId` and use `entry_of`, as
-  `key_input` does, and test it like
-  `a_failed_key_does_not_cancel_input_in_a_runtime_that_replaced_its_own`.
-- [ ] **GALLERY-02** 2027-01-01 `apps/gallery/src/code.rs` `Syntax::item_end` — An
-  item ends at its first closing brace, so a constant whose value is a block or a
-  struct loses its final `;`. The Keyboard page's source listing shows `KEY_ROWS`
-  without it, and the copied code does not compile. Let a `const` or `static` end at
-  the `;` after the brace, and test it in `code/tests.rs`.
+Nothing is open here.
 
 ## Needs another platform
 

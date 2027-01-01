@@ -430,7 +430,8 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
         let (old, was_expanded) = (window.arrangement(), window.expanded);
         let (new, described) = (target.arrangement, window.described);
         let before_geom = (window.extent, window.floating);
-        window.arrange(new);
+        let focused = model.focused_panel.as_deref() == Some(window.key.as_str());
+        window.arrange(new, focused);
         window.expanded = target.expanded;
         window.floating = target.frame.map(|(frame, _)| frame);
         window.preview_floating = None;
@@ -452,8 +453,7 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
         }
         if was_expanded != window.expanded {
             window.focus_entered = false;
-            model.return_focus |=
-                !window.expanded && model.focused_panel.as_deref() == Some(window.key.as_str());
+            model.return_focus |= !window.expanded && focused;
             changes.push((window.key.clone(), ToolWindowChangeKind::Expansion));
         }
         if before_geom != (window.extent, window.floating) {
