@@ -779,22 +779,18 @@ impl InlineText {
             _ => draft,
         };
         let changed = saved != self.text;
-        let bound = match &self.value {
-            Source::Bound(value) => Some(value.clone()),
-            Source::Controlled(_) => None,
-        };
-        if changed && bound.is_some() {
+        if changed && matches!(self.value, Source::Bound(_)) {
             cx.text(&saved, None, self.slot.style())?;
         }
         self.discard(None);
         let wrote = changed
-            && match bound {
-                Some(value) => {
-                    self.text = saved.clone();
+            && match &self.value {
+                Source::Bound(value) => {
+                    self.text.clone_from(&saved);
                     value.set_changed(saved.clone())?
                 }
                 // A proposal: the label keeps showing the described text.
-                None => true,
+                Source::Controlled(_) => true,
             };
         cx.invalidate(Invalidation::Layout);
         // Both notifications are attempted, so a failing rejection report
@@ -1067,14 +1063,13 @@ impl Component for InlineText {
         let rect = Rect::from_size(size);
         if self.editing() {
             // The editor child draws the draft inside this frame.
-            field_frame(
+            return field_frame(
                 p,
                 rect,
                 self.focused,
                 self.current_rejection().is_some(),
                 self.hovered && self.available(),
-            )?;
-            return Ok(());
+            );
         }
         if self.hovered && self.available() {
             p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
@@ -1148,7 +1143,7 @@ impl Component for InlineText {
                 .enabled_actions(editable.then_some(SemanticAction::SetValue)),
         );
         // The editor of an open text mode takes the focus, and the name.
-        if self.slot.is_active() {
+        if self.editing() {
             d.semantics = d.semantics.map(Semantics::names_children);
         }
         d

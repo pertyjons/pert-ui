@@ -1,6 +1,10 @@
 //! A single-line query editor with a search icon, a clear action and keys
 //! reported to its owner.
-use super::{MENU_KEY, editor::Editor, keys::edited_text_key};
+use super::{
+    MENU_KEY,
+    editor::Editor,
+    keys::{edited_text_key, text_key_outcome},
+};
 use crate::shared::adopt::adopt_source;
 use crate::*;
 use std::time::Duration;
@@ -299,10 +303,7 @@ impl SearchField {
         // the flush that observes a revocation reads the permissions now.
         let mode = self.editor.access.current()?;
         if !mode.is_available() {
-            self.pending = false;
-            cx.cancel_timer();
-            self.discard();
-            cx.invalidate(Invalidation::Paint);
+            self.drop_pending(cx);
             return Ok(());
         }
         if !mode.is_editable() {
@@ -363,12 +364,15 @@ impl SearchField {
         self.flush(cx)?;
         if self.pending {
             // Kept by `flush` only for lack of editability.
-            self.pending = false;
-            cx.cancel_timer();
-            self.discard();
-            cx.invalidate(Invalidation::Paint);
+            self.drop_pending(cx);
         }
         Ok(())
+    }
+    /// Discards a pending edit in an event, with its deadline.
+    fn drop_pending(&mut self, cx: &mut EventContext) {
+        cx.cancel_timer();
+        self.discard();
+        cx.invalidate(Invalidation::Paint);
     }
     /// Discards a pending edit, showing the bound text again.
     fn discard(&mut self) {
@@ -500,18 +504,15 @@ impl Component for SearchField {
         if self.editor.take_revoked() && self.pending {
             // A revoked field discards its pending edit as disabling it by
             // redescription does, before the deadline can write it.
-            self.pending = false;
             self.discard();
             cx.cancel_timer();
         }
-        if self.editor.observed != observed {
+        if self.editor.observed != observed && self.pending {
             // An application write wins over a pending edit, which the editor
             // has replaced with the bound text; its deadline is cancelled so
             // no wake remains scheduled for it.
-            if self.pending {
-                self.pending = false;
-                cx.cancel_timer();
-            }
+            self.pending = false;
+            cx.cancel_timer();
         }
         Ok(())
     }
@@ -554,10 +555,8 @@ impl Component for SearchField {
         _: &KeyboardState,
     ) -> Result<TextKeyOutcome, RuntimeError> {
         let event = input.editing_event(transition);
-        match self.owner_key(cx, event)? {
-            Some(InputOutcome::Handled) => return Ok(TextKeyOutcome::Handled),
-            Some(InputOutcome::Ignored) => return Ok(TextKeyOutcome::Ignored),
-            None => {}
+        if let Some(outcome) = self.owner_key(cx, event)? {
+            return Ok(text_key_outcome(outcome));
         }
         let outcome = self.editor.key(cx, event)?;
         self.edited(cx)?;
@@ -588,14 +587,11 @@ impl Component for SearchField {
             if !self.pending {
                 return Ok(TextCommandOutcome::Unavailable);
             }
-            self.pending = false;
-            cx.cancel_timer();
             self.editor.cancel_composition();
             // A selection drag ends, and with it the field's pointer capture.
             self.editor.dragging = false;
             cx.release_pointer();
-            self.discard();
-            cx.invalidate(Invalidation::Paint);
+            self.drop_pending(cx);
             return Ok(TextCommandOutcome::Handled);
         }
         let outcome = self.editor.command(cx, command)?;

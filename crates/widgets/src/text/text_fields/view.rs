@@ -453,6 +453,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let horizontal = Horizontal::new(&layout, wrap, caret.width(), w);
         let caret = horizontal.caret(caret)?;
         let origin = self.position(&layout, inner, caret, horizontal);
+        let at = |area: Rect| area.offset(origin[0], origin[1]);
+        let text_origin = Point::new(origin[0], origin[1])?;
         if !self.embedded {
             field_frame(
                 p,
@@ -471,31 +473,17 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 } else {
                     crate::shared::caption::fit_painted_line(p, &content, w, self.style)?
                 };
-                hint.paint(
-                    p,
-                    crate::Point::new(origin[0], origin[1])?,
-                    p.color(ColorRole::Muted),
-                )?;
+                hint.paint(p, text_origin, p.color(ColorRole::Muted))?;
             }
             let selection_rects = selection.rectangles(&layout)?;
             for r in &selection_rects {
-                p.fill_rect(
-                    r.offset(origin[0], origin[1])?,
-                    p.color(ColorRole::TextSelection),
-                );
+                p.fill_rect(at(*r)?, p.color(ColorRole::TextSelection));
             }
-            layout.paint(
-                p,
-                crate::Point::new(origin[0], origin[1])?,
-                p.color(text_role(self.access.mode())),
-            )?;
+            let color = p.color(text_role(self.access.mode()));
+            layout.paint(p, text_origin, color)?;
             for r in selection_rects {
-                p.with_clip(r.offset(origin[0], origin[1])?, |p| {
-                    layout.paint(
-                        p,
-                        crate::Point::new(origin[0], origin[1])?,
-                        p.color(ColorRole::OnTextSelection),
-                    )
+                p.with_clip(at(r)?, |p| {
+                    layout.paint(p, text_origin, p.color(ColorRole::OnTextSelection))
                 })?;
             }
             if let Some(range) = composition {
@@ -509,53 +497,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     );
                 }
             }
-            if self.focused
-                && self.accepts_edits()
-                && self.blink
-                && self
-                    .preedit
-                    .as_ref()
-                    .is_none_or(|(t, _)| t.cursor_byte_range().is_some())
-            {
-                p.fill_rect(
-                    caret.offset(origin[0], origin[1])?,
-                    p.color(ColorRole::OnSurface),
-                );
+            if self.caret_shown() {
+                p.fill_rect(at(caret)?, p.color(ColorRole::OnSurface));
             }
             Ok(())
         })?;
         if let Some(bar) = self.bar_geometry(inner, layout.size().height())? {
             bar.paint(p, self.thumb.is_active(()));
         }
-        if self.counter
-            && let Some(area) = self.counter_rect.get()
-        {
-            let [x, y, cw, ch] = area.values();
-            let clip = self.counter_clip(area, inner)?;
-            let count = crate::shared::caption::fit_painted_line(
-                p,
-                &RichText::from(self.counter_text()),
-                clip.width().min(cw),
-                TextStyle::Caption,
-            )?;
-            let role = if !self.enabled() {
-                ColorRole::Muted
-            } else if self.counter_over() {
-                ColorRole::Error
-            } else {
-                ColorRole::Muted
-            };
-            p.with_clip(clip, |p| {
-                count.paint(
-                    p,
-                    crate::Point::new(
-                        x + cw - count.size().width(),
-                        y + centered(ch, count.size().height()),
-                    )?,
-                    p.color(role),
-                )
-            })?;
-        }
+        self.paint_counter(p, inner)?;
         if self.reveal_shown() {
             let icon = if self.revealed {
                 Icon::VisibilityOff
@@ -572,6 +522,43 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             horizontal,
         });
         Ok(())
+    }
+
+    /// Whether the caret is drawn now, which a composition can hide.
+    fn caret_shown(&self) -> bool {
+        let composition_hides = self
+            .preedit
+            .as_ref()
+            .is_some_and(|(preedit, _)| preedit.cursor_byte_range().is_none());
+        self.focused && self.accepts_edits() && self.blink && !composition_hides
+    }
+
+    /// Paints the count at the end of its reserved area beside `inner`.
+    fn paint_counter(&self, p: &mut Painter, inner: Rect) -> Result<(), DrawError> {
+        let Some(area) = self.counter_rect.get().filter(|_| self.counter) else {
+            return Ok(());
+        };
+        let [x, y, w, h] = area.values();
+        let clip = self.counter_clip(area, inner)?;
+        let count = crate::shared::caption::fit_painted_line(
+            p,
+            &RichText::from(self.counter_text()),
+            clip.width().min(w),
+            TextStyle::Caption,
+        )?;
+        let role = if self.enabled() && self.counter_over() {
+            ColorRole::Error
+        } else {
+            ColorRole::Muted
+        };
+        let (width, height) = (count.size().width(), count.size().height());
+        p.with_clip(clip, |p| {
+            count.paint(
+                p,
+                Point::new(x + w - width, y + centered(h, height))?,
+                p.color(role),
+            )
+        })
     }
 
     pub(crate) fn inspect(&self) -> ComponentDetails {

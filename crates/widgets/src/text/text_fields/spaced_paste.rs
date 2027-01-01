@@ -8,12 +8,20 @@ use std::ops::Range;
 /// A maximal run of non-whitespace characters, in logical byte offsets.
 type Word = Range<usize>;
 
+/// Whether nothing but whitespace or the end of the text is on each side of `at`.
+fn blank_sides(text: &str, at: usize) -> (bool, bool) {
+    let before = text[..at].chars().next_back();
+    let after = text[at..].chars().next();
+    (
+        before.is_none_or(char::is_whitespace),
+        after.is_none_or(char::is_whitespace),
+    )
+}
+
 /// Returns the word containing `caret`, treating a caret touching either side of
 /// a run as inside it. Returns `None` when both neighbors are whitespace or edges.
 fn word_at(text: &str, caret: usize) -> Option<Word> {
-    let before = text[..caret].chars().next_back();
-    let after = text[caret..].chars().next();
-    if !before.is_some_and(|c| !c.is_whitespace()) && !after.is_some_and(|c| !c.is_whitespace()) {
+    if blank_sides(text, caret) == (true, true) {
         return None;
     }
     let start = text[..caret]
@@ -55,25 +63,20 @@ fn word_after(text: &str, caret: usize) -> Option<Word> {
 /// used, which may be on an adjacent line. Without any such word the caret itself
 /// is the insertion point.
 fn target(text: &str, selection: Range<usize>, after: bool) -> (usize, Range<usize>) {
-    if !selection.is_empty() {
-        let at = if after {
-            selection.end
-        } else {
-            selection.start
-        };
-        return (at, selection);
-    }
     let caret = selection.start;
-    let word = word_at(text, caret).or_else(|| {
-        if after {
-            word_after(text, caret)
-        } else {
-            word_before(text, caret)
-        }
-    });
-    word.map_or((caret, caret..caret), |word| {
-        (if after { word.end } else { word.start }, word)
-    })
+    let span = if selection.is_empty() {
+        let nearest = || {
+            if after {
+                word_after(text, caret)
+            } else {
+                word_before(text, caret)
+            }
+        };
+        word_at(text, caret).or_else(nearest).unwrap_or(selection)
+    } else {
+        selection
+    };
+    (if after { span.end } else { span.start }, span)
 }
 
 /// The text to splice in at `at` so the pasted content stays a separate word.
@@ -82,18 +85,13 @@ fn target(text: &str, selection: Range<usize>, after: bool) -> (usize, Range<usi
 /// end of the text, so a paste at a line start or beside existing spacing does not
 /// double them. Line breaks count as whitespace.
 fn spaced(text: &str, at: usize, insert: &str) -> String {
-    let lead = !(at == 0
-        || text[..at]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_whitespace));
-    let trail = !(at == text.len() || text[at..].chars().next().is_some_and(char::is_whitespace));
+    let (blank_before, blank_after) = blank_sides(text, at);
     let mut out = String::with_capacity(insert.len() + 2);
-    if lead {
+    if !blank_before {
         out.push(' ');
     }
     out.push_str(insert);
-    if trail {
+    if !blank_after {
         out.push(' ');
     }
     out

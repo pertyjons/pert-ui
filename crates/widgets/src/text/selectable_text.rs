@@ -234,7 +234,9 @@ impl SelectableText {
         }
         cx.text(text, if self.wrap { width } else { None }, self.format)
     }
-    fn text_point(&self, point: Point) -> Result<Point, RuntimeError> {
+    /// The pointer's position in the layout.
+    fn text_point(&self, cx: &EventContext, e: PointerEvent) -> Result<Point, RuntimeError> {
+        let point = cx.to_local(e.position()).unwrap_or(e.position());
         match self.arranged.get() {
             Some(inner) => Ok(point.offset(-inner.x(), -inner.y())?),
             None => Ok(point),
@@ -345,6 +347,25 @@ fn boundary(text: &str, index: usize) -> usize {
     index
 }
 
+/// Where the band from `top` to `bottom` is selected, as starts and ends from
+/// left to right that do not overlap.
+fn selected_spans(selected: &[Rect], top: f32, bottom: f32) -> Vec<(f32, f32)> {
+    let mut spans: Vec<(f32, f32)> = selected
+        .iter()
+        .filter(|r| r.y() <= top && r.y() + r.height() >= bottom)
+        .map(|r| (r.x(), r.x() + r.width()))
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    spans.dedup_by(|next, last| {
+        let joins = next.0 <= last.1;
+        if joins {
+            last.1 = last.1.max(next.1);
+        }
+        joins
+    });
+    spans
+}
+
 impl Component for SelectableText {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.rebound |= !self.caption.source().same_as(next.caption.source());
@@ -399,17 +420,11 @@ impl Component for SelectableText {
             Ok(layout) => {
                 let text = self.caption.text();
                 let old = self.selection.get();
-                let replaced = self
-                    .shown
-                    .borrow()
-                    .as_ref()
-                    .is_none_or(|shown| shown.text != text);
                 // Offsets that still lie inside the text are kept, snapped to
                 // its graphemes; the selection is recreated on every new
                 // layout so its geometry follows width and scale.
-                let kept = !replaced
-                    || (old.anchor_byte() <= text.len() && old.focus_byte() <= text.len());
-                self.selection.set(if kept {
+                let inside = old.anchor_byte().max(old.focus_byte()) <= text.len();
+                self.selection.set(if inside {
                     TextSelection::snapped(
                         &layout,
                         boundary(text, old.anchor_byte()),
@@ -445,15 +460,13 @@ impl Component for SelectableText {
                     selected.push(r);
                 }
             }
-            let unselected_color = p.color(ColorRole::OnSurface);
             if selected.is_empty() {
-                return layout.paint(p, origin, unselected_color);
+                return layout.paint(p, origin, p.color(ColorRole::OnSurface));
             }
-            let bg = p.color(ColorRole::TextSelection);
+            let background = p.color(ColorRole::TextSelection);
             for r in &selected {
-                p.fill_rect(*r, bg);
+                p.fill_rect(*r, background);
             }
-            let selected_color = p.color(ColorRole::OnTextSelection);
             // Partition `bounds` into disjoint horizontal strips so no pixel is
             // painted in both the unselected and selected passes; otherwise
             // explicit translucent decorations would be double-composited.
@@ -466,57 +479,24 @@ impl Component for SelectableText {
             }
             ys.sort_by(f32::total_cmp);
             ys.dedup();
-            let left = bounds.x();
             let right = bounds.x() + bounds.width();
-            let mut spans: Vec<(f32, f32)> = Vec::new();
-            let mut merged: Vec<(f32, f32)> = Vec::new();
             for band in ys.windows(2) {
                 let (top, bottom) = (band[0], band[1]);
-                if bottom <= top {
-                    continue;
-                }
-                spans.clear();
-                for r in &selected {
-                    if r.y() <= top && r.y() + r.height() >= bottom {
-                        spans.push((r.x(), r.x() + r.width()));
+                let mut stretch = |start: f32, end: f32, role: ColorRole| {
+                    if end <= start {
+                        return Ok(());
                     }
+                    p.with_clip(Rect::new(start, top, end - start, bottom - top)?, |p| {
+                        layout.paint(p, origin, p.color(role))
+                    })
+                };
+                let mut cursor = bounds.x();
+                for (start, end) in selected_spans(&selected, top, bottom) {
+                    stretch(cursor, start, ColorRole::OnSurface)?;
+                    stretch(start, end, ColorRole::OnTextSelection)?;
+                    cursor = cursor.max(end);
                 }
-                if spans.is_empty() {
-                    p.with_clip(Rect::new(left, top, right - left, bottom - top)?, |p| {
-                        layout.paint(p, origin, unselected_color)
-                    })?;
-                    continue;
-                }
-                spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-                merged.clear();
-                for &(s0, s1) in &spans {
-                    if let Some(last) = merged.last_mut()
-                        && s0 <= last.1
-                    {
-                        last.1 = last.1.max(s1);
-                    } else {
-                        merged.push((s0, s1));
-                    }
-                }
-                let mut cursor = left;
-                for &(s0, s1) in &merged {
-                    if s0 > cursor {
-                        p.with_clip(Rect::new(cursor, top, s0 - cursor, bottom - top)?, |p| {
-                            layout.paint(p, origin, unselected_color)
-                        })?;
-                    }
-                    if s1 > s0 {
-                        p.with_clip(Rect::new(s0, top, s1 - s0, bottom - top)?, |p| {
-                            layout.paint(p, origin, selected_color)
-                        })?;
-                    }
-                    cursor = cursor.max(s1);
-                }
-                if right > cursor {
-                    p.with_clip(Rect::new(cursor, top, right - cursor, bottom - top)?, |p| {
-                        layout.paint(p, origin, unselected_color)
-                    })?;
-                }
+                stretch(cursor, right, ColorRole::OnSurface)?;
             }
             Ok(())
         })?;
@@ -558,7 +538,7 @@ impl Component for SelectableText {
                 let Some(layout) = self.layout() else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let point = self.text_point(cx.to_local(e.position()).unwrap_or(e.position()))?;
+                let point = self.text_point(cx, e)?;
                 let current = self.selection.get();
                 let selected = self.presses.press(cx, e, &layout, point, current, false);
                 self.select(cx, selected);
@@ -568,8 +548,7 @@ impl Component for SelectableText {
             }
             PointerKind::Move if self.dragging => {
                 if let Some(layout) = self.layout() {
-                    let point =
-                        self.text_point(cx.to_local(e.position()).unwrap_or(e.position()))?;
+                    let point = self.text_point(cx, e)?;
                     let current = self.selection.get();
                     self.select(cx, self.presses.drag(&layout, point, current));
                 }

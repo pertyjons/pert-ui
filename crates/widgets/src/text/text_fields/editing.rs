@@ -1,13 +1,12 @@
 //! Commands, typing, composition and undo.
 
 use super::{
-    conceal::{CONCEAL_DOT, concealed_offset, revealed_offset},
+    conceal::{concealed_offset, revealed_offset},
     editor::{Editor, Snapshot},
     spaced_paste,
 };
 use crate::*;
 use std::{collections::VecDeque, ops::Range};
-use unicode_segmentation::UnicodeSegmentation;
 
 impl<M: Copy + Default + PartialEq> Editor<M> {
     /// Replaces the selected value with a typed start's text, which may be
@@ -146,20 +145,20 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 if !self.accepts_edits() {
                     return Ok(R::Unavailable);
                 }
-                let text = read(cx)?.map(|text| self.paste_text(&text));
-                match text {
-                    Some(text) if !text.is_empty() => {
-                        self.cancel_composition();
-                        Ok(if self.insert(cx, &text)? {
-                            R::Handled
-                        } else {
-                            // The cancelled composition leaves the picture.
-                            self.changed(cx);
-                            R::Unavailable
-                        })
-                    }
-                    _ => Ok(R::Unavailable),
+                let Some(text) = read(cx)? else {
+                    return Ok(R::Unavailable);
+                };
+                let text = self.paste_text(&text);
+                if text.is_empty() {
+                    return Ok(R::Unavailable);
                 }
+                self.cancel_composition();
+                if !self.insert(cx, &text)? {
+                    // The cancelled composition leaves the picture.
+                    self.changed(cx);
+                    return Ok(R::Unavailable);
+                }
+                Ok(R::Handled)
             }
             C::PasteBefore | C::PasteAfter => {
                 if !self.accepts_edits() {
@@ -201,7 +200,6 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             }
             // The editor has no resting state: it is always editing.
             C::BeginEdit => Ok(R::Unavailable),
-            C::DiscardDraft => self.discard_draft(cx),
             _ => Ok(R::Unavailable),
         }
     }
@@ -296,15 +294,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     ) -> Result<bool, RuntimeError> {
         let mut candidate = self.text.clone();
         candidate.replace_range(range.clone(), insert);
-        if candidate.len() > crate::TextEditError::MAX_TEXT_BYTES
-            || self.shown(&candidate).len() > crate::TextEditError::MAX_TEXT_BYTES
-            || (self.concealed
-                && candidate
-                    .graphemes(true)
-                    .count()
-                    .saturating_mul(CONCEAL_DOT.len())
-                    > crate::TextEditError::MAX_TEXT_BYTES)
-        {
+        if !self.within_limit(&candidate) {
             // A full field refuses the edit like any editor at its limit;
             // valid input is not a component failure.
             return Ok(false);
@@ -349,6 +339,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         queue.push_back(snapshot);
     }
 
+    /// What typed or composed text takes the place of: the composition, or
+    /// else the selection.
+    fn insertion_range(&self) -> Range<usize> {
+        match &self.preedit {
+            Some((_, range)) => range.clone(),
+            None => self.real_range(),
+        }
+    }
+
     /// Inserts at the composition or selection; `false` when nothing changed,
     /// including an edit refused at the byte limit or a preparation limit
     /// without an error.
@@ -361,10 +360,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(false);
         }
         let normalized = self.line_breaks(text);
-        let range = self
-            .preedit
-            .as_ref()
-            .map_or_else(|| self.real_range(), |(_, r)| r.clone());
+        let range = self.insertion_range();
         // The preparation precedes every change, so a refusal leaves the
         // text, selection and history as they were.
         let inserted = Self::fitting(self.replace(cx, range, &normalized, true))?.unwrap_or(false);
@@ -388,10 +384,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.changed(cx);
             return Ok(());
         }
-        let range = self
-            .preedit
-            .as_ref()
-            .map_or_else(|| self.real_range(), |(_, r)| r.clone());
+        let range = self.insertion_range();
         let mut candidate = self.text.clone();
         candidate.replace_range(range.clone(), text.text());
         // A composition that would not fit, in bytes or in what one text
@@ -414,52 +407,48 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
 
     pub(crate) fn undo(&mut self, cx: &mut EventContext, redo: bool) -> Result<(), RuntimeError> {
-        let snapshot = if redo {
-            self.redo.back()
+        let history = if redo { &self.redo } else { &self.undo };
+        let Some(snapshot) = history.back().cloned() else {
+            return Ok(());
+        };
+        let layout = self.layout_of(cx, &snapshot.text)?;
+        self.publish_text(&snapshot.text)?;
+        self.rejection = None;
+        // A snapshot taken while the text was shown in the other form
+        // (concealed or revealed) moves its selection into this form.
+        let selection = if snapshot.masked == self.masked() {
+            snapshot.selection
         } else {
-            self.undo.back()
-        }
-        .cloned();
-        if let Some(snapshot) = snapshot {
-            let layout = self.layout_of(cx, &snapshot.text)?;
-            self.publish_text(&snapshot.text)?;
-            self.rejection = None;
-            // A snapshot taken while the text was shown in the other form
-            // (concealed or revealed) moves its selection into this form.
-            let selection = if snapshot.masked == self.masked() {
-                snapshot.selection
-            } else {
-                let convert = |offset| {
-                    if snapshot.masked {
-                        revealed_offset(&snapshot.text, offset)
-                    } else {
-                        concealed_offset(&snapshot.text, offset)
-                    }
-                };
-                TextSelection::snapped(
-                    &layout,
-                    convert(snapshot.selection.anchor_byte()),
-                    convert(snapshot.selection.focus_byte()),
-                )
+            let convert = |offset| {
+                if snapshot.masked {
+                    revealed_offset(&snapshot.text, offset)
+                } else {
+                    concealed_offset(&snapshot.text, offset)
+                }
             };
-            let old = Snapshot {
-                payload: std::mem::replace(&mut self.payload, snapshot.payload),
-                text: std::mem::replace(&mut self.text, snapshot.text),
-                selection: self.selection.get(),
-                insertion: self.selection.insertion(),
-                masked: self.masked(),
-            };
-            self.selection.set(selection);
-            self.selection.set_insertion(snapshot.insertion);
-            if redo {
-                self.redo.pop_back();
-                Self::push(&mut self.undo, old);
-            } else {
-                self.undo.pop_back();
-                Self::push(&mut self.redo, old);
-            }
-            self.changed(cx);
+            TextSelection::snapped(
+                &layout,
+                convert(snapshot.selection.anchor_byte()),
+                convert(snapshot.selection.focus_byte()),
+            )
+        };
+        let old = Snapshot {
+            payload: std::mem::replace(&mut self.payload, snapshot.payload),
+            text: std::mem::replace(&mut self.text, snapshot.text),
+            selection: self.selection.get(),
+            insertion: self.selection.insertion(),
+            masked: self.masked(),
+        };
+        self.selection.set(selection);
+        self.selection.set_insertion(snapshot.insertion);
+        if redo {
+            self.redo.pop_back();
+            Self::push(&mut self.undo, old);
+        } else {
+            self.undo.pop_back();
+            Self::push(&mut self.redo, old);
         }
+        self.changed(cx);
         Ok(())
     }
 }

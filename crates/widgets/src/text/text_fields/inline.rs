@@ -25,7 +25,8 @@ struct Settled {
     unit: String,
     editing: bool,
 }
-/// The value and its unit, ready to paint at their places.
+/// The value and its unit, ready to paint at their places. In text mode the
+/// editor shows the value.
 struct Placed {
     unit: Option<(TextLayout, Point)>,
     value: Option<(TextLayout, Point, Rect)>,
@@ -82,7 +83,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     /// Whether a row's text mode is open. It can also end inside the editor,
     /// such as on unmount.
     pub(crate) fn editing(&self) -> bool {
-        self.draft_slot.as_ref().is_some_and(DraftSlot::is_active)
+        self.open_slot().is_some()
+    }
+    /// The child editor while a row's text mode is open.
+    fn open_slot(&self) -> Option<&DraftSlot<T>> {
+        self.draft_slot.as_ref().filter(|slot| slot.is_active())
     }
     /// Whether a step button is held down.
     pub(crate) fn stepping(&self) -> bool {
@@ -177,17 +182,17 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     }
     /// The exact value the current draft stands for, if it still does.
     pub(crate) fn payload(&self) -> Option<T> {
-        match &self.draft_slot {
-            Some(slot) if self.editing() => slot.draft.payload(),
-            _ => self.editor.payload,
+        match self.open_slot() {
+            Some(slot) => slot.draft.payload(),
+            None => self.editor.payload,
         }
     }
     /// The current draft text: the child editor's in text mode, otherwise the
     /// resting store's.
     pub(crate) fn draft_text(&self) -> String {
-        match &self.draft_slot {
-            Some(slot) if self.editing() => slot.draft.text(),
-            _ => self.editor.text.clone(),
+        match self.open_slot() {
+            Some(slot) => slot.draft.text(),
+            None => self.editor.text.clone(),
         }
     }
     /// Whether the child editor, mounted under `key`, is shown.
@@ -232,20 +237,22 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let suffix = unit.unwrap_or_else(|| self.unit.clone());
         self.editor.validate(&display)?;
         self.editor.validate(&suffix)?;
-        if let Some(unit) = self.format.as_ref().and_then(|f| f.edit_unit.as_ref()) {
+        if let Some(unit) = self.edit_unit() {
             self.editor.validate(unit)?;
         }
         self.display = display;
         self.suffix = suffix;
         Ok(())
     }
+    /// The format's own unit for text mode, if it has one.
+    fn edit_unit(&self) -> Option<&str> {
+        self.format.as_ref()?.edit_unit.as_deref()
+    }
     fn unit_text(&self) -> &str {
-        if self.editing()
-            && let Some(unit) = self.format.as_ref().and_then(|f| f.edit_unit.as_deref())
-        {
-            return unit;
+        match self.edit_unit() {
+            Some(unit) if self.editing() => unit,
+            _ => &self.suffix,
         }
-        &self.suffix
     }
     pub(crate) fn editing_text(&self, value: T, fallback: String) -> String {
         self.format.as_ref().map_or(fallback, |f| (f.edit)(value))
@@ -304,10 +311,9 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             return Ok(false);
         }
         self.begin_text(cx, value, fallback)?;
-        let result = self.draft_slot.as_ref().map_or(Ok(()), |slot| {
-            slot.draft.replace(cx, typed, None).map(|_| ())
-        });
-        if let Err(error) = result {
+        if let Some(slot) = &self.draft_slot
+            && let Err(error) = slot.draft.replace(cx, typed, None)
+        {
             self.stop_text();
             return Err(error);
         }
@@ -324,11 +330,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let text = self.editing_text(value, fallback);
         self.editor.validate(&text)?;
         cx.text(&text, None, self.editor.style)?;
-        let edit_unit = self
-            .format
-            .as_ref()
-            .and_then(|f| f.edit_unit.as_deref())
-            .unwrap_or(&self.suffix);
+        let edit_unit = self.edit_unit().unwrap_or(&self.suffix);
         self.editor.validate(edit_unit)?;
         cx.text(edit_unit, None, self.editor.style)?;
         if let Some(slot) = &self.draft_slot {
@@ -354,6 +356,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     /// The caption's plain text, empty without one.
     pub(crate) fn label(&self) -> &str {
         self.caption.text()
+    }
+    /// Whether there is a caption `measured` takes room for: text, or icons
+    /// without any.
+    fn has_caption(&self, measured: Size) -> bool {
+        !self.label().is_empty() || measured.width() > 0.0
     }
     pub(crate) fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // A bound caption is read here and subscribes the owner to it.
@@ -408,19 +415,15 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         value: T,
         fallback: String,
     ) -> Result<(), RuntimeError> {
-        if let Some(slot) = self.draft_slot.as_ref().filter(|_| self.editing()) {
-            let text = self.editing_text(value, fallback);
-            return slot.draft.replace(cx, &text, Some(value)).map(|_| ());
+        let text = self.editing_text(value, fallback);
+        if let Some(slot) = self.open_slot() {
+            slot.draft.replace(cx, &text, Some(value))?;
+        } else {
+            let whole = 0..self.editor.text.len();
+            self.editor
+                .replace_with_payload(cx, whole, &text, true, Some(value))?;
         }
-        self.editor
-            .replace_with_payload(
-                cx,
-                0..self.editor.text.len(),
-                &self.editing_text(value, fallback),
-                true,
-                Some(value),
-            )
-            .map(|_| ())
+        Ok(())
     }
     pub(crate) fn prepare_display(
         &mut self,
@@ -460,13 +463,12 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let slot = self.slot_width(cx, value.width())?;
         let gap = cx.metric(MetricRole::IconGap);
         let padding = cx.metric(MetricRole::ControlPaddingX) * 0.5;
-        let has_caption = !self.label().is_empty() || label.width() > 0.0;
         let width = 2.0 * padding
             + slot
-            + if !has_caption {
-                0.0
-            } else {
+            + if self.has_caption(label) {
                 label.width() + gap
+            } else {
+                0.0
             }
             + if track {
                 cx.metric(MetricRole::ControlWidth) + gap
@@ -492,7 +494,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let gap = cx.metric(MetricRole::IconGap);
         let offered = Some(size.width());
         let label = self.caption.measure(cx, offered, TextStyle::Caption)?;
-        let has_caption = !self.label().is_empty() || label.width() > 0.0;
+        let has_caption = self.has_caption(label);
         let value = cx.text(hint, None, self.editor.style)?.size();
         let caption_line = cx.text("Mg", None, TextStyle::Caption)?;
         let value_line = cx.text("Mg", None, self.editor.style)?;
@@ -512,7 +514,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             self.buttons.set(None);
         }
         let vw = self.slot_width(cx, value.width())?.min(available);
-        let rest = (available - vw - if !has_caption && !track { 0.0 } else { gap }).max(0.0);
+        let beside = if has_caption || track { gap } else { 0.0 };
+        let rest = (available - vw - beside).max(0.0);
         let mut lw = 0.0;
         let mut label_text = None;
         if has_caption {
@@ -738,7 +741,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         if let (Some((unit, origin)), Some(slot)) = (placed.unit, self.slot.get()) {
             p.with_clip(slot, |p| unit.paint(p, origin, color))?;
         }
-        if let Some((value, origin, area)) = placed.value.filter(|_| !self.editing()) {
+        if let Some((value, origin, area)) = placed.value {
             p.with_clip(area, |p| value.paint(p, origin, color))?;
         }
         self.paint_buttons(p)
@@ -805,35 +808,31 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     }
     /// Paints the step buttons, when shown.
     pub(crate) fn paint_buttons(&self, p: &mut Painter) -> Result<(), DrawError> {
-        if let Some((minus, plus)) = self.buttons.get() {
-            for (rect, up, icon) in [(minus, false, Icon::Remove), (plus, true, Icon::Add)] {
-                let pressed = self.pressed_button == Some(up);
-                let hovered = self.hovered_button == Some(up) && self.editor.accepts_edits();
-                if pressed || hovered {
-                    p.fill_shape(
-                        rect,
-                        control_shape(p)?,
-                        p.color(if pressed {
-                            ColorRole::ButtonPressed
-                        } else {
-                            ColorRole::ButtonHover
-                        }),
-                    )?;
-                }
-                p.icon(
-                    icon,
-                    rect,
-                    p.color(if !self.editor.accepts_edits() {
-                        ColorRole::Muted
-                    } else if pressed {
-                        ColorRole::OnButtonPressed
-                    } else if hovered {
-                        ColorRole::OnButton
-                    } else {
-                        ColorRole::OnSurface
-                    }),
-                )?;
+        let Some((minus, plus)) = self.buttons.get() else {
+            return Ok(());
+        };
+        let active = self.editor.accepts_edits();
+        for (rect, up, icon) in [(minus, false, Icon::Remove), (plus, true, Icon::Add)] {
+            let pressed = self.pressed_button == Some(up);
+            let hovered = active && self.hovered_button == Some(up);
+            if pressed || hovered {
+                let fill = if pressed {
+                    ColorRole::ButtonPressed
+                } else {
+                    ColorRole::ButtonHover
+                };
+                p.fill_shape(rect, control_shape(p)?, p.color(fill))?;
             }
+            let ink = if !active {
+                ColorRole::Muted
+            } else if pressed {
+                ColorRole::OnButtonPressed
+            } else if hovered {
+                ColorRole::OnButton
+            } else {
+                ColorRole::OnSurface
+            };
+            p.icon(icon, rect, p.color(ink))?;
         }
         Ok(())
     }

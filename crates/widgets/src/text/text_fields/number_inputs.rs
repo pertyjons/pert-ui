@@ -8,8 +8,7 @@ use super::{
 use crate::shared::adopt::{SameSource, adopt, adopt_source, is_same_any};
 use crate::shared::chrome::control_shape;
 use crate::shared::control_binding;
-use crate::shared::keys::completes;
-use crate::shared::keys::opens_text_with;
+use crate::shared::keys::{completes, opens_text_with, plain_or_shift};
 use crate::shared::support::{invalidation, leaf};
 use crate::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -1080,7 +1079,7 @@ impl<T: Number> NumberEditor<T> {
     /// standalone field's typed or stepped draft, or an inline row's text
     /// mode draft. A value drag or held step at rest is a gesture, not a draft.
     fn modified_now(&self) -> bool {
-        (!self.field.inline() || self.field.editing()) && self.dirty()
+        !self.field.at_rest() && self.dirty()
     }
     /// Reports a draft that starts or stops differing from the value at rest,
     /// once per change. Callable in any phase.
@@ -1140,10 +1139,9 @@ impl<T: Number> NumberEditor<T> {
         &mut self,
         cx: &mut EventContext,
         event: KeyEvent,
-        control: KeyCode,
         chord: Modifiers,
     ) -> Result<Option<InputOutcome>, RuntimeError> {
-        let Some(trigger) = completes(control, chord)
+        let Some(trigger) = completes(event.code, chord)
             .filter(|_| self.reports.has_session() && event.transition.is_down())
         else {
             return Ok(None);
@@ -1152,10 +1150,6 @@ impl<T: Number> NumberEditor<T> {
             return self.confirm(cx, trigger, event.transition).map(Some);
         }
         if self.field.editor.busy() {
-            let event = KeyEvent {
-                code: control,
-                ..event
-            };
             return self.field.editor.key(cx, event).map(Some);
         }
         if event.transition == KeyTransition::Pressed {
@@ -1222,7 +1216,7 @@ impl<T: Number> NumberEditor<T> {
     /// Starts a hold on a step button: saves (or previews) one step now and arms
     /// the repeat.
     fn begin_hold(&mut self, cx: &mut EventContext, up: bool) -> Result<(), RuntimeError> {
-        if self.source.is_parameter() && !self.source.begin(cx, self.revision)? {
+        if !self.source.begin(cx, self.revision)? {
             return Ok(());
         }
         cx.capture_pointer()?;
@@ -1264,23 +1258,23 @@ impl<T: Number> NumberEditor<T> {
         cx.invalidate(Invalidation::Paint);
         Ok(())
     }
-    /// The user-facing message for the field's own refusal of a draft.
-    fn number_rejection(
-        &self,
-        strings: &crate::UiStrings,
-        error: NumberInputError,
-    ) -> InputRejection {
-        let format = |value: T| self.text_of(value);
-        InputRejection::new(match error {
+    /// A refusal as it is reported: the field's own takes its message from the
+    /// installed strings, and the normalizer's has one.
+    fn reportable(&self, strings: &crate::UiStrings, error: EntryError) -> EntryError {
+        let EntryError::Number(error) = error else {
+            return error;
+        };
+        let message = match error {
             NumberInputError::OutOfRange => strings.format(crate::UiMessage::NumberOutOfRange {
-                min: &format(self.min),
-                max: &format(self.max),
+                min: &self.text_of(self.min),
+                max: &self.text_of(self.max),
             }),
             NumberInputError::OffStep => strings.format(crate::UiMessage::NumberOffStep {
-                step: &format(self.step),
+                step: &self.text_of(self.step),
             }),
             _ => strings.text(T::UNPARSABLE).to_owned(),
-        })
+        };
+        EntryError::Rejected(InputRejection::new(message))
     }
     fn validate(&self, value: T) -> Result<T, NumberInputError> {
         if !value.finite() {
@@ -1437,43 +1431,59 @@ impl<T: Number> NumberEditor<T> {
         }
         self.sync(reading.value)?;
         if self.field.inline() {
-            if let Ok(value) = self.draft() {
-                self.field.display_value(value, self.text_of(value))?;
-            }
-            self.field.error = self.draft().err();
+            self.field.error = match self.draft() {
+                Ok(value) => {
+                    self.field.display_value(value, self.text_of(value))?;
+                    None
+                }
+                Err(error) => Some(error),
+            };
         } else if let Some(value) = self.saved {
             // An ordinary field shows this display text at rest.
             self.field.display_value(value, self.text_of(value))?;
         }
         self.field.update(cx)
     }
+    /// Saves the draft on Enter, for which the host may first widen the range.
     fn commit_text(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if self.range_request.is_some() {
-            self.sync(self.source.current()?)?;
-            if self.writable()
-                && self.field.payload().is_none()
-                && let Ok(value) = self.parsed()
-                && value.finite()
-                && (value < self.min || value > self.max)
-                && self.source.can_request(self.revision)?
-                && let Some(request) = &mut self.range_request
-            {
-                request(cx, value)?;
-                if self.saved == Some(self.source.current()?)
-                    && let Some(new) = self.source.replacement(self.revision, value)?
-                {
-                    (self.min, self.max) = (new.min, new.max);
-                    self.decimals = new.decimals;
-                    if let Some(step) = new.step {
-                        self.step = step;
-                    }
-                    // A lattice refusal must retain the draft on the next flush.
-                    self.revision = new.revision;
-                    cx.invalidate(Invalidation::Layout);
-                }
-            }
+            self.request_range(cx)?;
         }
         self.commit(cx)
+    }
+    /// Asks the host for a range that holds a typed value outside the current
+    /// one, and takes over the specification it answers with.
+    fn request_range(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.sync(self.source.current()?)?;
+        if !self.writable() || self.field.payload().is_some() {
+            return Ok(());
+        }
+        let Ok(value) = self.parsed() else {
+            return Ok(());
+        };
+        let outside = value.finite() && (value < self.min || value > self.max);
+        if !outside || !self.source.can_request(self.revision)? {
+            return Ok(());
+        }
+        let Some(request) = &mut self.range_request else {
+            return Ok(());
+        };
+        request(cx, value)?;
+        if self.saved != Some(self.source.current()?) {
+            return Ok(());
+        }
+        let Some(new) = self.source.replacement(self.revision, value)? else {
+            return Ok(());
+        };
+        (self.min, self.max) = (new.min, new.max);
+        self.decimals = new.decimals;
+        if let Some(step) = new.step {
+            self.step = step;
+        }
+        // A lattice refusal must retain the draft on the next flush.
+        self.revision = new.revision;
+        cx.invalidate(Invalidation::Layout);
+        Ok(())
     }
     fn commit(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         self.commit_draft(cx).map(drop)
@@ -1489,9 +1499,7 @@ impl<T: Number> NumberEditor<T> {
             let text = self.field.editing_text(value, self.edit_text_of(value));
             self.field.editor.validate(&text)?;
             cx.text(&text, None, self.field.editor.style)?;
-            self.field.display_value(value, self.text_of(value))?;
-            cx.text(&self.field.display, None, self.field.editor.style)?;
-            cx.text(&self.field.suffix, None, self.field.editor.style)?;
+            self.field.prepare_display(cx, value, self.text_of(value))?;
             let committed = self.source.commit(cx, value, self.revision)?;
             if committed {
                 wrote = Some(value);
@@ -1506,13 +1514,13 @@ impl<T: Number> NumberEditor<T> {
                 self.field.stop_text();
             }
         }
-        if self.draft().is_err() {
+        let error = self.draft().err();
+        if error.is_some() {
             // An invalid draft cannot end a gesture; never leave its session open.
             self.source.cancel();
         }
-        self.field.error = self.draft().err();
+        self.field.error.clone_from(&error);
         self.field.editor.changed(cx);
-        let error = self.field.error.clone();
         // Reported before the application's callbacks run, so a failing
         // callback cannot lose the completion. A read-only field keeps a
         // changed draft unsaved; a field refused since mount has no draft to
@@ -1529,9 +1537,8 @@ impl<T: Number> NumberEditor<T> {
         // normalizer's, with the installed strings' message; a draft that
         // was never changed refuses nothing.
         let error = match error {
-            Some(EntryError::Number(error)) => (outcome == EditorOutcome::Refused)
-                .then(|| EntryError::Rejected(self.number_rejection(&cx.strings(), error))),
-            other => other,
+            Some(EntryError::Number(_)) if outcome != EditorOutcome::Refused => None,
+            error => error.map(|error| self.reportable(&cx.strings(), error)),
         };
         // Both notifications are attempted, so a failing rejection report
         // cannot swallow the save; the first error is returned.
@@ -1746,99 +1753,23 @@ impl<T: Number> NumberEditor<T> {
             return Ok(InputOutcome::Handled);
         }
         if self.field.at_rest() {
-            if control == KeyCode::Escape {
-                self.cancel_by_event(cx);
-                self.report.clear(cx)?;
-                return Ok(InputOutcome::Handled);
-            }
-            if self.field.pressed() || self.field.stepping() {
-                return Ok(InputOutcome::Handled);
-            }
-            if !self.field.editor.enabled() {
-                return Ok(InputOutcome::Ignored);
-            }
-            if opens_text_with(control, event.transition, chord) {
-                return Ok(if self.begin_text(cx)? {
-                    InputOutcome::Handled
-                } else {
-                    InputOutcome::Ignored
-                });
-            }
-            // A matched release ends the held session; update cancels revoked permission.
-            if event.transition == KeyTransition::Released && self.held_key == Some(event.code) {
-                self.held_key = None;
-                if self.field.editor.access.mode().is_read_only() {
-                    self.cancel();
-                } else {
-                    self.commit(cx)?;
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            if self.field.editor.access.mode().is_read_only() {
-                return Ok(InputOutcome::Ignored);
-            }
-            let arrow = matches!(
-                control,
-                KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::ArrowLeft | KeyCode::ArrowRight
-            );
-            let up = matches!(control, KeyCode::ArrowUp | KeyCode::ArrowRight);
-            // Control, Alt and Super chords are left to command bindings; the
-            // release of an owned key still ends its session above.
-            if arrow
-                && event.transition != KeyTransition::Released
-                && self.held_key.is_none()
-                && !crate::shared::keys::plain_or_shift(chord)
-            {
-                return Ok(InputOutcome::Ignored);
-            }
-            if arrow && self.source.is_parameter() {
-                // One session per held key: press begins, repeats preview,
-                // the matched release commits.
-                match event.transition {
-                    KeyTransition::Pressed if self.held_key.is_none() => {
-                        if self.source.begin(cx, self.revision)? {
-                            self.held_key = Some(event.code);
-                            self.gesture_step(cx, up)?;
-                        }
-                    }
-                    KeyTransition::Repeated if self.held_key == Some(event.code) => {
-                        self.gesture_step(cx, up)?;
-                    }
-                    _ => {}
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            if event.transition.is_down() && arrow {
-                if self.increment(cx, up, true)? {
-                    self.commit(cx)?;
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            return Ok(InputOutcome::Ignored);
+            return self.resting_key(cx, event, control, chord);
         }
+        // The held key is no longer matched by its physical code.
+        let event = KeyEvent {
+            code: control,
+            ..event
+        };
         if self.field.editing() {
-            return self.drafted_key(
-                cx,
-                chord,
-                KeyEvent {
-                    code: control,
-                    ..event
-                },
-            );
+            return self.drafted_key(cx, chord, event);
         }
         if self.field.editor.enabled()
-            && let Some(outcome) = self.session_key(cx, event, control, chord)?
+            && let Some(outcome) = self.session_key(cx, event, chord)?
         {
             return Ok(outcome);
         }
         if !self.writable() || !event.transition.is_down() || self.field.editor.preedit.is_some() {
-            return self.field.editor.key(
-                cx,
-                KeyEvent {
-                    code: control,
-                    ..event
-                },
-            );
+            return self.field.editor.key(cx, event);
         }
         match control {
             KeyCode::Enter => {
@@ -1862,18 +1793,87 @@ impl<T: Number> NumberEditor<T> {
                 self.report.clear(cx)?;
                 Ok(InputOutcome::Handled)
             }
-            KeyCode::ArrowUp | KeyCode::ArrowDown if crate::shared::keys::plain_or_shift(chord) => {
+            KeyCode::ArrowUp | KeyCode::ArrowDown if plain_or_shift(chord) => {
                 self.increment(cx, control == KeyCode::ArrowUp, false)?;
                 Ok(InputOutcome::Handled)
             }
-            _ => self.field.editor.key(
-                cx,
-                KeyEvent {
-                    code: control,
-                    ..event
-                },
-            ),
+            _ => self.field.editor.key(cx, event),
         }
+    }
+    /// The keys of an inline row outside text mode: Enter and F2 open it, the
+    /// arrows step the value and Escape cancels a gesture.
+    fn resting_key(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        control: KeyCode,
+        chord: Modifiers,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if control == KeyCode::Escape {
+            self.cancel_by_event(cx);
+            self.report.clear(cx)?;
+            return Ok(InputOutcome::Handled);
+        }
+        if self.field.pressed() || self.field.stepping() {
+            return Ok(InputOutcome::Handled);
+        }
+        if !self.field.editor.enabled() {
+            return Ok(InputOutcome::Ignored);
+        }
+        if opens_text_with(control, event.transition, chord) {
+            return self.open_text(cx);
+        }
+        let read_only = self.field.editor.access.mode().is_read_only();
+        // A matched release ends the held session; update cancels revoked permission.
+        if event.transition == KeyTransition::Released && self.held_key == Some(event.code) {
+            self.held_key = None;
+            if read_only {
+                self.cancel();
+            } else {
+                self.commit(cx)?;
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        if read_only {
+            return Ok(InputOutcome::Ignored);
+        }
+        let up = match control {
+            KeyCode::ArrowUp | KeyCode::ArrowRight => true,
+            KeyCode::ArrowDown | KeyCode::ArrowLeft => false,
+            _ => return Ok(InputOutcome::Ignored),
+        };
+        // Control, Alt and Super chords are left to command bindings; the
+        // release of an owned key still ends its session above.
+        if event.transition != KeyTransition::Released
+            && self.held_key.is_none()
+            && !plain_or_shift(chord)
+        {
+            return Ok(InputOutcome::Ignored);
+        }
+        if self.source.is_parameter() {
+            // One session per held key: press begins, repeats preview,
+            // the matched release commits.
+            match event.transition {
+                KeyTransition::Pressed if self.held_key.is_none() => {
+                    if self.source.begin(cx, self.revision)? {
+                        self.held_key = Some(event.code);
+                        self.gesture_step(cx, up)?;
+                    }
+                }
+                KeyTransition::Repeated if self.held_key == Some(event.code) => {
+                    self.gesture_step(cx, up)?;
+                }
+                _ => {}
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        if !event.transition.is_down() {
+            return Ok(InputOutcome::Ignored);
+        }
+        if self.increment(cx, up, true)? {
+            self.commit(cx)?;
+        }
+        Ok(InputOutcome::Handled)
     }
     /// The keys an inline row's child editor leaves to it in text mode: Enter
     /// saves, Escape restores, Up and Down step the draft. Focus returns to the
@@ -1905,7 +1905,7 @@ impl<T: Number> NumberEditor<T> {
                 self.report.clear(cx)?;
                 Ok(InputOutcome::Handled)
             }
-            KeyCode::ArrowUp | KeyCode::ArrowDown if crate::shared::keys::plain_or_shift(chord) => {
+            KeyCode::ArrowUp | KeyCode::ArrowDown if plain_or_shift(chord) => {
                 if self.writable() {
                     self.increment(cx, event.code == KeyCode::ArrowUp, false)?;
                 }
@@ -2004,6 +2004,14 @@ impl<T: Number> NumberEditor<T> {
         self.field.begin_text(cx, value, text)?;
         Ok(true)
     }
+    /// Answers an input that starts text mode.
+    fn open_text(&mut self, cx: &mut EventContext) -> Result<InputOutcome, RuntimeError> {
+        Ok(if self.begin_text(cx)? {
+            InputOutcome::Handled
+        } else {
+            InputOutcome::Ignored
+        })
+    }
     /// Starts text mode on a resting editable inline row when the user types a
     /// numeric starter character (digit, sign, or decimal separator for
     /// decimals), replacing the resting value with `text` as an undoable edit.
@@ -2039,6 +2047,13 @@ impl<T: Number> NumberEditor<T> {
             _ => by(value, step, count),
         }
     }
+    /// `value` moved by `count` steps: of the source's own, if it has them, or
+    /// of the editor's.
+    fn advanced(&self, cx: &EventContext, value: T, count: i64) -> T {
+        self.source
+            .offset(value, count)
+            .unwrap_or_else(|| self.moved(value, self.fine_step(cx), count))
+    }
     /// Steps the draft from its own value. A step into the draft is
     /// normalized when the draft is saved; an `immediate` step is saved next,
     /// so one the normalizer or validation refuses is not taken. Returns
@@ -2052,20 +2067,11 @@ impl<T: Number> NumberEditor<T> {
         let Ok(value) = self.raw_draft() else {
             return Ok(false);
         };
-        let step = self.fine_step(cx);
-        let value = self
-            .source
-            .offset(value, if up { 1 } else { -1 })
-            .unwrap_or_else(|| self.moved(value, step, if up { 1 } else { -1 }));
+        let value = self.advanced(cx, value, if up { 1 } else { -1 });
         if immediate && let Err(error) = self.entry(value) {
             // A refused step is a refused save, reported as one: the
             // normalizer's refusal, or the field's own of what it returned.
-            let error = match error {
-                EntryError::Number(error) => {
-                    EntryError::Rejected(self.number_rejection(&cx.strings(), error))
-                }
-                other => other,
-            };
+            let error = self.reportable(&cx.strings(), error);
             self.report.outcome(cx, Some(&error))?;
             return Ok(false);
         }
@@ -2089,25 +2095,15 @@ impl<T: Number> NumberEditor<T> {
             };
             self.field.set_button_hover(cx, hovered);
         }
-        if self.field.inline()
-            && !self.field.editing()
-            && self.field.editor.enabled()
+        if self.field.at_rest()
             && self.field.editor.access.mode().is_read_only()
             && self.field.hit_value(cx, event.position())
             && event.kind() == PointerKind::Press(PointerButton::Primary)
         {
-            return Ok(if self.begin_text(cx)? {
-                InputOutcome::Handled
-            } else {
-                InputOutcome::Ignored
-            });
+            return self.open_text(cx);
         }
         // Outside text mode the step buttons and the value take gestures.
-        let gestures = if self.field.inline() {
-            !self.field.editing()
-        } else {
-            self.field.stepper
-        };
+        let gestures = self.field.at_rest() || (!self.field.inline() && self.field.stepper);
         if gestures && self.writable() {
             if self.field.stepping() {
                 if event.kind() == PointerKind::Release(PointerButton::Primary) {
@@ -2154,87 +2150,87 @@ impl<T: Number> NumberEditor<T> {
             && (cx.focused() || self.field.editing() && self.field.focused)
             && self.writable()
         {
-            // One configured step per vertical wheel event. Do not interrupt a
-            // composition or selection drag, or redirect the scroll to a parent.
-            if self.field.can_step_text() && !self.field.pressed() && !self.field.stepping() {
-                let resting = self.field.at_rest();
-                // A resting wheel event is one complete edit.
-                if (!resting
-                    || !self.source.is_parameter()
-                    || self.source.begin(cx, self.revision)?)
-                    && self.increment(cx, delta.y() < 0.0, resting)?
-                    && resting
-                {
-                    self.commit(cx)?;
-                }
-            }
+            self.wheel_step(cx, delta.y() < 0.0)?;
             return Ok(InputOutcome::Handled);
         }
         if self.field.at_rest() {
             return Ok(InputOutcome::Ignored);
         }
         if self.field.editing() {
-            // A step button pressed in text mode saves the draft as Enter
-            // does and then steps from the saved value; a draft that cannot
-            // be saved keeps text mode and takes no step. A parameter row
-            // makes the draft and the steps one edit instead.
             if event.kind() == PointerKind::Press(PointerButton::Primary)
                 && self.writable()
                 && self.field.can_step_text()
                 && let Some(up) = self.field.hit_button(cx, event.position())
             {
-                if self.source.is_parameter()
-                    && let Ok(value) = self.draft()
-                    && self.source.begin(cx, self.revision)?
-                {
-                    // One edit: the typed value is the gesture's start, which
-                    // the press previews a step from and the release commits.
-                    self.field.stop_text();
-                    self.field
-                        .replace_value(cx, value, self.edit_text_of(value))?;
-                    self.field.display_value(value, self.text_of(value))?;
-                } else {
-                    // A refused admission or draft ends as it does on Enter.
-                    self.commit(cx)?;
-                }
-                if !self.field.editing() {
-                    cx.request_focus();
-                    self.begin_hold(cx, up)?;
-                }
+                self.step_from_text(cx, up)?;
                 return Ok(InputOutcome::Handled);
             }
             return Ok(text_pointer(event));
         }
         self.field.editor.pointer(cx, event)
     }
-    fn drag_value(&mut self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
-        if let Some(delta) = self.field.drag_delta(point) {
-            self.drag_remainder += f64::from(delta) / 4.0;
-            let count = self.drag_remainder.trunc() as i64;
-            self.drag_remainder -= count as f64;
-            if count != 0
-                && let Ok(value) = self.raw_draft()
-            {
-                if self.source.is_parameter() && !self.source.begin(cx, self.revision)? {
-                    return Ok(());
-                }
-                let step = self.fine_step(cx);
-                let value = self
-                    .source
-                    .offset(value, count)
-                    .unwrap_or_else(|| self.moved(value, step, count));
-                self.field.editor.replace_with_payload(
-                    cx,
-                    0..self.field.editor.text.len(),
-                    &self.field.editing_text(value, self.edit_text_of(value)),
-                    true,
-                    Some(value),
-                )?;
-                self.field.display_value(value, self.text_of(value))?;
-                self.source.preview(value)?;
-            }
+    /// One configured step per vertical wheel event, but none during a
+    /// composition, a drag or a held step button.
+    fn wheel_step(&mut self, cx: &mut EventContext, up: bool) -> Result<(), RuntimeError> {
+        if !self.field.can_step_text() || self.field.pressed() || self.field.stepping() {
+            return Ok(());
+        }
+        if !self.field.at_rest() {
+            return self.increment(cx, up, false).map(drop);
+        }
+        // A resting wheel event is one complete edit.
+        if self.source.begin(cx, self.revision)? && self.increment(cx, up, true)? {
+            self.commit(cx)?;
         }
         Ok(())
+    }
+    /// A step button pressed in text mode saves the draft as Enter does and
+    /// then steps from the saved value; a draft that cannot be saved keeps text
+    /// mode and takes no step. A parameter row makes the draft and the steps
+    /// one edit instead.
+    fn step_from_text(&mut self, cx: &mut EventContext, up: bool) -> Result<(), RuntimeError> {
+        if self.source.is_parameter()
+            && let Ok(value) = self.draft()
+            && self.source.begin(cx, self.revision)?
+        {
+            // One edit: the typed value is the gesture's start, which
+            // the press previews a step from and the release commits.
+            self.field.stop_text();
+            self.field
+                .replace_value(cx, value, self.edit_text_of(value))?;
+            self.field.display_value(value, self.text_of(value))?;
+        } else {
+            // A refused admission or draft ends as it does on Enter.
+            self.commit(cx)?;
+        }
+        if !self.field.editing() {
+            cx.request_focus();
+            self.begin_hold(cx, up)?;
+        }
+        Ok(())
+    }
+    /// Steps a resting row's value by how far its press was dragged.
+    fn drag_value(&mut self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
+        let Some(delta) = self.field.drag_delta(point) else {
+            return Ok(());
+        };
+        self.drag_remainder += f64::from(delta) / 4.0;
+        let count = self.drag_remainder.trunc() as i64;
+        self.drag_remainder -= count as f64;
+        if count == 0 {
+            return Ok(());
+        }
+        let Ok(value) = self.raw_draft() else {
+            return Ok(());
+        };
+        if !self.source.begin(cx, self.revision)? {
+            return Ok(());
+        }
+        let value = self.advanced(cx, value, count);
+        self.field
+            .replace_value(cx, value, self.edit_text_of(value))?;
+        self.field.display_value(value, self.text_of(value))?;
+        self.source.preview(value)
     }
     fn width_hint(&self) -> String {
         // Without a fixed precision a value shows the decimals it has, and one
@@ -2245,14 +2241,10 @@ impl<T: Number> NumberEditor<T> {
                 .map(Number::decimals)
                 .max()
         });
-        let a = self.min.format(precision);
-        let b = self.max.format(precision);
+        let length = |bound: T| bound.format(precision).len();
+        let longest = length(self.min).max(length(self.max));
         // Full-range inputs use a practical fixed slot and clip longer values.
-        let fallback = if a.len().max(b.len()) > 16 {
-            "00000000".into()
-        } else {
-            "0".repeat(a.len().max(b.len()))
-        };
+        let fallback = "0".repeat(if longest > 16 { 8 } else { longest });
         self.field.hint(&fallback)
     }
     /// Whether an ordinary field shows its display text: unfocused, holding
@@ -2283,6 +2275,24 @@ impl<T: Number> NumberEditor<T> {
             )?;
         }
         Ok(())
+    }
+    fn cursor(&self, point: Point) -> Option<CursorIcon> {
+        if self.field.editing() || !self.field.editor.enabled() {
+            return None;
+        }
+        if self.field.at_rest() {
+            let icon = if self.field.editor.access.mode().is_read_only() {
+                CursorIcon::Text
+            } else {
+                CursorIcon::ResizeHorizontal
+            };
+            return self.field.local_value(point).then_some(icon);
+        }
+        Some(if self.field.local_button(point) {
+            CursorIcon::Default
+        } else {
+            CursorIcon::Text
+        })
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = self.field.editor.inspect();
@@ -2644,9 +2654,8 @@ macro_rules! number_shared {
             /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
             pub fn on_save(
                 mut self,
-                saved: impl FnMut(&mut EventContext, $ty) -> Result<(), RuntimeError> + 'static,
+                mut saved: impl FnMut(&mut EventContext, $ty) -> Result<(), RuntimeError> + 'static,
             ) -> Self {
-                let mut saved = saved;
                 self.0
                     .saved_report
                     .set(Box::new(move |cx, value: &$ty| saved(cx, *value)));
@@ -2667,21 +2676,7 @@ macro_rules! number_shared {
                 self.0.field.child_visible(key)
             }
             fn cursor(&self, point: Point) -> Option<CursorIcon> {
-                if self.0.field.editing() {
-                    return None;
-                }
-                if self.0.field.at_rest() {
-                    return (self.0.field.editor.enabled() && self.0.field.local_value(point))
-                        .then_some(if self.0.field.editor.access.mode().is_read_only() {
-                            CursorIcon::Text
-                        } else {
-                            CursorIcon::ResizeHorizontal
-                        });
-                }
-                if self.0.field.local_button(point) {
-                    return self.0.field.editor.enabled().then_some(CursorIcon::Default);
-                }
-                self.0.field.editor.enabled().then_some(CursorIcon::Text)
+                self.0.cursor(point)
             }
             fn set_number(
                 &mut self,
@@ -2757,21 +2752,20 @@ macro_rules! number_shared {
                 transition: KeyTransition,
                 keys: &KeyboardState,
             ) -> Result<TextKeyOutcome, RuntimeError> {
-                if self.0.field.editing() {
-                    // The keys the row's editor leaves to it, answered in the
-                    // text phase so capture bindings never take them.
-                    let outcome = self
-                        .0
-                        .noting(|editor| editor.text_key(cx, input, transition, keys))?;
-                    return Ok(text_key_outcome(outcome));
-                }
                 if self.0.field.at_rest() {
                     return Ok(TextKeyOutcome::NotAnEditor);
                 }
+                let text_mode = self.0.field.editing();
                 let outcome = self
                     .0
                     .noting(|editor| editor.text_key(cx, input, transition, keys))?;
-                Ok(edited_text_key(outcome, cx, input, transition))
+                Ok(if text_mode {
+                    // The keys the row's editor leaves to it, answered in the
+                    // text phase so capture bindings never take them.
+                    text_key_outcome(outcome)
+                } else {
+                    edited_text_key(outcome, cx, input, transition)
+                })
             }
             fn keyboard_event(
                 &mut self,

@@ -345,10 +345,14 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return at..at;
         }
         let range = self.selection.get().byte_range();
+        self.real_offset(range.start)..self.real_offset(range.end)
+    }
+    /// An offset in the shown form of `self.text` as a byte offset of the text.
+    fn real_offset(&self, shown: usize) -> usize {
         if self.masked() {
-            revealed_offset(&self.text, range.start)..revealed_offset(&self.text, range.end)
+            revealed_offset(&self.text, shown)
         } else {
-            range
+            shown
         }
     }
     /// What preparing the text a user's edit would leave gave, or `None`
@@ -366,20 +370,25 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             Err(error) => Err(error),
         }
     }
-    /// Whether `text` fits this editor's byte and character rules, including
-    /// the expanded bullet count of a concealed editor.
-    fn check_bound(&self, text: &str) -> Result<(), TextEditError> {
-        check_text(text, self.multi)?;
-        if self.concealed
-            && text
-                .graphemes(true)
+    /// Whether `text` is within the byte limit, as is the row of dots a
+    /// concealed editor shows for it.
+    pub(super) fn within_limit(&self, text: &str) -> bool {
+        let limit = TextEditError::MAX_TEXT_BYTES;
+        let dots = || {
+            text.graphemes(true)
                 .count()
                 .saturating_mul(CONCEAL_DOT.len())
-                > crate::TextEditError::MAX_TEXT_BYTES
-        {
-            return Err(TextEditError::TooLarge);
+        };
+        text.len() <= limit && (!self.concealed || dots() <= limit)
+    }
+    /// Checks a bound value against this editor's byte and character rules.
+    fn check_bound(&self, text: &str) -> Result<(), TextEditError> {
+        check_text(text, self.multi)?;
+        if self.within_limit(text) {
+            Ok(())
+        } else {
+            Err(TextEditError::TooLarge)
         }
-        Ok(())
     }
     /// Whether a length limit is set.
     fn limited(&self) -> bool {
@@ -421,15 +430,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         let selection = self.selection.get();
         let insertion = self.selection.insertion();
-        let masked = self.masked();
-        let real = |offset| {
-            if masked {
-                revealed_offset(&self.text, offset)
-            } else {
-                offset
-            }
-        };
-        let (anchor, focus) = (real(selection.anchor_byte()), real(selection.focus_byte()));
+        let anchor = self.real_offset(selection.anchor_byte());
+        let focus = self.real_offset(selection.focus_byte());
         self.revealed = revealed;
         let layout = match self.layout_of(cx, &self.text) {
             Ok(layout) => layout,
@@ -722,8 +724,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.report.clear(cx)?;
             return Ok(false);
         }
-        if !self.accepts_edits() || self.text == self.observed {
-            self.report_session(if self.text == self.observed {
+        let unchanged = self.text == self.observed;
+        if unchanged || !self.accepts_edits() {
+            self.report_session(if unchanged {
                 EditorOutcome::Unchanged
             } else {
                 EditorOutcome::Refused
@@ -732,18 +735,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             // A read-only field keeps an unsaved draft, which is not saved, so
             // the save does not report success for it. (Its key handling
             // already refuses Enter while locked.)
-            return Ok(self.text == self.observed);
+            return Ok(unchanged);
         }
-        let normalized = match &self.normalizer {
-            Some(normalizer) => normalize_text(normalizer, self.text.clone(), self.multi),
-            None => Ok(self.text.clone()),
-        }
-        .and_then(|text| {
-            self.check_length(&cx.strings(), &text)
-                .map(|()| text)
-                .map_err(EntryError::from)
-        });
-        let text = match normalized {
+        let text = match self.normalized(&cx.strings()) {
             Ok(text) => text,
             Err(error) => return self.refuse(cx, error),
         };
@@ -773,12 +767,20 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         // cannot swallow the save; the first error is returned.
         let reported = self.report.clear(cx);
         let saved = if wrote {
-            let saved = self.observed.clone();
-            self.saved.saved(cx, &saved)
+            self.saved.saved(cx, &self.observed)
         } else {
             Ok(())
         };
         reported.and(saved).map(|()| true)
+    }
+    /// The draft as a save writes it: normalized and within the length limits.
+    fn normalized(&self, strings: &crate::UiStrings) -> Result<String, EntryError> {
+        let text = match &self.normalizer {
+            Some(normalizer) => normalize_text(normalizer, self.text.clone(), self.multi)?,
+            None => self.text.clone(),
+        };
+        self.check_length(strings, &text)?;
+        Ok(text)
     }
     /// Discards a draft, restoring the bound text.
     pub(super) fn discard(&mut self) {
@@ -798,8 +800,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// entering it starts from the bound text. Becoming read-only or disabled
     /// cancels a composition and a drag, as those states already refuse edits.
     pub(super) fn adopt(&mut self, next: Self) -> Option<Invalidation> {
-        let next_drafting =
-            next.normalizer.is_some() || next.limited() || next.reports.has_session();
+        let next_drafting = next.drafting();
         let rebound = adopt_source(&mut self.value, next.value);
         if rebound {
             self.initialized = false;

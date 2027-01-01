@@ -144,6 +144,8 @@ impl FormSummary {
     }
 }
 
+/// A registered field, which the form and the field's handles share.
+#[derive(Clone)]
 struct Entry {
     key: String,
     status: Signal<FieldStatus>,
@@ -262,21 +264,16 @@ impl FormFields {
         if entries.iter().any(|entry| entry.key == key) {
             return Err(RuntimeError::DuplicateKey(key));
         }
-        let status = self.0.summary.sibling(FieldStatus::Normal);
-        let control = Rc::new(RefCell::new(None));
-        let modified = Rc::new(Cell::new(false));
-        entries.push(Entry {
-            key: key.clone(),
-            status: status.clone(),
-            modified: modified.clone(),
-            control: control.clone(),
-        });
+        let entry = Entry {
+            key,
+            status: self.0.summary.sibling(FieldStatus::Normal),
+            modified: Rc::new(Cell::new(false)),
+            control: Rc::new(RefCell::new(None)),
+        };
+        entries.push(entry.clone());
         Ok(FieldHandle {
             form: self.0.clone(),
-            key,
-            status,
-            modified,
-            control,
+            entry,
         })
     }
     /// The current counts and first error, updated by every handle write.
@@ -433,10 +430,7 @@ impl FormFields {
 #[must_use]
 pub struct FieldHandle {
     form: Rc<FormInner>,
-    key: String,
-    status: Signal<FieldStatus>,
-    modified: Rc<Cell<bool>>,
-    control: Rc<RefCell<Option<WidgetId>>>,
+    entry: Entry,
 }
 
 /// Shows the key, not the status: formatting must not read a signal inside a
@@ -444,7 +438,7 @@ pub struct FieldHandle {
 impl std::fmt::Debug for FieldHandle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FieldHandle")
-            .field("key", &self.key)
+            .field("key", &self.entry.key)
             .finish_non_exhaustive()
     }
 }
@@ -452,7 +446,7 @@ impl FieldHandle {
     /// The key this field was registered under.
     #[must_use]
     pub fn key(&self) -> &str {
-        &self.key
+        &self.entry.key
     }
     /// Publishes a status and brings the form's summary up to date. An equal
     /// status changes nothing; [`Self::set_changed`] reports whether it changed.
@@ -470,7 +464,7 @@ impl FieldHandle {
     /// # Errors
     /// The errors of [`Self::set`].
     pub fn set_changed(&self, status: FieldStatus) -> Result<bool, RuntimeError> {
-        let changed = self.status.set_changed(status)?;
+        let changed = self.entry.status.set_changed(status)?;
         if changed {
             self.form.refresh()?;
         }
@@ -490,7 +484,7 @@ impl FieldHandle {
     /// Same as [`FieldHandle::set`]; on a refused summary write the state is
     /// recorded and the summary catches up with the next successful write.
     pub fn set_modified(&self, modified: bool) -> Result<bool, RuntimeError> {
-        if self.modified.replace(modified) == modified {
+        if self.entry.modified.replace(modified) == modified {
             return Ok(false);
         }
         self.form.refresh()?;
@@ -506,7 +500,7 @@ impl FieldHandle {
     /// A read-only binding of the status, for components other than [`Field`].
     #[must_use]
     pub fn status(&self) -> ReadSignal<FieldStatus> {
-        self.status.read_only()
+        self.entry.status.read_only()
     }
     /// Removes this field from its form, for a form that removes a repeatable
     /// row. The field no longer counts in the summary, which is brought up to
@@ -526,7 +520,7 @@ impl FieldHandle {
         let removed = {
             let mut entries = self.form.entries.borrow_mut();
             let before = entries.len();
-            entries.retain(|entry| !Rc::ptr_eq(&entry.control, &self.control));
+            entries.retain(|entry| !Rc::ptr_eq(&entry.control, &self.entry.control));
             entries.len() != before
         };
         if removed {
@@ -747,7 +741,7 @@ impl Field {
     pub fn form(mut self, handle: &FieldHandle) -> Self {
         self.status = FieldStatus::Normal;
         self.source = ValueSource::Bound(handle.status());
-        self.target = Some(handle.control.clone());
+        self.target = Some(handle.entry.control.clone());
         self
     }
     fn gap(cx: &MeasureContext<'_>) -> f32 {
@@ -800,6 +794,12 @@ impl Field {
             prepare(label, TextStyle::Body, 0.0)?,
             prepare(message, TextStyle::Caption, indent)?,
         ))
+    }
+    /// Forgets what the last arrangement placed: a field without space is not
+    /// painted, so nothing else clears what painting reports.
+    fn place_nothing(&self) {
+        *self.prepared.borrow_mut() = Prepared::default();
+        self.painted.set(false);
     }
     fn block(text: &Option<TextLayout>, gap: f32) -> f32 {
         text.as_ref().map_or(0.0, |text| text.size().height() + gap)
@@ -913,17 +913,14 @@ impl Component for Field {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if cx.is_empty() {
-            // A zero-size field is not painted, so clear what painting reports.
-            *self.prepared.borrow_mut() = Prepared::default();
-            self.painted.set(false);
+            self.place_nothing();
             return Ok(());
         }
         if cx.len() != 1 {
             return Err(LayoutError::InvalidChild.into());
         }
         if cx.measurement().presence(0)? == Presence::Hidden {
-            *self.prepared.borrow_mut() = Prepared::default();
-            self.painted.set(false);
+            self.place_nothing();
             return cx.place(0, Rect::from_size(Size::ZERO));
         }
         let (label, message) = self.texts(cx.measurement(), Some(size.width()))?;

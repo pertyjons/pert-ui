@@ -2,6 +2,7 @@
 use super::{
     editor::{Editor, check_text},
     keys::edited_text_key,
+    selecting::inspected,
 };
 use crate::shared::caption::offered_width;
 use crate::shared::{
@@ -66,15 +67,10 @@ struct Core<P> {
 }
 
 impl<P: Copy + PartialEq> Core<P> {
-    /// Invalidates the editor and, when given, its owner (the logical parent).
-    fn invalidate(&self, editor: Invalidation, owner: Option<Invalidation>) {
+    /// Invalidates the editor and its owner (the logical parent).
+    fn invalidate(&self, editor: Invalidation, owner: Invalidation) {
         self.node.invalidate(editor);
-        if let Some(kind) = owner {
-            self.node.invalidate_parent(kind);
-        }
-    }
-    fn check_runtime(&self, cx: &EventContext) -> Result<(), RuntimeError> {
-        self.node.check_runtime(cx)
+        self.node.invalidate_parent(owner);
     }
     fn clear(&mut self) {
         let editor = &mut self.editor;
@@ -136,7 +132,7 @@ impl<P: Copy + PartialEq> Shared<P> {
             core.node.release_capture();
             core.clear();
             self.publish(core);
-            core.invalidate(Invalidation::Paint, Some(Invalidation::Layout));
+            core.invalidate(Invalidation::Paint, Invalidation::Layout);
         }
     }
     /// Makes the active session in `core` read-only or editable again,
@@ -154,20 +150,22 @@ impl<P: Copy + PartialEq> Shared<P> {
             core.node.release_capture();
         }
         self.publish(core);
-        core.invalidate(Invalidation::Paint, Some(Invalidation::Paint));
+        core.invalidate(Invalidation::Paint, Invalidation::Paint);
     }
     /// Applies what arrived while `core` was borrowed: an `end`, which wins
     /// over a recorded lock, or else the last recorded lock of the session
-    /// still active.
-    fn settle(&self, core: &mut Core<P>) {
+    /// still active. Returns whether it ended the session.
+    fn settle(&self, core: &mut Core<P>) -> bool {
         let lock = self.lock_requested.take();
-        if self.end_requested.take() {
+        let ended = self.end_requested.take();
+        if ended {
             self.end_in(core);
         } else if let Some((session, read_only)) = lock
             && session == self.session.get()
         {
             self.apply_lock(core, read_only);
         }
+        ended
     }
 }
 
@@ -265,18 +263,15 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
         read_only: bool,
     ) -> Result<(), RuntimeError> {
         let mut core = self.core()?;
-        core.check_runtime(cx)?;
+        core.node.check_runtime(cx)?;
         check_text(text, false)?;
         let len = text.len();
         let (anchor, focus) = match selection {
             DraftSelection::All => (0, len),
             DraftSelection::End => (len, len),
             DraftSelection::Range(range) => {
-                if range.start > range.end
-                    || range.end > len
-                    || !text.is_char_boundary(range.start)
-                    || !text.is_char_boundary(range.end)
-                {
+                // Unordered, out of bounds or inside a character.
+                if text.get(range.clone()).is_none() {
                     return Err(TextEditError::InvalidSelection {
                         anchor_byte: range.start,
                         focus_byte: range.end,
@@ -309,7 +304,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
             .set(self.shared.session.get().wrapping_add(1));
         self.shared.publish(&core);
         if core.node.upgrade().is_some() {
-            core.invalidate(Invalidation::Layout, Some(Invalidation::Layout));
+            core.invalidate(Invalidation::Layout, Invalidation::Layout);
         } else {
             // A hidden editor that has never been shown has not recorded its
             // node yet; `cx` is the owner's, which shows it from here.
@@ -384,7 +379,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
         payload: Option<P>,
     ) -> Result<bool, RuntimeError> {
         let mut core = self.core()?;
-        core.check_runtime(cx)?;
+        core.node.check_runtime(cx)?;
         if !core.editor.active {
             return Ok(false);
         }
@@ -398,7 +393,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
             core.editor.cancel_composition();
         }
         self.shared.publish(&core);
-        core.invalidate(Invalidation::Paint, Some(Invalidation::Paint));
+        core.invalidate(Invalidation::Paint, Invalidation::Paint);
         Ok(replaced)
     }
 
@@ -862,25 +857,24 @@ impl<P: Copy + PartialEq + 'static> DraftEditor<P> {
         operation: impl FnOnce(&mut Editor<Option<P>>, &mut EventContext) -> Result<R, RuntimeError>,
     ) -> Result<R, RuntimeError> {
         let mut core = self.shared.core.borrow_mut();
-        let before = (core.editor.text.clone(), core.editor.payload);
+        let before = core.editor.text.clone();
+        let payload_before = core.editor.payload;
         // The state the operation ran under decides whether it was an edit,
         // so a lock requested during it does not hide the edit it made.
         let ran_read_only = core.editor.access.mode().is_read_only();
         let result = operation(&mut core.editor, cx);
         self.shared.publish(&core);
-        if self.shared.end_requested.get() {
-            self.shared.settle(&mut core);
-            return result;
-        }
         // A lock requested meanwhile applies before `on_edit`, so calls that
         // callback makes supersede it.
-        self.shared.settle(&mut core);
+        let ended = self.shared.settle(&mut core);
         let result = result?;
-        let changed = before.0 != core.editor.text || before.1 != core.editor.payload;
-        if !changed || ran_read_only {
+        if ended || ran_read_only {
             return Ok(result);
         }
-        core.invalidate(Invalidation::Paint, Some(Invalidation::Paint));
+        if before == core.editor.text && payload_before == core.editor.payload {
+            return Ok(result);
+        }
+        core.invalidate(Invalidation::Paint, Invalidation::Paint);
         let (text, payload) = (core.editor.text.clone(), core.editor.payload);
         drop(core);
         self.shared
@@ -1057,10 +1051,10 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
         }
         let core = self.shared.core.borrow();
         let editor = &core.editor;
-        let selection = editor.selection.get();
+        let read_only = editor.access.mode().is_read_only();
         for (name, value) in [
             ("active", editor.active),
-            ("read_only", editor.access.mode().is_read_only()),
+            ("read_only", read_only),
             ("composing", editor.preedit.is_some()),
             ("payload_present", editor.payload.is_some()),
         ] {
@@ -1069,7 +1063,7 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
         d.properties
             .insert("text".into(), InspectValue::Text(editor.text.clone()));
         d.properties
-            .insert("selection".into(), super::selecting::inspected(selection));
+            .insert("selection".into(), inspected(editor.selection.get()));
         d.properties.insert(
             "typography".into(),
             InspectValue::Text(format!("{:?}", editor.style)),
@@ -1079,10 +1073,8 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
             d.semantics = Some(
                 Semantics::new(SemanticRole::TextInput)
                     .value(SemanticValue::Text(editor.text.clone()))
-                    .read_only(editor.access.mode().is_read_only())
-                    .enabled_actions(
-                        (!editor.access.mode().is_read_only()).then_some(SemanticAction::SetValue),
-                    ),
+                    .read_only(read_only)
+                    .enabled_actions((!read_only).then_some(SemanticAction::SetValue)),
             );
         }
         d
@@ -1160,8 +1152,8 @@ impl<P: Copy + PartialEq + 'static> DraftSlot<P> {
         cx.invalidate(Invalidation::Layout);
         Ok(())
     }
-    /// Ends the session; `refocus` returns focus to the owner, as Enter and
-    /// Escape do, but not a departure of focus.
+    /// Ends the session. With `cx` focus returns to the owner, as on Enter and
+    /// Escape; a departure of focus ends it without.
     pub(crate) fn end(&self, cx: Option<&mut EventContext>) {
         self.draft.end();
         if let Some(cx) = cx {

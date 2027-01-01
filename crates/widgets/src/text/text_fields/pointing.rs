@@ -8,6 +8,7 @@ use super::{
 };
 use crate::shared::{keys::plain_or_shift, support::centered, thumb_drag::ThumbInput};
 use crate::*;
+use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 impl<M: Copy + Default + PartialEq> Editor<M> {
@@ -140,10 +141,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         e: KeyEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled() {
-            return Ok(InputOutcome::Ignored);
-        }
-        if !e.transition.is_down() {
+        if !self.enabled() || !e.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(outcome) = self.session_key(cx, e)? {
@@ -151,37 +149,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         let m = cx.modifiers();
         let command = command_modifier(m);
-        let word = word_modifier(m);
         if e.code == KeyCode::Escape {
-            if self.thumb.end(cx, self.shown_bar()?) {
-                return Ok(InputOutcome::Handled);
-            }
-            if self.preedit.is_none()
-                && !self.dragging
-                && self.selection.get().byte_range().is_empty()
-            {
-                if !self.dirty() && self.rejection.is_none() {
-                    // A refusal whose draft an application write discarded
-                    // ends here; Escape still bubbles to the owner.
-                    self.report.clear(cx)?;
-                    return Ok(InputOutcome::Ignored);
-                }
-                self.discard();
-                self.changed(cx);
-                self.report.clear(cx)?;
-                return Ok(InputOutcome::Handled);
-            }
-            if self.preedit.is_some() {
-                self.cancel_composition();
-            } else {
-                let caret = self.selection.get().focus_byte();
-                let layout = self.layout(cx)?;
-                self.select(&layout, caret, caret);
-            }
-            self.dragging = false;
-            cx.release_pointer();
-            self.changed(cx);
-            return Ok(InputOutcome::Handled);
+            return self.escape(cx);
         }
         if self.preedit.is_some() {
             return Ok(InputOutcome::Handled);
@@ -252,62 +221,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         match e.code {
             KeyCode::Backspace | KeyCode::Delete => {
-                let line_delete = cfg!(target_os = "macos") && command;
                 let mut range = self.real_range();
                 if range.is_empty() {
-                    // Word and line boundaries of concealed text are secret, so
-                    // modified deletion takes everything before or after the caret.
-                    if self.concealed && (word || line_delete) {
-                        if e.code == KeyCode::Backspace {
-                            range.start = 0;
-                        } else {
-                            range.end = self.text.len();
-                        }
-                    } else if line_delete {
-                        let sel = self.selection.get();
-                        let a = sel
-                            .moved(
-                                &layout,
-                                TextMovement::LineStart,
-                                crate::SelectionExtension::Collapse,
-                            )
-                            .focus_byte();
-                        let b = sel
-                            .moved(
-                                &layout,
-                                TextMovement::LineEnd,
-                                crate::SelectionExtension::Collapse,
-                            )
-                            .focus_byte();
-                        let (line_start, line_end) = (a.min(b), a.max(b));
-                        if e.code == KeyCode::Backspace {
-                            range.start = line_start.min(range.start);
-                        } else {
-                            range.end = line_end.max(range.end);
-                        }
-                    } else if word {
-                        if e.code == KeyCode::Backspace {
-                            range.start = self.text[..range.start]
-                                .unicode_word_indices()
-                                .next_back()
-                                .map_or(0, |(i, _)| i);
-                        } else {
-                            range.end = self.text[range.end..]
-                                .unicode_word_indices()
-                                .next()
-                                .map_or(self.text.len(), |(i, w)| range.end + i + w.len());
-                        }
-                    } else if e.code == KeyCode::Backspace {
-                        range.start = self.text[..range.start]
-                            .grapheme_indices(true)
-                            .next_back()
-                            .map_or(0, |(i, _)| i);
-                    } else {
-                        range.end = self.text[range.end..]
-                            .graphemes(true)
-                            .next()
-                            .map_or(range.end, |s| range.end + s.len());
-                    }
+                    range = self.deletion(&layout, range.start, e.code == KeyCode::Backspace, m);
                 }
                 self.replace(cx, range, "", true)?;
             }
@@ -324,6 +240,119 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
+    }
+
+    /// Escape ends one thing: a scroll drag, a composition, a selection (with
+    /// the drag making it), or else the draft. With nothing to end it is left
+    /// to the owner.
+    fn escape(&mut self, cx: &mut EventContext) -> Result<InputOutcome, RuntimeError> {
+        if self.thumb.end(cx, self.shown_bar()?) {
+            return Ok(InputOutcome::Handled);
+        }
+        let selection = self.selection.get();
+        if self.preedit.is_none() && !self.dragging && selection.byte_range().is_empty() {
+            if !self.dirty() && self.rejection.is_none() {
+                // A refusal whose draft an application write discarded
+                // ends here; Escape still bubbles to the owner.
+                self.report.clear(cx)?;
+                return Ok(InputOutcome::Ignored);
+            }
+            self.discard();
+            self.changed(cx);
+            self.report.clear(cx)?;
+            return Ok(InputOutcome::Handled);
+        }
+        if self.preedit.is_some() {
+            self.cancel_composition();
+        } else {
+            let caret = selection.focus_byte();
+            let layout = self.layout(cx)?;
+            self.select(&layout, caret, caret);
+        }
+        self.dragging = false;
+        cx.release_pointer();
+        self.changed(cx);
+        Ok(InputOutcome::Handled)
+    }
+
+    /// What Backspace (`back`) or Delete removes at a `caret` without a
+    /// selection: a grapheme, or with a modifier a word or the rest of the line.
+    fn deletion(
+        &self,
+        layout: &TextLayout,
+        caret: usize,
+        back: bool,
+        m: Modifiers,
+    ) -> Range<usize> {
+        let (before, after) = self.text.split_at(caret);
+        let word = word_modifier(m);
+        let line = cfg!(target_os = "macos") && command_modifier(m);
+        // Word and line boundaries of concealed text are secret, so
+        // modified deletion takes everything before or after the caret.
+        if self.concealed && (word || line) {
+            return if back {
+                0..caret
+            } else {
+                caret..self.text.len()
+            };
+        }
+        if line {
+            let selection = self.selection.get();
+            let edge = |movement| {
+                selection
+                    .moved(layout, movement, SelectionExtension::Collapse)
+                    .focus_byte()
+            };
+            let (start, end) = (edge(TextMovement::LineStart), edge(TextMovement::LineEnd));
+            return if back {
+                start.min(end).min(caret)..caret
+            } else {
+                caret..start.max(end).max(caret)
+            };
+        }
+        if back {
+            let start = if word {
+                before.unicode_word_indices().next_back()
+            } else {
+                before.grapheme_indices(true).next_back()
+            };
+            return start.map_or(0, |(start, _)| start)..caret;
+        }
+        let length = if word {
+            after
+                .unicode_word_indices()
+                .next()
+                .map_or(after.len(), |(start, word)| start + word.len())
+        } else {
+            after.graphemes(true).next().map_or(0, str::len)
+        };
+        caret..caret + length
+    }
+
+    /// Scrolls by a wheel's `delta`; at the end of the range it is left to an
+    /// ancestor.
+    fn wheel(&self, cx: &mut EventContext, delta: Point) -> InputOutcome {
+        // The range the last arrangement or paint stored with its layout,
+        // the one caret reveal clamps to.
+        let range = self.prepared.borrow().as_ref().map(|p| {
+            let below = p.layout.size().height() - p.inner.height();
+            [p.horizontal.max_scroll, below.max(0.0)]
+        });
+        let Some([max_x, max_y]) = range else {
+            return InputOutcome::Ignored;
+        };
+        let old = self.scroll.get();
+        let next = [
+            (old[0] + delta.x()).clamp(0.0, max_x),
+            (old[1] + delta.y()).clamp(0.0, max_y),
+        ];
+        if next == old {
+            return InputOutcome::Ignored;
+        }
+        self.scroll.set(next);
+        self.reveal.set(false);
+        cx.invalidate(Invalidation::Paint);
+        InputOutcome::Handled
     }
 
     pub(crate) fn pointer(
@@ -359,50 +388,36 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             }
             return Ok(InputOutcome::Handled);
         }
-        if e.kind() == PointerKind::Press(PointerButton::Secondary) {
-            // Right-clicking keeps the caret and any selection exactly as they are,
-            // so the menu acts on what the field already shows as selected.
-            let local = cx.to_local(e.position());
-            return self.open_menu(cx, local);
-        }
-        if let PointerKind::Scroll(delta) = e.kind() {
-            // The range the last arrangement or paint stored with its layout,
-            // the one caret reveal clamps to.
-            let Some((height, viewport, max_x)) = self.prepared.borrow().as_ref().map(|p| {
-                (
-                    p.layout.size().height(),
-                    p.inner.height(),
-                    p.horizontal.max_scroll,
-                )
-            }) else {
-                return Ok(InputOutcome::Ignored);
-            };
-            let old = self.scroll.get();
-            let next = [
-                (old[0] + delta.x()).clamp(0.0, max_x),
-                (old[1] + delta.y()).clamp(0.0, (height - viewport).max(0.0)),
-            ];
-            if next == old {
-                return Ok(InputOutcome::Ignored);
+        match e.kind() {
+            PointerKind::Press(PointerButton::Secondary) => {
+                // Right-clicking keeps the caret and any selection exactly as they
+                // are, so the menu acts on what the field already shows as selected.
+                let local = cx.to_local(e.position());
+                self.open_menu(cx, local)
             }
-            self.scroll.set(next);
-            self.reveal.set(false);
-            cx.invalidate(Invalidation::Paint);
-            return Ok(InputOutcome::Handled);
+            PointerKind::Scroll(delta) => Ok(self.wheel(cx, delta)),
+            PointerKind::Release(PointerButton::Primary) => {
+                self.dragging = false;
+                cx.release_pointer();
+                Ok(InputOutcome::Handled)
+            }
+            PointerKind::Press(PointerButton::Primary) => {
+                self.cancel_composition();
+                self.select_at(cx, e, true)
+            }
+            PointerKind::Move if self.dragging => self.select_at(cx, e, false),
+            _ => Ok(InputOutcome::Ignored),
         }
-        if e.kind() == PointerKind::Release(PointerButton::Primary) {
-            self.dragging = false;
-            cx.release_pointer();
-            return Ok(InputOutcome::Handled);
-        }
-        if !matches!(e.kind(), PointerKind::Press(PointerButton::Primary))
-            && !(e.kind() == PointerKind::Move && self.dragging)
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        if e.kind() == PointerKind::Press(PointerButton::Primary) {
-            self.cancel_composition();
-        }
+    }
+
+    /// Selects at the pointer: a press starts a selection and its drag, and a
+    /// drag extends it.
+    fn select_at(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+        press: bool,
+    ) -> Result<InputOutcome, RuntimeError> {
         let layout = self.layout(cx)?;
         let origin = self
             .prepared
@@ -410,17 +425,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             .as_ref()
             .map_or([0.0; 2], |p| p.origin);
         // Local, then relative to the prepared text's own origin inside the field.
-        let local = Self::local(cx, e);
-        let point = local.offset(-origin[0], -origin[1])?;
-        if e.kind() == PointerKind::Press(PointerButton::Primary) {
-            let current = self.selection.get();
+        let point = Self::local(cx, e).offset(-origin[0], -origin[1])?;
+        let current = self.selection.get();
+        if press {
             let secret = self.concealed;
             let selected = self.presses.press(cx, e, &layout, point, current, secret);
             self.selection.set(selected);
             self.dragging = true;
             cx.capture_pointer()?;
         } else {
-            let current = self.selection.get();
             self.selection
                 .set(self.presses.drag(&layout, point, current));
         }
