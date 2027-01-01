@@ -129,8 +129,7 @@ impl DialogController {
         if self.status.get()? != DialogStatus::Idle || self.mount.closing.get() {
             return Err(RuntimeError::DialogBusy);
         }
-        self.status.set(DialogStatus::Open)?;
-        Ok(())
+        self.status.set(DialogStatus::Open)
     }
     /// Completes an open session with acceptance. Returns false if already closed.
     ///
@@ -182,11 +181,12 @@ impl DialogController {
 ///
 /// `anchor` occupies ordinary layout (typically an opener or an entire view).
 /// The dialog content appears centered in the window inside a rounded Surface
-/// panel with a PanelBorder outline, GroupPadding and scroll access. Window modality is default; [`Self::view_modal`] confines both
-/// presentation and blocking to this owner's allocated region. Tab stays within
-/// the focused modal chain, and scoped shortcuts cannot bubble into blocked
-/// ancestors. Nested dialogs are allowed; unrelated overlapping modal admission
-/// fails with `RuntimeError::ModalConflict` and a retained failure outcome.
+/// panel with a PanelBorder outline, GroupPadding and scroll access. Window
+/// modality is default; [`Self::view_modal`] confines both presentation and
+/// blocking to this owner's allocated region. Tab stays within the focused modal
+/// chain, and scoped shortcuts cannot bubble into blocked ancestors. Nested
+/// dialogs are allowed; unrelated overlapping modal admission fails with
+/// `RuntimeError::ModalConflict` and a retained failure outcome.
 ///
 /// Escape cancels by default; outside clicks never close or click through.
 /// Native focus loss resets input while leaving the session open. A natively
@@ -299,12 +299,11 @@ impl Dialog {
         if !self.owns() {
             return;
         }
-        if self.state.status.get().ok() == Some(DialogStatus::Open) {
+        if self.state.status.get() == Ok(DialogStatus::Open) {
+            let removed = DialogOutcome::Dismissed(SurfaceDismissal::OwnerRemoved);
             self.state
                 .status
-                .publish_lifecycle(DialogStatus::Finished(DialogOutcome::Dismissed(
-                    SurfaceDismissal::OwnerRemoved,
-                )));
+                .publish_lifecycle(DialogStatus::Finished(removed));
         }
         let mount = &self.state.mount;
         mount.owner.clear();
@@ -396,15 +395,16 @@ impl Component for Dialog {
         Ok(())
     }
     fn child_visible(&self, key: &str) -> bool {
+        if key != "dialog" {
+            return true;
+        }
+        if !self.shown {
+            return false;
+        }
         // A finished session stops blocking other windows at once; this window
         // may be hidden, or flushed after the one that asks.
-        key != "dialog"
-            || (self.shown
-                && !self
-                    .state
-                    .status
-                    .get()
-                    .is_ok_and(|status| status != DialogStatus::Open))
+        let status = self.state.status.get();
+        !status.is_ok_and(|status| status != DialogStatus::Open)
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "dialog").then_some(self.kind)
@@ -628,6 +628,42 @@ impl AlertDialog {
         self.dialog = self.dialog.application_modal();
         self
     }
+    /// The heading, message and buttons, from the texts this description holds.
+    fn confirmation(&mut self) -> Element {
+        let title = Label::new(std::mem::take(&mut self.title)).style(TextStyle::Heading);
+        let message = Label::new(std::mem::take(&mut self.message));
+        let cancel_label = self
+            .dialog
+            .state
+            .status
+            .ui_settings()
+            .library_text(self.cancel_label.take(), crate::StringRole::DialogCancel);
+        let controller = self.dialog.state.clone();
+        let cancel = Button::new(cancel_label, move |_| controller.cancel().map(|_| ()));
+        let controller = self.dialog.state.clone();
+        let accept = Button::new(std::mem::take(&mut self.accept_label), move |_| {
+            controller.accept().map(|_| ())
+        });
+        // The buttons end at the trailing edge, as the file dialog's do.
+        let actions = Row::new([
+            Element::new("cancel", cancel)
+                .structural()
+                .expose_part("cancel"),
+            Element::new("accept", accept)
+                .structural()
+                .expose_part("accept"),
+        ])
+        .justify(Justify::End);
+        Element::new(
+            "confirmation",
+            Column::new([
+                Element::new("title", title).structural(),
+                Element::new("message", message).structural(),
+                Element::new("actions", actions).structural(),
+            ])
+            .align(Align::Stretch),
+        )
+    }
 }
 impl Component for AlertDialog {
     /// Its own place in the layout is its content's.
@@ -646,44 +682,7 @@ impl Component for AlertDialog {
     }
     fn take_children(&mut self) -> Vec<Element> {
         if self.dialog.anchor.is_some() && self.dialog.content.is_none() {
-            let cancel = self.dialog.state.clone();
-            let accept = self.dialog.state.clone();
-            let title = std::mem::take(&mut self.title);
-            self.dialog.content = Some(Element::new(
-                "confirmation",
-                Column::new([
-                    Element::new("title", Label::new(title).style(TextStyle::Heading)).structural(),
-                    Element::new("message", Label::new(std::mem::take(&mut self.message)))
-                        .structural(),
-                    Element::new(
-                        "actions",
-                        Row::new([
-                            Element::new("cancel", {
-                                let text = self.dialog.state.status.ui_settings().library_text(
-                                    self.cancel_label.take(),
-                                    crate::StringRole::DialogCancel,
-                                );
-                                Button::new(text, move |_| cancel.cancel().map(|_| ()))
-                            })
-                            .structural()
-                            .expose_part("cancel"),
-                            Element::new(
-                                "accept",
-                                Button::new(std::mem::take(&mut self.accept_label), move |_| {
-                                    accept.accept().map(|_| ())
-                                }),
-                            )
-                            .structural()
-                            .expose_part("accept"),
-                        ])
-                        // The buttons end at the trailing edge, as the file
-                        // dialog's do.
-                        .justify(Justify::End),
-                    )
-                    .structural(),
-                ])
-                .align(Align::Stretch),
-            ));
+            self.dialog.content = Some(self.confirmation());
         }
         self.dialog.take_children()
     }

@@ -4,6 +4,7 @@ use crate::shared::{
     adopt::{SameSource, adopt},
     chrome::{PanelShadow, ShadowColor},
     handler_slot::{ColorHandler, HandlerSlot},
+    support::only_child_limits,
     surface::{
         HelpTimer, arrange_surface, help_label, help_panel, measure_anchor, measure_help,
         owned_content, place_anchor, place_help, scrolling, transient_panel,
@@ -14,14 +15,11 @@ use std::rc::Rc;
 mod drag;
 pub use drag::DragTooltip;
 
-fn children(anchor: Element, content: Element) -> Vec<Element> {
+/// The anchor and the surface that opens over it.
+fn parts(anchor: Element, panel: Container) -> Vec<Element> {
     vec![
         owned_content("anchor", anchor),
-        Element::new(
-            "popup",
-            transient_panel(scrolling("surface", content, MetricRole::ControlPaddingX)),
-        )
-        .structural(),
+        Element::new("popup", panel).structural(),
     ]
 }
 type DismissHandler =
@@ -80,6 +78,7 @@ pub struct Popover {
 }
 description_debug!(Popover);
 impl Popover {
+    /// A popover that is given its parts later, by [`Self::set_list_content`].
     pub(crate) fn empty(open: Signal<bool>) -> Self {
         Self {
             children: Vec::new(),
@@ -90,15 +89,10 @@ impl Popover {
             on_dismiss: None,
         }
     }
+    /// Shows `content`, a list that scrolls its own rows.
     pub(crate) fn set_list_content(&mut self, anchor: Element, content: Element) {
-        self.children = vec![
-            owned_content("anchor", anchor),
-            Element::new(
-                "popup",
-                transient_panel(content).padding(MetricRole::ControlPaddingX),
-            )
-            .structural(),
-        ];
+        let panel = transient_panel(content).padding(MetricRole::ControlPaddingX);
+        self.children = parts(anchor, panel);
     }
 
     /// Creates a surface; an anchor Button may set the supplied signal to open it.
@@ -108,14 +102,10 @@ impl Popover {
     /// [`ColorPicker::into_popover`] retains its controller and initial parts;
     /// changing between these ownership modes requires a new element key.
     pub fn new(open: impl Into<Signal<bool>>, anchor: Element, content: Element) -> Self {
-        let open: Signal<bool> = open.into();
+        let panel = transient_panel(scrolling("surface", content, MetricRole::ControlPaddingX));
         Self {
-            children: children(anchor, content),
-            open,
-            shown: false,
-            retain_parts: false,
-            picker_changed: None,
-            on_dismiss: None,
+            children: parts(anchor, panel),
+            ..Self::empty(open.into())
         }
     }
     /// Runs after the framework closed the surface, with the reason: Escape,
@@ -245,7 +235,7 @@ impl Component for Popover {
         measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         arrange_surface(cx, s)
@@ -302,7 +292,7 @@ impl Component for Popover {
 pub struct Tooltip {
     content: Option<(Element, Element)>,
     shadow: Option<PanelShadow>,
-    help_text: crate::shared::caption::Caption,
+    help_text: Caption,
     timer: HelpTimer,
 }
 description_debug!(Tooltip);
@@ -322,11 +312,11 @@ impl Tooltip {
     /// earlier text.
     pub fn new(anchor: Element, text: impl Into<TextSource>) -> Self {
         let text = text.into();
-        let help_text = crate::shared::caption::Caption::new(text.clone());
+        let help = Element::new("help", help_label(text.clone())).structural();
         Self {
-            content: Some((anchor, Element::new("help", help_label(text)).structural())),
+            content: Some((anchor, help)),
             shadow: None,
-            help_text,
+            help_text: Caption::new(text),
             timer: HelpTimer::default(),
         }
     }
@@ -424,7 +414,7 @@ impl Component for Tooltip {
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         // The wrapper is its anchor's size, so it keeps the anchor's limits.
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         if place_anchor(cx, s)? {
@@ -613,20 +603,16 @@ impl<K: Eq> PartTooltip<K> {
             self.anchor = anchor;
             cx.request_layout();
         }
-        let next = shown.map(text);
-        let changed = self.text != next;
-        self.text = next;
+        let text = shown.map(text);
+        let changed = adopt(&mut self.text, text);
         Ok(changed || !cx.children_adopted())
     }
     /// The current themed tooltip child with key `help`, absent while hidden.
     /// Declare its surface as [`SurfaceKind::Tooltip`] in the owner.
     #[must_use]
     pub fn panel(&self) -> Option<Element> {
-        Some(help_child(
-            "help",
-            self.text.as_ref()?.clone().into(),
-            self.shadow,
-        ))
+        let text = self.text.clone()?;
+        Some(help_child("help", text.into(), self.shadow))
     }
     /// Measures and places the panel at its visible child index using the
     /// theme width and window limits. Does nothing while hidden. After a

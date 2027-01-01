@@ -1,5 +1,5 @@
 //! A searchable overlay over the registered commands, built on [`QuickPick`].
-use crate::*;
+use crate::{overlays::quick_pick::best_first, *};
 use std::{cell::RefCell, rc::Rc};
 
 /// Scores and orders [`CommandEntry`] rows for a query: the palette's
@@ -65,7 +65,7 @@ impl CommandMatcher {
     /// any other, since invoking one reports why it did not run.
     #[must_use]
     pub fn rank(&self, query: &str, entries: &[CommandEntry]) -> Vec<usize> {
-        super::quick_pick::best_first(entries.iter().map(|entry| self.score(query, entry)))
+        best_first(entries.iter().map(|entry| self.score(query, entry)))
     }
     /// A case-insensitive subsequence match of `query` against `text`,
     /// ignoring whitespace in the query.
@@ -139,9 +139,8 @@ impl From<PickStatus> for CommandPaletteStatus {
 }
 
 /// How a palette describes a chosen command that did not run: the command's
-/// name and its invocation result, to presented text.
-/// The default reads the installed string table; an application's function
-/// ignores it.
+/// name and its invocation result, to presented text. The default reads the
+/// installed string table; an application's function ignores it.
 type OutcomeText =
     Rc<dyn Fn(&crate::UiStrings, &str, &Result<CommandOutcome, RuntimeError>) -> String>;
 
@@ -343,7 +342,7 @@ impl CommandPaletteController {
         &self,
         cx: &EventContext,
         item: &PickItem,
-        text: &OutcomeText,
+        text: OutcomeText,
     ) -> Result<PickChoice, RuntimeError> {
         let (id, name, context) = {
             let session = self.session.borrow();
@@ -359,14 +358,12 @@ impl CommandPaletteController {
         match cx.invoke_command(&id, context) {
             Ok(receipt) => {
                 self.last.set(Some(receipt.clone()))?;
-                let text = text.clone();
-                let table = strings.clone();
                 let pending =
                     PickPending::new(receipt.status_binding(), move |status| match status {
                         CommandStatus::Pending => None,
                         CommandStatus::Finished(Ok(CommandOutcome::Invoked))
                         | CommandStatus::Cancelled => Some(Ok(())),
-                        CommandStatus::Finished(result) => Some(Err(text(&table, &name, result))),
+                        CommandStatus::Finished(result) => Some(Err(text(&strings, &name, result))),
                     });
                 Ok(PickChoice::Pending(pending))
             }
@@ -381,25 +378,19 @@ impl CommandPaletteController {
 /// when listed.
 fn command_item(strings: &crate::UiStrings, index: usize, entry: &CommandEntry) -> PickItem {
     let shortcut = entry.shortcuts.first().map(ToString::to_string);
-    let mut detail = shortcut.clone().unwrap_or_default();
     let state = match &entry.enabled {
         Ok(true) => None,
         Ok(false) => Some(strings.text(crate::StringRole::CommandDisabled)),
         Err(_) => Some(strings.text(crate::StringRole::CommandUnavailable)),
     };
-    if let Some(state) = state {
-        if !detail.is_empty() {
-            detail.push_str(" · ");
-        }
-        detail.push_str(state);
-    }
+    let detail: Vec<&str> = shortcut.as_deref().into_iter().chain(state).collect();
     let mut item = PickItem::new(format!("command-{index}"), entry.name.clone())
         .disabled(entry.enabled != Ok(true));
     if let Some(icon) = &entry.icon {
         item = item.icon(icon.clone());
     }
     if !detail.is_empty() {
-        item = item.detail(detail);
+        item = item.detail(detail.join(" · "));
     }
     if let Some(shortcut) = shortcut {
         item = item.shortcut(shortcut);
@@ -537,7 +528,7 @@ impl CommandPalette {
         let (chooser, text) = (controller.clone(), outcome.clone());
         let inner = QuickPick::new(controller.pick.clone(), anchor, move |cx, item| {
             let text = text.borrow().clone();
-            chooser.choose(cx, item, &text)
+            chooser.choose(cx, item, text)
         })
         .default_name(crate::StringRole::PaletteName)
         .list_name(crate::StringRole::PaletteCommands)

@@ -219,36 +219,26 @@ impl PickMatcher {
         if needle.is_empty() {
             return Some(0);
         }
-        // Lowercased text with a word-start flag on the first character each
-        // original character produced.
-        let mut hay: Vec<(char, bool)> = Vec::with_capacity(text.len());
-        let mut previous: Option<char> = None;
-        for c in text.chars() {
-            let start = previous
-                .is_none_or(|p| !p.is_alphanumeric() || (p.is_lowercase() && c.is_uppercase()));
-            for (n, lower) in c.to_lowercase().enumerate() {
-                hay.push((lower, start && n == 0));
-            }
-            previous = Some(c);
-        }
+        let hay = lowercased_words(text);
         let mut score = 0u32;
         let mut next = 0;
         let mut last: Option<usize> = None;
         for (index, (c, start)) in hay.iter().enumerate() {
-            if next < needle.len() && *c == needle[next] {
-                score = score.saturating_add(MATCH);
-                if *start {
-                    score = score.saturating_add(WORD_START);
-                }
-                if index == 0 {
-                    score = score.saturating_add(TEXT_START);
-                }
-                if last.is_some_and(|last| last + 1 == index) {
-                    score = score.saturating_add(CONSECUTIVE);
-                }
-                last = Some(index);
-                next += 1;
+            if needle.get(next) != Some(c) {
+                continue;
             }
+            score = score.saturating_add(MATCH);
+            if *start {
+                score = score.saturating_add(WORD_START);
+            }
+            if index == 0 {
+                score = score.saturating_add(TEXT_START);
+            }
+            if last.is_some_and(|last| last + 1 == index) {
+                score = score.saturating_add(CONSECUTIVE);
+            }
+            last = Some(index);
+            next += 1;
         }
         if next < needle.len() {
             return None;
@@ -261,6 +251,21 @@ impl PickMatcher {
         }
         Some(score)
     }
+}
+/// `text` in lowercase, with a flag on the characters that start a word: the
+/// first that each original character at a word's start produced.
+fn lowercased_words(text: &str) -> Vec<(char, bool)> {
+    let mut words = Vec::with_capacity(text.len());
+    let mut previous: Option<char> = None;
+    for c in text.chars() {
+        let start =
+            previous.is_none_or(|p| !p.is_alphanumeric() || (p.is_lowercase() && c.is_uppercase()));
+        for (n, lower) in c.to_lowercase().enumerate() {
+            words.push((lower, start && n == 0));
+        }
+        previous = Some(c);
+    }
+    words
 }
 /// The first position in `hay` where `needle` occurs as one contiguous run,
 /// found with the Knuth–Morris–Pratt failure table so the work is linear in
@@ -544,8 +549,7 @@ impl QuickPickController {
         }))?;
         self.query.set(String::new())?;
         self.highlight.set(None)?;
-        self.phase.set(Phase::Open { message: None })?;
-        Ok(())
+        self.phase.set(Phase::Open { message: None })
     }
     /// Closes a presented picker, including one showing why a choice failed.
     /// Returns whether it was presented. While a choice is pending the picker
@@ -634,17 +638,16 @@ impl QuickPickController {
             return Ok(());
         }
         match choice {
-            PickChoice::Done => self.phase.set(Phase::Closed)?,
+            PickChoice::Done => self.phase.set(Phase::Closed),
             PickChoice::Pending(pending) => {
                 let choice = self.choices.get().wrapping_add(1);
                 self.choices.set(choice);
-                self.phase.set(Phase::Pending { choice, pending })?
+                self.phase.set(Phase::Pending { choice, pending })
             }
             PickChoice::Refused(message) => self.phase.set(Phase::Open {
                 message: Some(message),
-            })?,
-        };
-        Ok(())
+            }),
+        }
     }
 }
 
@@ -693,7 +696,7 @@ impl View {
 struct Shared {
     controller: QuickPickController,
     config: RefCell<Config>,
-    choose: Rc<RefCell<ChooseFn>>,
+    choose: RefCell<ChooseFn>,
     view: RefCell<View>,
     /// The highlighted item's position in the session, as the content's last
     /// successful update resolved it, for the result list's items, which
@@ -731,8 +734,7 @@ impl Shared {
         Ok(())
     }
     fn choose(&self, cx: &mut EventContext, index: usize) -> Result<(), RuntimeError> {
-        let choose = self.choose.clone();
-        self.controller.choose(cx, index, &choose)
+        self.controller.choose(cx, index, &self.choose)
     }
     fn on_key(&self, cx: &mut EventContext, key: SearchKey) -> Result<(), RuntimeError> {
         const PAGE: usize = QuickPick::VISIBLE_ROWS;
@@ -977,7 +979,7 @@ impl QuickPick {
                     width: Self::DEFAULT_WIDTH.get(),
                     modal: true,
                 }),
-                choose: Rc::new(RefCell::new(Box::new(choose))),
+                choose: RefCell::new(Box::new(choose)),
                 view: RefCell::new(View::default()),
                 highlighted: Cell::new(None),
             }),
@@ -1149,35 +1151,22 @@ impl Component for QuickPick {
         let Some(anchor) = self.anchor.take() else {
             return Vec::new();
         };
+        let content = PickContent {
+            shared: self.shared.clone(),
+            message: None,
+            list_serial: 0,
+        };
+        let frame = transient_panel_plain(Element::new("content", content).structural());
+        let panel = PickPanel {
+            shared: self.shared.clone(),
+            frame: Cell::new(None),
+            children: vec![Element::new("frame", frame).structural()],
+        };
         vec![
             owned_content("anchor", anchor),
-            Element::new(
-                "surface",
-                PickPanel {
-                    shared: self.shared.clone(),
-                    frame: Cell::new(None),
-                    children: vec![
-                        Element::new(
-                            "frame",
-                            transient_panel_plain(
-                                Element::new(
-                                    "content",
-                                    PickContent {
-                                        shared: self.shared.clone(),
-                                        message: None,
-                                        list_serial: 0,
-                                    },
-                                )
-                                .structural(),
-                            ),
-                        )
-                        .structural(),
-                    ],
-                },
-            )
             // `Self::searchable` decides whether content search reaches the
             // picker's own content; the anchor above is searched either way.
-            .with_searchable(self.searchable),
+            Element::new("surface", panel).with_searchable(self.searchable),
         ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -1217,16 +1206,21 @@ impl Component for QuickPick {
         Ok(())
     }
     fn child_visible(&self, key: &str) -> bool {
+        if key != "surface" {
+            return true;
+        }
+        if !self.shown || !self.shared.is_modal() {
+            return self.shown;
+        }
         // As a dialog: a closed modal picker stops blocking other windows
         // before its own window observes it, and so does one with a new
         // choice. Whether that failed is not asked here, since it runs
         // application code; a failure opens the picker again in its update.
-        let finished = || match self.shared.controller.phase.get() {
-            Ok(Phase::Closed) => true,
-            Ok(Phase::Pending { choice, .. }) => self.shown_choice != Some(choice),
-            _ => false,
-        };
-        key != "surface" || (self.shown && !(self.shared.is_modal() && finished()))
+        match self.shared.controller.phase.get() {
+            Ok(Phase::Closed) => false,
+            Ok(Phase::Pending { choice, .. }) => self.shown_choice == Some(choice),
+            _ => true,
+        }
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "surface").then(|| self.kind())
@@ -1329,7 +1323,7 @@ impl Component for PickPanel {
         if self.shared.is_modal() {
             Ok(window)
         } else {
-            Ok(fit(a, frame)?)
+            fit(a, frame)
         }
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -1454,19 +1448,25 @@ impl PickContent {
         }
         Ok(children)
     }
+    /// The place of the result list among `children` parts: the last one,
+    /// unless nothing matches.
+    fn list_index(&self, children: usize) -> Option<usize> {
+        if self.shared.view.borrow().ranked.is_empty() {
+            None
+        } else {
+            children.checked_sub(1)
+        }
+    }
     fn list_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
         let view = self.shared.view.borrow();
         let rows = view.ranked.len().min(QuickPick::VISIBLE_ROWS);
-        let icon = if view
-            .session
-            .as_ref()
-            .is_some_and(|session| session.has_icons)
-        {
+        let has_icons = view.session.as_ref().is_some_and(|s| s.has_icons);
+        drop(view);
+        let icon = if has_icons {
             cx.metric(MetricRole::IconSize)
         } else {
             0.0
         };
-        drop(view);
         let line = cx
             .text("Mg", None, TextStyle::Body)?
             .size()
@@ -1524,14 +1524,13 @@ impl Component for PickContent {
         let inner = (width - 2.0 * pad).max(0.0);
         let free = Constraints::new(Some(inner), None)?;
         let mut height = 2.0 * pad + gap * cx.len().saturating_sub(1) as f32;
-        let last = cx.len().saturating_sub(1);
+        let list = self.list_index(cx.len());
         for index in 0..cx.len() {
-            let child = if index == last && !self.shared.view.borrow().ranked.is_empty() {
+            height += if Some(index) == list {
                 self.list_height(cx)?
             } else {
                 cx.measure(index, free)?.height()
             };
-            height += child;
         }
         fit(a, Size::new(width, height)?)
     }
@@ -1541,10 +1540,9 @@ impl Component for PickContent {
         let inner = (size.width() - 2.0 * pad).max(0.0);
         let free = Constraints::new(Some(inner), None)?;
         let mut y = pad;
-        let last = cx.len().saturating_sub(1);
-        let has_list = !self.shared.view.borrow().ranked.is_empty();
+        let list = self.list_index(cx.len());
         for index in 0..cx.len() {
-            let height = if index == last && has_list {
+            let height = if Some(index) == list {
                 (size.height() - y - pad).max(0.0)
             } else {
                 cx.measure(index, free)?.height()
@@ -1717,8 +1715,8 @@ impl Component for PickRow {
         self.labels()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let highlight = cx.read_paint(&self.shared.controller.highlight)?;
         // The read invalidates this row whenever the highlight moves.
+        let highlight = cx.read_paint(&self.shared.controller.highlight)?;
         let highlighted =
             self.shared.view.borrow().effective(highlight.as_ref()) == Some(self.item);
         if highlighted != self.highlighted || self.labels_dirty {
@@ -1789,11 +1787,11 @@ impl Component for PickRow {
         )
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let size = p.size();
+        let row = Rect::from_size(p.size());
         if self.highlighted {
-            p.fill_rect(Rect::from_size(size), p.color(ColorRole::SelectionFocused));
+            p.fill_rect(row, p.color(ColorRole::SelectionFocused));
         } else if self.press.hovered() {
-            p.fill_rect(Rect::from_size(size), p.color(ColorRole::SurfaceHover));
+            p.fill_rect(row, p.color(ColorRole::SurfaceHover));
         }
         if let (Some(icon), Some(area)) = (&self.icon, self.icon_area.get()) {
             p.icon(icon.clone(), area, p.color(self.name_role()))?;

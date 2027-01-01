@@ -110,33 +110,31 @@ impl BarCore {
     /// enabled, and which menu is open while its title survives. Returns
     /// whether the titles changed.
     fn adopt(&self, next: &Self) -> bool {
+        self.adopt_capture(&next.capture);
         let mut titles = next.titles.take();
-        let changed = {
-            let current = self.titles.borrow();
-            for title in &mut titles {
-                if let Some(previous) = current.iter().find(|t| t.key == title.key) {
-                    title.available = previous.available;
-                    title.visible = previous.visible;
-                }
-            }
-            current.len() != titles.len()
-                || current
-                    .iter()
-                    .zip(&titles)
-                    .any(|(a, b)| a.key != b.key || a.menu != b.menu)
-        };
-        // The new menus act on the context of an engagement already under way.
-        next.capture.borrow_mut().clone_from(&self.capture.borrow());
-        let mut adopted = self.adopted.borrow_mut();
-        adopted.retain(|capture| capture.strong_count() > 0);
-        adopted.push(Rc::downgrade(&next.capture));
-        drop(adopted);
         // An open menu whose title is gone, or no longer opens a menu, stays
         // closed, including when a later description brings it back.
         self.menus
             .retain(|open| titles.iter().any(|title| title.menu && title.key == open));
-        *self.titles.borrow_mut() = titles;
+        let mut current = self.titles.borrow_mut();
+        for title in &mut titles {
+            if let Some(previous) = current.iter().find(|t| t.key == title.key) {
+                title.available = previous.available;
+                title.visible = previous.visible;
+            }
+        }
+        let before = current.iter().map(|title| (&title.key, title.menu));
+        let changed = !before.eq(titles.iter().map(|title| (&title.key, title.menu)));
+        *current = titles;
         changed
+    }
+    /// Lets the menus of a new description, which read `capture`, act on the
+    /// context of an engagement already under way and of every later one.
+    fn adopt_capture(&self, capture: &Capture) {
+        capture.borrow_mut().clone_from(&self.capture.borrow());
+        let mut adopted = self.adopted.borrow_mut();
+        adopted.retain(|capture| capture.strong_count() > 0);
+        adopted.push(Rc::downgrade(capture));
     }
     /// The available title `key` leads to from the one at `from`; with `menus`
     /// only titles that open a menu count.
@@ -357,12 +355,20 @@ impl Component for MenuTitle {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         let bounds = Rect::from_size(size);
+        let available = self.is_available();
         let fill = if self.shown {
             Some(ColorRole::Primary)
-        } else if (self.press.hovered() || self.press.pressed()) && self.is_available() {
+        } else if (self.press.hovered() || self.press.pressed()) && available {
             Some(ColorRole::SurfaceHover)
         } else {
             None
+        };
+        let label = if !available {
+            ColorRole::Muted
+        } else if self.shown {
+            ColorRole::OnPrimary
+        } else {
+            ColorRole::OnSurface
         };
         if let Some(fill) = fill {
             p.fill_shape(bounds, control_shape(p)?, p.color(fill))?;
@@ -370,17 +376,11 @@ impl Component for MenuTitle {
         if let Some(text) = self.text.borrow().as_ref() {
             text.paint(
                 p,
-                crate::Point::new(
+                Point::new(
                     p.metric(MetricRole::ControlPaddingX),
                     centered(size.height(), text.size().height()),
                 )?,
-                p.color(if !self.is_available() {
-                    ColorRole::Muted
-                } else if self.shown {
-                    ColorRole::OnPrimary
-                } else {
-                    ColorRole::OnSurface
-                }),
+                p.color(label),
             )?;
         }
         if self.press.focused() {
@@ -580,7 +580,7 @@ enum RowPart {
     Title,
     Trailing,
 }
-/// Phase-local indices of the bar's currently visible generated children.
+/// The bar's visible children by their index in one layout call.
 #[derive(Default)]
 struct BarLayout {
     row: Vec<(RowPart, usize)>,
@@ -603,30 +603,17 @@ impl MenuBar {
     /// level.
     pub fn new(ui: &impl crate::StateOwner, menus: Vec<MenuItem>) -> Result<Self, ChoiceError> {
         validate_menu(&menus)?;
-        let menus: Vec<_> = menus
-            .into_iter()
-            .filter(|item| !matches!(item.entry, MenuEntry::Separator))
-            .collect();
         let core = Rc::new(BarCore {
             menus: LevelState::holding(ui.signal(None)),
             keyboard: Cell::new(false),
             arming: Cell::new(false),
-            titles: RefCell::new(
-                menus
-                    .iter()
-                    .map(|item| TitleState {
-                        key: item.key.clone(),
-                        menu: matches!(item.entry, MenuEntry::Submenu(_)),
-                        available: false,
-                        visible: false,
-                    })
-                    .collect(),
-            ),
+            titles: RefCell::default(),
             capture: Rc::default(),
-            adopted: RefCell::new(Vec::new()),
+            adopted: RefCell::default(),
         });
         let state = Slot::new(core.clone());
         let opening = Rc::default();
+        let mut titles = Vec::new();
         let mut children = Vec::new();
         for item in menus {
             let (popup, action) = match item.entry {
@@ -638,6 +625,12 @@ impl MenuBar {
                 MenuEntry::Action(action) => (None, Some(action)),
                 MenuEntry::Separator => continue,
             };
+            titles.push(TitleState {
+                key: item.key.clone(),
+                menu: popup.is_some(),
+                available: false,
+                visible: false,
+            });
             let mut access = Access::default();
             access.enable(item.permission);
             let title_part = format!("title/{}", item.key);
@@ -661,6 +654,7 @@ impl MenuBar {
                 .expose_part(title_part),
             );
         }
+        core.titles.replace(titles);
         Ok(Self {
             children,
             leading: None,
@@ -731,7 +725,7 @@ impl MenuBar {
         self.trailing = Some(Element::new("trailing", Container::new(content)).structural());
         self
     }
-    /// Resolve stable generated keys to this callback's visible child indices.
+    /// Finds the visible parts by their keys, the row's in the order they stand.
     fn slots(&self, cx: &MeasureContext<'_>) -> Result<BarLayout, RuntimeError> {
         let mut slots = BarLayout::default();
         for index in 0..cx.len() {
@@ -829,19 +823,16 @@ impl Component for MenuBar {
         let core = self.state.get();
         let mut titles = core.titles.borrow_mut();
         self.focused = None;
-        self.titles = titles
-            .iter_mut()
-            .enumerate()
-            .map(|(index, title)| {
-                let key = format!("title/{}", title.key);
-                let child = cx.children().iter().find(|child| child.key() == key);
-                title.visible = child.is_some_and(ChildInfo::visible);
-                if title.visible && child.is_some_and(ChildInfo::focus_within) {
-                    self.focused = Some(index);
-                }
-                child.map(|child| child.id().clone())
-            })
-            .collect();
+        self.titles.clear();
+        for (index, title) in titles.iter_mut().enumerate() {
+            let key = format!("title/{}", title.key);
+            let child = cx.children().iter().find(|child| child.key() == key);
+            title.visible = child.is_some_and(ChildInfo::visible);
+            if title.visible && child.is_some_and(ChildInfo::focus_within) {
+                self.focused = Some(index);
+            }
+            self.titles.push(child.map(|child| child.id().clone()));
+        }
         drop(titles);
         if self.focused.is_some() {
             core.arming.set(false);
@@ -951,9 +942,9 @@ impl Component for MenuBar {
         let Some(key) = SetKey::of(&[Axis::Horizontal], keys, e) else {
             return Ok(InputOutcome::Ignored);
         };
-        let target = core.lead(key, current, false);
         if e.transition.is_down()
-            && let Some(title) = target.and_then(|index| self.title(index))
+            && let Some(target) = core.lead(key, current, false)
+            && let Some(title) = self.title(target)
         {
             cx.request_focus_for(title)?;
         }

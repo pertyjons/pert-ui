@@ -1,19 +1,19 @@
 //! Action menus: menu rows, button-anchored menus, context menus and the
-//! nested submenu levels they share with `MenuBar`. The rows are presented by
-//! the option list of [`crate::select`].
+//! nested submenu levels they share with `MenuBar`. An [`OptionList`] presents
+//! the rows of each level.
 
 use crate::*;
 use crate::{
     controls::choice::validate,
     overlays::option_list::{
-        Branch, ChainClose, ChangeHandler, HoverOpen, LevelState, Mark, MarkStyle, MenuAction,
-        MenuRows, OptionList, ReceiptSink, RowExtras, RowGeometry, SettingWrite, Shortcut,
-        Sideways, Slot, Submenus,
+        Branch, ChainClose, ChangeHandler, Chosen, HoverOpen, LevelState, LiveLabel, Mark,
+        MarkStyle, MenuAction, MenuRows, OptionList, ReceiptSink, RowExtras, RowGeometry,
+        SettingWrite, Shortcut, Sideways, Slot, Submenus,
     },
     shared::{
         adopt::{SameSource, adopt},
         support::{invalidation, rect},
-        surface::{measure_in_window, place_anchor},
+        surface::{measure_in_window, place_anchor, transient_panel},
     },
 };
 use std::cell::{Cell, RefCell};
@@ -204,9 +204,9 @@ impl MenuItem {
     /// Choosing it closes the menu and writes `value`, unless `selection` already
     /// equals it, in which case nothing is written; [`Self::on_change`] reports
     /// the write. Give each alternative its own row over the same `selection`;
-    /// separators around the group make it read as one. The dot follows `selection` without polling, and inspection reports
-    /// it as the row's checked state. `selection` must belong to the runtime that
-    /// mounts the menu.
+    /// separators around the group make it read as one. The dot follows
+    /// `selection` without polling, and inspection reports it as the row's checked
+    /// state. `selection` must belong to the runtime that mounts the menu.
     pub fn radio<T: Clone + PartialEq + 'static>(
         key: impl Into<String>,
         selection: impl Into<Signal<T>>,
@@ -447,15 +447,18 @@ impl MenuItem {
         self.permission = self.permission.and(enabled);
         self
     }
-    pub(crate) fn presented_content(&self) -> RichText {
-        self.caption.display().into_owned()
-    }
     /// Whether this action can ever be activated, used to decide whether a menu or
     /// branch can open at all. An eligible bound action counts, since its value
     /// is not known before the list evaluates; fixed denial and empty/all-disabled
     /// submenu structure still exclude it.
     pub(crate) fn may_enable(&self) -> bool {
         self.permission.fixed() != Some(false)
+    }
+    fn is_separator(&self) -> bool {
+        matches!(self.entry, MenuEntry::Separator)
+    }
+    fn is_submenu(&self) -> bool {
+        matches!(self.entry, MenuEntry::Submenu(_))
     }
 }
 
@@ -509,11 +512,12 @@ pub(crate) fn menu_panel<S>(
     chain: MenuChain,
 ) -> Result<Container, ChoiceError> {
     validate_menu(&items)?;
-    let branch = MenuBranch::new(like, items, chain, None)?;
-    Ok(
-        crate::shared::surface::transient_panel(Element::new("actions", branch).structural())
-            .padding(MetricRole::ControlPaddingX),
-    )
+    let level = MenuBranch::new(like, items, chain, None);
+    Ok(level_panel("actions", level))
+}
+/// The frame around one level of a menu, whose rows are keyed `key`.
+fn level_panel(key: &'static str, level: MenuBranch) -> Container {
+    transient_panel(Element::new(key, level).structural()).padding(MetricRole::ControlPaddingX)
 }
 
 /// Builds the popup element of a menu owned by a widget rather than by a consumer.
@@ -530,6 +534,19 @@ pub(crate) fn owned_menu(
     Ok(Element::new("menu", menu_panel(open, items, chain)?)
         .structural()
         .expose_part("clipboard"))
+}
+
+/// The popover of a menu around `anchor`, shown while `open` is true.
+fn menu_popover(
+    open: &Signal<bool>,
+    anchor: Element,
+    items: Vec<MenuItem>,
+    chain: MenuChain,
+) -> Popover {
+    let level = MenuBranch::new(open, items, chain, None);
+    let mut popover = Popover::empty(open.clone());
+    popover.set_list_content(anchor, Element::new("actions", level).structural());
+    popover
 }
 
 type Opener = Rc<dyn Fn(&EventContext) -> Result<(), RuntimeError>>;
@@ -815,11 +832,8 @@ impl Menu {
             })
         };
         let anchor = trigger(opener, items.iter().any(MenuItem::may_enable));
-        let branch = MenuBranch::new(&open, items, chain.clone(), None)?;
-        let mut popover = Popover::empty(open.clone());
-        popover.set_list_content(anchor, Element::new("actions", branch).structural());
         Ok(Self {
-            popover,
+            popover: menu_popover(&open, anchor, items, chain.clone()),
             surface,
             open,
             external_open: true,
@@ -898,13 +912,9 @@ fn menu_details(mut details: ComponentDetails) -> ComponentDetails {
 /// Rejects empty or duplicate keys among the rows of every level; separators
 /// have no key and are skipped.
 pub(crate) fn validate_menu(items: &[MenuItem]) -> Result<(), ChoiceError> {
-    let rows = || {
-        items
-            .iter()
-            .filter(|item| !matches!(item.entry, MenuEntry::Separator))
-    };
+    let rows = || items.iter().filter(|item| !item.is_separator());
     let choices: Vec<_> = rows()
-        .map(|i| Choice::new(i.key.clone(), i.caption.text()))
+        .map(|item| Choice::new(item.key.clone(), item.caption.text()))
         .collect();
     validate(&choices)?;
     for item in rows() {
@@ -930,150 +940,89 @@ struct MenuBranch {
 }
 impl MenuBranch {
     /// Takes a signal rather than a `Runtime`, so a built-in widget that only
-    /// receives a binding can own a menu with the same machinery.
+    /// receives a binding can own a menu with the same machinery. `parent` is
+    /// the level that opens this one.
     fn new<S>(
         like: &Signal<S>,
         items: Vec<MenuItem>,
         chain: MenuChain,
         parent: Option<Submenus>,
-    ) -> Result<Self, ChoiceError> {
+    ) -> Self {
         let submenus = Submenus::new(
             LevelState::new(like),
             items
                 .iter()
-                .filter(|item| matches!(item.entry, MenuEntry::Submenu(_)))
+                .filter(|item| item.is_submenu())
                 .map(|item| Branch {
                     key: item.key.clone(),
                     permission: item.permission.clone(),
                 }),
         );
-        // Separators become bands before rows; leading, trailing and repeated
-        // separators collapse.
-        let mut rows = Vec::new();
-        let mut separators = Vec::new();
-        let mut pending = false;
-        for item in items {
-            if matches!(item.entry, MenuEntry::Separator) {
-                pending = !rows.is_empty();
-                continue;
-            }
-            if std::mem::take(&mut pending) {
-                separators.push(rows.len());
-            }
-            rows.push(item);
-        }
-        let mut children = Vec::new();
+        let (rows, separators) = split_separators(items);
+        let keys: Vec<String> = rows.iter().map(|row| row.key.clone()).collect();
+        let has_icons = rows.iter().any(|row| row.caption.leading.is_some());
         let mut options = Vec::new();
-        let mut extras = Vec::new();
-        let mut leaves = Vec::new();
-        let keys: Vec<String> = rows.iter().map(|i| i.key.clone()).collect();
         let mut enablement = Vec::new();
         let mut labels = Vec::new();
-        let has_icons = rows.iter().any(|item| item.caption.leading.is_some());
-        for mut item in rows {
-            let submenu = matches!(item.entry, MenuEntry::Submenu(_));
-            let mut content = item.presented_content();
-            if submenu {
-                content = content.trailing_icon(Icon::ChevronRight);
+        let mut extras = Vec::new();
+        let mut leaves = Vec::new();
+        let mut panels = Vec::new();
+        for (index, row) in rows.into_iter().enumerate() {
+            options.push(row_option(&row));
+            let submenu = row.is_submenu();
+            let MenuItem {
+                key,
+                caption,
+                permission,
+                entry,
+                shortcut,
+                mark,
+            } = row;
+            if permission.fixed().is_none() {
+                enablement.push((index, permission.clone()));
             }
-            let choice = Choice::from_rich(item.key.clone(), content);
-            if item.permission.fixed().is_none() {
-                enablement.push((options.len(), item.permission.clone()));
-            }
-            if item.caption.source().is_bound() {
-                labels.push(crate::overlays::option_list::LiveLabel {
-                    index: options.len(),
-                    text: item.caption.source().clone(),
-                    leading: item.caption.leading.clone(),
+            if caption.source().is_bound() {
+                labels.push(LiveLabel {
+                    index,
+                    text: caption.source().clone(),
+                    leading: caption.leading.clone(),
                     submenu,
                     read: None,
                 });
             }
-            options.push(if item.may_enable() {
-                choice
-            } else {
-                choice.disabled()
-            });
             extras.push(RowExtras {
-                reserve_icon: has_icons && item.caption.leading.is_none(),
-                shortcut: item.shortcut.take(),
+                reserve_icon: has_icons && caption.leading.is_none(),
+                shortcut,
                 shown: None,
-                mark: item.mark.take(),
+                mark,
                 checked: false,
             });
-            match item.entry {
+            match entry {
                 MenuEntry::Separator => {}
-                MenuEntry::Action(action) => leaves.push((item.key, item.permission, action)),
-                MenuEntry::Submenu(nested) => children.push(
-                    Element::new(
-                        format!("submenu/{}", item.key),
-                        crate::shared::surface::transient_panel(
-                            Element::new(
-                                "branch",
-                                Self::new(like, nested, chain.clone(), Some(submenus.clone()))?,
-                            )
-                            .structural(),
-                        )
-                        .padding(MetricRole::ControlPaddingX),
-                    )
-                    .structural()
-                    .expose_part(format!("submenu/{}", item.key)),
-                ),
+                MenuEntry::Action(action) => leaves.push((key, permission, action)),
+                MenuEntry::Submenu(nested) => {
+                    let level = Self::new(like, nested, chain.clone(), Some(submenus.clone()));
+                    let part = format!("submenu/{key}");
+                    panels.push(
+                        Element::new(part.clone(), level_panel("branch", level))
+                            .structural()
+                            .expose_part(part),
+                    );
+                }
             }
         }
-        let chosen = submenus.clone();
-        let right = submenus.clone();
-        let hovered = submenus.clone();
-        let MenuChain {
-            close,
-            capture,
-            sideways,
-            opening,
-            keys: key_presses,
-        } = chain;
-        let close_left = close.clone();
-        let sideways_left = sideways.clone();
         let mut list = OptionList::with_separators(
             options.into(),
             None,
-            Box::new(move |key: &String, cx| {
-                if chosen.open(key)? {
-                    return Ok(());
-                }
-                // A bound action runs only while its binding allows it, so a
-                // stale list cannot run a grayed-out action.
-                if let Some((_, _, action)) = leaves
-                    .iter_mut()
-                    .find(|(leaf, permission, _)| leaf == key && permission.get() == Ok(true))
-                {
-                    close(cx)?;
-                    action.run(&capture, cx)?;
-                }
-                Ok(())
-            }),
+            on_choose(leaves, submenus.clone(), &chain),
             separators,
         );
-        list.on_right = Some(Box::new(move |key, _| {
-            if !right.open(key)?
-                && let Some(sideways) = &sideways
-            {
-                sideways(true)?;
-            }
-            Ok(())
-        }));
-        list.on_left = Some(Box::new(move |cx| {
-            if let Some(parent) = &parent {
-                parent.level().set_open(None)?;
-            } else if let Some(sideways) = &sideways_left {
-                sideways(false)?;
-            } else {
-                close_left(cx)?;
-            }
-            Ok(())
-        }));
+        list.on_right = Some(on_right(submenus.clone(), chain.sideways.clone()));
+        list.on_left = Some(on_left(parent, &chain));
+        let hovered = submenus.clone();
         list.hover = Some(HoverOpen {
-            opening,
-            keys: key_presses,
+            opening: chain.opening,
+            keys: chain.keys,
             rest: Box::new(move |key, _| hovered.rest_on(key)),
         });
         list.enablement = enablement;
@@ -1086,20 +1035,97 @@ impl MenuBranch {
             shortcut_text: RefCell::new(Vec::new()),
         });
         let geometry = list.geometry.clone();
-        children.insert(
-            0,
+        let mut children = vec![
             Element::new("items", list)
                 .structural()
                 .expose_part("items"),
-        );
-        Ok(Self {
+        ];
+        children.extend(panels);
+        Self {
             children,
             submenus,
             shown: None,
             keys,
             geometry,
-        })
+        }
     }
+}
+/// The rows among `items`, and the indices of those that a separator precedes.
+/// Leading, trailing and repeated separators collapse.
+fn split_separators(items: Vec<MenuItem>) -> (Vec<MenuItem>, Vec<usize>) {
+    let mut rows = Vec::new();
+    let mut separators = Vec::new();
+    let mut pending = false;
+    for item in items {
+        if item.is_separator() {
+            pending = !rows.is_empty();
+            continue;
+        }
+        if std::mem::take(&mut pending) {
+            separators.push(rows.len());
+        }
+        rows.push(item);
+    }
+    (rows, separators)
+}
+/// What the list shows for `row`. A bound label has its initial content until
+/// the list reads it.
+fn row_option(row: &MenuItem) -> Choice<String> {
+    let mut content = row.caption.display().into_owned();
+    if row.is_submenu() {
+        content = content.trailing_icon(Icon::ChevronRight);
+    }
+    let option = Choice::from_rich(row.key.clone(), content);
+    if row.may_enable() {
+        option
+    } else {
+        option.disabled()
+    }
+}
+/// Opens the chosen row's submenu, or closes the chain and runs its action.
+fn on_choose(
+    mut leaves: Vec<(String, crate::Permission, LeafAction)>,
+    submenus: Submenus,
+    chain: &MenuChain,
+) -> Chosen<String> {
+    let (close, capture) = (chain.close.clone(), chain.capture.clone());
+    Box::new(move |key, cx| {
+        if submenus.open(key)? {
+            return Ok(());
+        }
+        // A bound action runs only while its binding allows it, so a stale
+        // list cannot run a grayed-out action.
+        let leaf = leaves
+            .iter_mut()
+            .find(|(leaf, permission, _)| leaf == key && permission.get() == Ok(true));
+        if let Some((_, _, action)) = leaf {
+            close(cx)?;
+            action.run(&capture, cx)?;
+        }
+        Ok(())
+    })
+}
+/// Right opens the row's submenu, or else the next menu of a bar.
+fn on_right(submenus: Submenus, sideways: Option<Sideways>) -> Chosen<String> {
+    Box::new(move |key, _| {
+        if submenus.open(key)? {
+            return Ok(());
+        }
+        match &sideways {
+            Some(sideways) => sideways(true),
+            None => Ok(()),
+        }
+    })
+}
+/// Left closes this level's submenu panel, or from the root opens the previous
+/// menu of a bar or closes the chain.
+fn on_left(parent: Option<Submenus>, chain: &MenuChain) -> MenuAction {
+    let (close, sideways) = (chain.close.clone(), chain.sideways.clone());
+    Box::new(move |cx| match (&parent, &sideways) {
+        (Some(parent), _) => parent.level().set_open(None),
+        (None, Some(sideways)) => sideways(false),
+        (None, None) => close(cx),
+    })
 }
 impl Component for MenuBranch {
     fn take_children(&mut self) -> Vec<Element> {
@@ -1428,9 +1454,7 @@ impl ContextMenu {
         let open = ui.signal(false);
         let surface = Slot::new(open.clone());
         let chain = MenuChain::closing(&surface);
-        let branch = MenuBranch::new(&open, items, chain.clone(), None)?;
-        let mut popover = Popover::empty(open.clone());
-        popover.set_list_content(content, Element::new("actions", branch).structural());
+        let popover = menu_popover(&open, content, items, chain.clone());
         let link = OpenerLink {
             open,
             request: ui.signal(None),

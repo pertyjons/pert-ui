@@ -3,19 +3,20 @@ use crate::*;
 use crate::{
     ReceiptStatus,
     shared::{
-        adopt::adopt_source,
+        adopt::{adopt, adopt_source},
         axis::Axis,
+        caption::adorned_content,
         chrome::{LineAlign, control_frame, control_shape, focus_ring, paint_line},
         hover::{rested, resting_point, set_hovered},
         keys::{activation_key, wrapping_step},
         owner::{Owner, OwnerToken},
         press::Press,
         support::{invalidation, only_child_limits, rect},
-        surface::{POPUP_SHADOW, measure_anchor, measure_in_window, place_anchor},
+        surface::{POPUP_SHADOW, measure_anchor, measure_in_window, owned_content, place_anchor},
     },
 };
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, RefCell, RefMut},
     collections::VecDeque,
     rc::Rc,
     time::Duration,
@@ -81,22 +82,20 @@ impl Component for Banner {
         }
     }
     fn take_children(&mut self) -> Vec<Element> {
-        let panel = self.content.take().map(|content| {
-            let panel = Container::new(content)
-                .background_role(ColorRole::Surface)
-                .padding(MetricRole::GroupPadding);
-            Element::new("panel", panel).structural()
-        });
-        panel.into_iter().collect()
+        let Some(content) = self.content.take() else {
+            return Vec::new();
+        };
+        let panel = Container::new(content)
+            .background_role(ColorRole::Surface)
+            .padding(MetricRole::GroupPadding);
+        vec![Element::new("panel", panel).structural()]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.message.update_paint(cx)?;
-        self.shown = self
-            .visible
-            .as_ref()
-            .map(|s| cx.read(s))
-            .transpose()?
-            .unwrap_or(true);
+        self.shown = match &self.visible {
+            Some(visible) => cx.read(visible)?,
+            None => true,
+        };
         Ok(())
     }
     fn child_visible(&self, _: &str) -> bool {
@@ -110,9 +109,10 @@ impl Component for Banner {
 type ToastAction = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 /// One transient notification, optionally with a leading icon and a user action.
 ///
-/// Posted through [`ToastController::push`]. Each toast expires after five seconds of
-/// unpaused elapsed runtime time after first presentation. It can always be dismissed. Callbacks run only
-/// on explicit activation, after removal; failure propagates without replay.
+/// Posted through [`ToastController::push`]. Each toast expires after five
+/// seconds of unpaused elapsed runtime time after first presentation. It can
+/// always be dismissed. Callbacks run only on explicit activation, after removal;
+/// failure propagates without replay.
 ///
 /// The message and action label are [`TextSource`]s. The message draws rich
 /// text (including styled spans and icons) and any [`Self::leading_icon`] slot,
@@ -273,9 +273,10 @@ impl Drop for Queue {
 ///
 /// Up to three visible and sixteen pending toasts are retained. Overflow returns
 /// `ToastFull`, without dropping an admitted toast. Pending items do not age.
-/// One [`ToastHost`] owns presentation. No worker thread, callback-safe endpoint or background
-/// executor is created; posting invalidates only that host. Removal closes the
-/// queue and publishes `OwnerRemoved` to surviving receipts, without callbacks.
+/// One [`ToastHost`] owns presentation. No worker thread, callback-safe endpoint
+/// or background executor is created; posting invalidates only that host. Removal
+/// closes the queue and publishes `OwnerRemoved` to surviving receipts, without
+/// callbacks.
 #[derive(Clone)]
 #[must_use]
 pub struct ToastController {
@@ -342,21 +343,15 @@ impl ToastController {
     pub fn push(&self, toast: Toast) -> Result<ToastReceipt, RuntimeError> {
         self.revision.check_writable()?;
         if let Some(fixed) = toast.message.fixed() {
-            let adorned =
-                crate::shared::caption::adorned_content(fixed, toast.leading.as_ref(), None);
-            adorned.check_limits()?;
+            adorned_content(fixed, toast.leading.as_ref(), None).check_limits()?;
         }
-        if toast.action.as_ref().is_some_and(|(label, _)| {
-            label
-                .fixed()
-                .is_some_and(|text| text.plain_text().len() > crate::TextEditError::MAX_TEXT_BYTES)
-        }) {
-            return Err(crate::TextEditError::TooLarge.into());
+        if let Some((label, _)) = &toast.action
+            && let Some(fixed) = label.fixed()
+            && fixed.plain_text().len() > TextEditError::MAX_TEXT_BYTES
+        {
+            return Err(TextEditError::TooLarge.into());
         }
-        let mut q = self
-            .queue
-            .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?;
+        let mut q = self.queue_mut()?;
         if q.closed {
             return Err(RuntimeError::Unmounted);
         }
@@ -375,6 +370,11 @@ impl ToastController {
         });
         Ok(receipt)
     }
+    fn queue_mut(&self) -> Result<RefMut<'_, Queue>, RuntimeError> {
+        self.queue
+            .try_borrow_mut()
+            .map_err(|_| RuntimeError::BorrowConflict)
+    }
 }
 /// Wraps application content with a bottom-right notification stack.
 ///
@@ -391,10 +391,11 @@ impl ToastController {
 /// Admission never steals focus. Tab reaches the visible stack; unmodified
 /// Up/Down selects a toast and keeps stepping while held, unmodified Enter/Space
 /// activates its action (or dismisses a message-only toast), and unmodified
-/// Delete dismisses it. Modified keys are left to command bindings. Selection follows the toast's identity when earlier
-/// entries disappear. Removing the selected entry selects its first surviving
-/// following toast, then nearest surviving preceding toast, then first newly
-/// visible toast. This also applies when several toasts expire at once.
+/// Delete dismisses it. Modified keys are left to command bindings. Selection
+/// follows the toast's identity when earlier entries disappear. Removing the
+/// selected entry selects its first surviving following toast, then nearest
+/// surviving preceding toast, then first newly visible toast. This also applies
+/// when several toasts expire at once.
 /// Pointer controls offer the action and Dismiss.
 /// Each button uses ButtonHover only while its own target is hovered.
 /// Hover over a toast or keyboard focus in the stack pauses all visible lifetimes.
@@ -568,32 +569,12 @@ impl Component for ToastHost {
         let Some(content) = self.content.take() else {
             return Vec::new();
         };
+        let label = self.dismiss.take();
+        let label = label.unwrap_or_else(|| crate::StringRole::ToastDismiss.into());
+        let stack = ToastStack::new(self.queue.clone(), label);
         vec![
-            crate::shared::surface::owned_content("content", content),
-            Element::new(
-                TOAST_STACK_KEY,
-                ToastStack {
-                    name: crate::UiStrings::english()
-                        .text(crate::StringRole::Notifications)
-                        .into(),
-                    queue: self.queue.clone(),
-                    token: OwnerToken::default(),
-                    label: self
-                        .dismiss
-                        .take()
-                        .unwrap_or_else(|| crate::StringRole::ToastDismiss.into()),
-                    dismiss: String::new(),
-                    items: Vec::new(),
-                    prepared: RefCell::new(Vec::new()),
-                    last: None,
-                    paused: false,
-                    selected: None,
-                    offset: Cell::new(0.0),
-                    height: Cell::new(0.0),
-                    press: Press::default(),
-                    hovered: None,
-                },
-            ),
+            owned_content("content", content),
+            Element::new(TOAST_STACK_KEY, stack),
         ]
     }
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -616,43 +597,45 @@ impl Component for ToastHost {
         Ok(())
     }
 }
-/// The message content a visible toast shows from `source` with its optional
-/// leading icon: its plain text and composed rich text, or `previous` (empty
-/// for a new toast) when the composed rich text exceeds segment or byte limits,
-/// recording the first limit error in `limit_error`.
+/// The plain text and composed rich text that `toast` shows as its message, or
+/// what it showed in `previous` (nothing for a new toast) when the composed text
+/// exceeds segment or byte limits, recording the first limit error in
+/// `limit_error`.
 fn shown_message(
     cx: &mut UpdateContext,
-    source: &TextSource,
-    leading: Option<&IconSource>,
-    previous: Option<(&str, &RichText)>,
+    toast: &Toast,
+    previous: Option<&VisibleToast>,
     limit_error: &mut Option<RuntimeError>,
 ) -> Result<(String, RichText), RuntimeError> {
-    let content = source.read(cx)?;
-    let adorned = crate::shared::caption::adorned_content(&content, leading, None).into_owned();
+    let content = toast.message.read(cx)?;
+    let adorned = adorned_content(&content, toast.leading.as_ref(), None).into_owned();
     if let Err(error) = adorned.check_limits() {
         limit_error.get_or_insert(error);
-        return Ok(previous.map_or_else(
-            || (String::new(), RichText::new()),
-            |(text, rich)| (text.to_owned(), rich.clone()),
-        ));
+        return Ok(previous
+            .map(|item| (item.message.clone(), item.content.clone()))
+            .unwrap_or_default());
     }
     Ok((content.plain_text(), adorned))
 }
-/// The plain text a visible toast shows from `source`: its current text, or
-/// `previous` (empty for a new toast) when that text exceeds the admission
-/// limit, recording the first limit error in `limit_error`.
-fn shown_text(
+/// The plain text that `toast` shows as its action, if it has one, or what it
+/// showed in `previous` (empty for a new toast) when the text exceeds the
+/// admission limit, recording the first limit error in `limit_error`.
+fn shown_action(
     cx: &mut UpdateContext,
-    source: &TextSource,
-    previous: Option<&str>,
+    toast: &Toast,
+    previous: Option<&VisibleToast>,
     limit_error: &mut Option<RuntimeError>,
-) -> Result<String, RuntimeError> {
-    let text = source.read(cx)?.plain_text();
-    if text.len() > crate::TextEditError::MAX_TEXT_BYTES {
-        limit_error.get_or_insert_with(|| crate::TextEditError::TooLarge.into());
-        return Ok(previous.unwrap_or_default().to_owned());
+) -> Result<Option<String>, RuntimeError> {
+    let Some((label, _)) = &toast.action else {
+        return Ok(None);
+    };
+    let text = label.read(cx)?.plain_text();
+    if text.len() > TextEditError::MAX_TEXT_BYTES {
+        limit_error.get_or_insert_with(|| TextEditError::TooLarge.into());
+        let shown = previous.and_then(|item| item.action.clone());
+        return Ok(Some(shown.unwrap_or_default()));
     }
-    Ok(text)
+    Ok(Some(text))
 }
 #[derive(PartialEq)]
 struct VisibleToast {
@@ -702,6 +685,27 @@ impl Drop for ToastStack {
     }
 }
 impl ToastStack {
+    /// Presents `queue`, with `label` on every dismiss control.
+    fn new(queue: ToastController, label: TextSource) -> Self {
+        Self {
+            name: crate::UiStrings::english()
+                .text(crate::StringRole::Notifications)
+                .into(),
+            queue,
+            token: OwnerToken::default(),
+            label,
+            dismiss: String::new(),
+            items: Vec::new(),
+            prepared: RefCell::new(Vec::new()),
+            last: None,
+            paused: false,
+            selected: None,
+            offset: Cell::new(0.0),
+            height: Cell::new(0.0),
+            press: Press::default(),
+            hovered: None,
+        }
+    }
     /// Takes the queue over unless another live mount owns it or an earlier
     /// host's removal closed it.
     fn claim(&self) -> Result<(), RuntimeError> {
@@ -743,14 +747,8 @@ impl ToastStack {
             && let Some(last) = self.last
         {
             let elapsed = now.saturating_sub(last);
-            for entry in self
-                .queue
-                .queue
-                .borrow_mut()
-                .entries
-                .iter_mut()
-                .take(ToastController::MAX_VISIBLE)
-            {
+            let mut q = self.queue.queue.borrow_mut();
+            for entry in q.entries.iter_mut().take(ToastController::MAX_VISIBLE) {
                 if entry.receipt.status() == ToastStatus::Visible {
                     entry.remaining = entry.remaining.saturating_sub(elapsed);
                 }
@@ -758,6 +756,33 @@ impl ToastStack {
         }
         self.last = Some(now);
         self.paused = paused;
+    }
+    /// Shows `items` in place of the toasts shown before, and moves the
+    /// selection from a toast that is gone to its nearest neighbor.
+    fn show(&mut self, cx: &mut UpdateContext, items: Vec<VisibleToast>) {
+        let same_toasts =
+            self.items.len() == items.len()
+                && self.items.iter().zip(&items).all(|(old, new)| {
+                    old.id == new.id && old.action.is_some() == new.action.is_some()
+                });
+        if same_toasts {
+            // Only texts may have changed: relayout, keeping input and selection.
+            if adopt(&mut self.items, items) {
+                cx.request_layout();
+            }
+            return;
+        }
+        let neighbor = self.selected_index().and_then(|index| {
+            let (before, from) = self.items.split_at(index);
+            from.iter()
+                .chain(before.iter().rev())
+                .map(|old| old.id)
+                .find(|id| items.iter().any(|item| item.id == *id))
+        });
+        self.selected = neighbor.or_else(|| items.first().map(|item| item.id));
+        self.items = items;
+        self.press.end();
+        cx.request_layout();
     }
     /// Whether the pointer rests over a toast, not in the space between them.
     fn is_under_pointer(&self, cx: &EventContext) -> bool {
@@ -768,20 +793,13 @@ impl ToastStack {
         (id, button): (u64, ToastButton),
         cx: &mut EventContext,
     ) -> Result<(), RuntimeError> {
-        let entry = {
-            let mut q = self
-                .queue
-                .queue
-                .try_borrow_mut()
-                .map_err(|_| RuntimeError::BorrowConflict)?;
-            q.entries
-                .iter()
-                .position(|e| e.id == id)
-                .and_then(|i| q.entries.remove(i))
-        };
-        let Some(mut entry) = entry else {
+        let mut q = self.queue.queue_mut()?;
+        let index = q.entries.iter().position(|entry| entry.id == id);
+        let Some(mut entry) = index.and_then(|index| q.entries.remove(index)) else {
             return Ok(());
         };
+        // The action may post another toast.
+        drop(q);
         cx.invalidate(Invalidation::Layout);
         if button == ToastButton::Action
             && let Some((_, callback)) = &mut entry.toast.action
@@ -828,70 +846,102 @@ impl ToastStack {
         }
         moved
     }
+    /// Lays the toasts out below each other at `width`.
     fn prepare(
         &self,
         cx: &MeasureContext<'_>,
         width: f32,
     ) -> Result<Vec<PreparedToast>, RuntimeError> {
+        // Read without any toast too, so the stack always depends on them.
         let pad = cx.metric(MetricRole::ControlPaddingX).min(width / 2.0);
         let gap = cx.metric(MetricRole::GroupPadding);
         let button_gap = cx.metric(MetricRole::ItemGap);
-        let inner = (width - 2.0 * pad).max(0.0);
-        let button_text =
-            |label: &str| cx.text(label, Some((inner - 2.0 * pad).max(1.0)), TextStyle::Body);
         let mut top = -self.offset.get();
-        let mut prepared = Vec::new();
+        let mut prepared = Vec::with_capacity(self.items.len());
         for item in &self.items {
-            let text = cx.rich_text(&item.content, Some(inner.max(1.0)), TextStyle::Body)?;
-            let mut buttons = Vec::with_capacity(2);
-            if let Some(action) = &item.action {
-                buttons.push((ToastButton::Action, button_text(action)?));
-            }
-            buttons.push((ToastButton::Dismiss, button_text(&self.dismiss)?));
-            // Each button is as wide as its own label plus the themed padding on
-            // both sides and normally at least one ControlWidth. They share the
-            // trailing edge when space permits; narrower toasts stack them.
-            let mut widths = Vec::with_capacity(buttons.len());
-            let mut controls = cx.metric(MetricRole::ControlHeight);
-            for (_, label) in &buttons {
-                let natural = label.size().width() + 2.0 * pad;
-                widths.push(natural.max(cx.metric(MetricRole::ControlWidth)));
-                controls = controls.max(label.size().height() + pad);
-            }
-            let gaps = button_gap * (buttons.len() - 1) as f32;
-            let row = widths.iter().sum::<f32>() + gaps;
-            let stacked = buttons.len() > 1 && row > inner;
-            let mut x = if stacked {
-                pad
-            } else {
-                (width - pad - row).max(pad)
-            };
-            let mut y = top + pad + text.size().height();
-            let height = 2.0 * pad
-                + text.size().height()
-                + if stacked {
-                    controls * buttons.len() as f32 + gaps
-                } else {
-                    controls
-                };
-            let mut placed = Vec::with_capacity(buttons.len());
-            for ((button, label), natural) in buttons.into_iter().zip(widths) {
-                let wide = if stacked { inner } else { natural.min(inner) };
-                placed.push((button, label, rect(x, y, wide, controls)?));
-                if stacked {
-                    y += controls + button_gap;
-                } else {
-                    x += wide + button_gap;
-                }
-            }
-            prepared.push(PreparedToast {
-                text,
-                rect: rect(0.0, top, width, height)?,
-                buttons: placed,
-            });
-            top += height + gap;
+            let toast = self.prepare_toast(cx, item, top, width, (pad, button_gap))?;
+            top += toast.rect.height() + gap;
+            prepared.push(toast);
         }
         Ok(prepared)
+    }
+    /// Lays one toast out from `top`: its message, and its buttons below it,
+    /// with `pad` around them and `gap` between the buttons.
+    fn prepare_toast(
+        &self,
+        cx: &MeasureContext<'_>,
+        item: &VisibleToast,
+        top: f32,
+        width: f32,
+        (pad, gap): (f32, f32),
+    ) -> Result<PreparedToast, RuntimeError> {
+        let inner = (width - 2.0 * pad).max(0.0);
+        let text = cx.rich_text(&item.content, Some(inner.max(1.0)), TextStyle::Body)?;
+        let action = item.action.as_ref();
+        let labels = action
+            .map(|action| (ToastButton::Action, action))
+            .into_iter()
+            .chain([(ToastButton::Dismiss, &self.dismiss)]);
+        // Each button is as wide as its own label plus the themed padding on
+        // both sides and normally at least one ControlWidth.
+        let mut buttons = Vec::with_capacity(2);
+        let mut button_height = cx.metric(MetricRole::ControlHeight);
+        for (button, label) in labels {
+            let label = cx.text(label, Some((inner - 2.0 * pad).max(1.0)), TextStyle::Body)?;
+            let natural = label.size().width() + 2.0 * pad;
+            button_height = button_height.max(label.size().height() + pad);
+            buttons.push((
+                button,
+                label,
+                natural.max(cx.metric(MetricRole::ControlWidth)),
+            ));
+        }
+        let gaps = gap * (buttons.len() - 1) as f32;
+        let row = buttons.iter().map(|(_, _, natural)| natural).sum::<f32>() + gaps;
+        // They share the trailing edge when space permits; narrower toasts
+        // stack them.
+        let stacked = buttons.len() > 1 && row > inner;
+        let (mut x, controls) = if stacked {
+            (pad, button_height * buttons.len() as f32 + gaps)
+        } else {
+            ((width - pad - row).max(pad), button_height)
+        };
+        let mut y = top + pad + text.size().height();
+        let height = 2.0 * pad + text.size().height() + controls;
+        let mut placed = Vec::with_capacity(buttons.len());
+        for (button, label, natural) in buttons {
+            let wide = if stacked { inner } else { natural.min(inner) };
+            placed.push((button, label, rect(x, y, wide, button_height)?));
+            if stacked {
+                y += button_height + gap;
+            } else {
+                x += wide + gap;
+            }
+        }
+        Ok(PreparedToast {
+            text,
+            rect: rect(0.0, top, width, height)?,
+            buttons: placed,
+        })
+    }
+    /// Paints a button, whose frame is the one a Button has, so a themed button
+    /// surface reaches it too.
+    fn paint_button(
+        &self,
+        p: &mut Painter,
+        part: (u64, ToastButton),
+        text: &TextLayout,
+        area: Rect,
+    ) -> Result<(), DrawError> {
+        let (frame, label) = if self.press.part() == Some(&part) {
+            (PaintRole::ButtonFramePressed, ColorRole::OnButtonPressed)
+        } else if self.hovered == Some(part) {
+            (PaintRole::ButtonFrameHover, ColorRole::OnButton)
+        } else {
+            (PaintRole::ButtonFrame, ColorRole::OnButton)
+        };
+        control_frame(p, area, frame, false)?;
+        paint_line(p, text, area, LineAlign::Center, p.color(label))
     }
 }
 impl Component for ToastStack {
@@ -992,8 +1042,7 @@ impl Component for ToastStack {
             .text(crate::StringRole::Notifications)
             .clone_into(&mut self.name);
         let dismiss = self.label.read(cx)?.plain_text();
-        if dismiss != self.dismiss {
-            self.dismiss = dismiss;
+        if adopt(&mut self.dismiss, dismiss) {
             cx.request_layout();
         }
         // Checked on every update: a host that found the queue taken shows
@@ -1008,11 +1057,7 @@ impl Component for ToastStack {
         cx.read(&self.queue.revision)?;
         let paused = cx.hovered() || cx.focused();
         self.pause(cx.now(), paused);
-        let mut q = self
-            .queue
-            .queue
-            .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?;
+        let mut q = self.queue.queue_mut()?;
         let (expired, kept) = std::mem::take(&mut q.entries)
             .into_iter()
             .partition::<VecDeque<_>, _>(|entry| entry.remaining.is_zero());
@@ -1030,22 +1075,8 @@ impl Component for ToastStack {
             // Bound texts are read while visible; an oversized one keeps the
             // text shown before.
             let previous = self.items.iter().find(|item| item.id == e.id);
-            let (message, content) = shown_message(
-                cx,
-                &e.toast.message,
-                e.toast.leading.as_ref(),
-                previous.map(|item| (item.message.as_str(), &item.content)),
-                &mut limit_error,
-            )?;
-            let action = match &e.toast.action {
-                Some((label, _)) => Some(shown_text(
-                    cx,
-                    label,
-                    previous.and_then(|item| item.action.as_deref()),
-                    &mut limit_error,
-                )?),
-                None => None,
-            };
+            let (message, content) = shown_message(cx, &e.toast, previous, &mut limit_error)?;
+            let action = shown_action(cx, &e.toast, previous, &mut limit_error)?;
             items.push(VisibleToast {
                 id: e.id,
                 message,
@@ -1055,32 +1086,7 @@ impl Component for ToastStack {
         }
         drop(q);
         drop(expired);
-        let structure = |items: &[VisibleToast]| -> Vec<(u64, bool)> {
-            items
-                .iter()
-                .map(|item| (item.id, item.action.is_some()))
-                .collect()
-        };
-        if structure(&self.items) == structure(&items) {
-            // Only texts changed: relayout, keeping input and selection.
-            if self.items != items {
-                self.items = items;
-                cx.request_layout();
-            }
-        } else {
-            let remains = |id: u64| items.iter().any(|item| item.id == id);
-            let neighbor = self.selected_index().and_then(|index| {
-                self.items[index..]
-                    .iter()
-                    .chain(self.items[..index].iter().rev())
-                    .map(|item| item.id)
-                    .find(|id| remains(*id))
-            });
-            self.selected = neighbor.or_else(|| items.first().map(|item| item.id));
-            self.items = items;
-            self.press.end();
-            cx.request_layout();
-        }
+        self.show(cx, items);
         self.press.settle(cx, true);
         limit_error.map_or(Ok(()), Err)
     }
@@ -1231,37 +1237,18 @@ impl Component for ToastStack {
                     p.color(ColorRole::PanelBorder),
                 ),
             )?;
-            let [_, y, _, _] = t.rect.values();
             let pad = p
                 .metric(MetricRole::ControlPaddingX)
                 .min(t.rect.width() / 2.0);
             t.text.paint(
                 p,
-                crate::Point::new(pad, y + pad)?,
+                Point::new(pad, t.rect.y() + pad)?,
                 p.color(ColorRole::OnSurface),
             )?;
             for (button, text, area) in &t.buttons {
-                if area.is_empty() {
-                    continue;
+                if !area.is_empty() {
+                    self.paint_button(p, (item.id, *button), text, *area)?;
                 }
-                let named = Some((item.id, *button));
-                let pressed = self.press.part().copied() == named;
-                let role = if pressed {
-                    PaintRole::ButtonFramePressed
-                } else if self.hovered == named {
-                    PaintRole::ButtonFrameHover
-                } else {
-                    PaintRole::ButtonFrame
-                };
-                // The frame a Button has, so a themed button surface reaches
-                // these buttons too.
-                control_frame(p, *area, role, false)?;
-                let color = p.color(if pressed {
-                    ColorRole::OnButtonPressed
-                } else {
-                    ColorRole::OnButton
-                });
-                paint_line(p, text, *area, LineAlign::Center, color)?;
             }
             if self.press.focused() && self.selected == Some(item.id) {
                 focus_ring(p, t.rect)?;

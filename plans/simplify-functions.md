@@ -34,7 +34,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 9. Text | `widgets` — `text/` | open |
 | 10. Layout | `widgets` — `layout/` | open |
 | 11. Collections | `widgets` — `collections/` | open |
-| 12. Overlays | `widgets` — `overlays/` | open |
+| 12. Overlays | `widgets` — `overlays/` | done |
 | 13. Windows | `widgets` — `windows/` | open |
 | 14. Files and navigation | `widgets` — `files/`, `navigation/` | open |
 | 15. Extras | `extras` | done |
@@ -106,6 +106,14 @@ while typing were each decided twice. 95 scenes with input gave the same drawing
 inspection, focus and callbacks. Both reviewers found no change in behavior. Codex
 found that a rewritten scroll bar test computed what it expects with the code under test,
 and it has its written-out coordinates back.
+
+**12.** Menu branches, option lists and toast stacks did several things in one
+function each and are split by what they read, lay out and draw. A menu's items are
+checked before its branches are built, so building one returns no error. 91,800 steps of
+random input over 17 overlays gave the same drawing, inspection, focus and callbacks.
+Codex found that an empty toast stack no longer depended on two theme metrics, so a
+change of them would not have ended a gesture as before; the metrics are read without
+toasts again.
 
 **15.** Arranging a document was one function of 300 lines with two closures, and is
 a sequence of steps on its paragraphs and its viewport. Painting a document, a plot and
