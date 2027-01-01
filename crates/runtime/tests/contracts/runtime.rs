@@ -1258,6 +1258,24 @@ impl Component for Cancelled {
     }
 }
 
+/// Makes the next event run a failing operation that puts another runtime in
+/// this one's place. Returns how often the input of the new one's first
+/// component is cancelled.
+fn replace_at_next_event(runtime: &mut Runtime) -> Result<Rc<Cell<usize>>, RuntimeError> {
+    let cancelled = Rc::new(Cell::new(0));
+    let counter = cancelled.clone();
+    runtime.defer(move |runtime| {
+        *runtime = crate::noto_runtime();
+        runtime.mount_tree(Element::new("new", Cancelled(counter)))?;
+        Err(RuntimeError::Hidden)
+    })?;
+    // A changed zoom makes the event flush first, which runs the operation.
+    runtime
+        .ui_settings()
+        .set_zoom(pert_ui_runtime::UiZoom::new(1.5)?)?;
+    Ok(cancelled)
+}
+
 /// A deferred operation gets the runtime itself and can put another in its
 /// place. The serials of the new one start over, so its first component has the
 /// serial of the component that the failed key belonged to.
@@ -1267,17 +1285,7 @@ fn a_failed_key_does_not_cancel_input_in_a_runtime_that_replaced_its_own() -> Te
     let old = runtime.mount_tree(Element::new("old", Cancelled(Rc::default())))?;
     runtime.flush(Duration::ZERO)?;
     runtime.focus(&old)?;
-    let cancelled = Rc::new(Cell::new(0));
-    let counter = cancelled.clone();
-    runtime.defer(move |runtime| {
-        *runtime = crate::noto_runtime();
-        runtime.mount_tree(Element::new("new", Cancelled(counter)))?;
-        Err(RuntimeError::Hidden)
-    })?;
-    // A changed zoom makes the key flush first, which runs the operation.
-    runtime
-        .ui_settings()
-        .set_zoom(pert_ui_runtime::UiZoom::new(1.5)?)?;
+    let cancelled = replace_at_next_event(&mut runtime)?;
     assert_eq!(
         runtime.key_input(KeyCode::Enter, KeyAction::Press),
         Err(RuntimeError::Hidden)
@@ -1313,17 +1321,7 @@ fn a_failed_pointer_event_does_not_cancel_input_in_a_runtime_that_replaced_its_o
     let press = PointerKind::Press(PointerButton::Primary);
     runtime.pointer_input(PointerEvent::new(Point::new(5.0, 5.0)?, press))?;
     assert!(runtime.interaction_state().pointer_captured);
-    let cancelled = Rc::new(Cell::new(0));
-    let counter = cancelled.clone();
-    runtime.defer(move |runtime| {
-        *runtime = crate::noto_runtime();
-        runtime.mount_tree(Element::new("new", Cancelled(counter)))?;
-        Err(RuntimeError::Hidden)
-    })?;
-    // A changed zoom makes the move flush first, which runs the operation.
-    runtime
-        .ui_settings()
-        .set_zoom(pert_ui_runtime::UiZoom::new(1.5)?)?;
+    let cancelled = replace_at_next_event(&mut runtime)?;
     let moved = PointerEvent::new(Point::new(6.0, 6.0)?, PointerKind::Move);
     assert_eq!(
         runtime.pointer_input(moved).err(),

@@ -314,8 +314,9 @@ impl Window {
             mode: self.mode,
         }
     }
-    /// Takes over an arrangement. `focused` is whether focus is in its panel now:
-    /// where focus has been does not hide the overlay that a new mode makes of it.
+    /// Takes over an arrangement. `focused` is whether focus is in its panel now.
+    /// A new mode forgets earlier visits: an overlay hides only when focus leaves
+    /// it, not because focus once was in the panel it was before.
     pub(super) fn arrange(&mut self, arrangement: Arrangement, focused: bool) {
         if (self.overlay, self.mode) != (arrangement.overlay, arrangement.mode) {
             self.focus_entered = focused;

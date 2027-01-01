@@ -1880,8 +1880,8 @@ fn glyph_browser_filters_and_previews_before_applying_a_glyph() {
 #[test]
 fn every_color_role_is_named_whole_in_a_small_window() {
     let (mut ui, root) = mounted();
-    for (width, height) in [(900.0, 600.0), (600.0, 600.0), (400.0, 600.0)] {
-        ui.set_viewport(pert_ui::Viewport::new(width, height, 1.0).unwrap())
+    for width in [900.0, 600.0, 400.0] {
+        ui.set_viewport(pert_ui::Viewport::new(width, 600.0, 1.0).unwrap())
             .unwrap();
         open(&mut ui, &root, "theme");
         let inspected = ui.inspect();

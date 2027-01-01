@@ -1537,85 +1537,76 @@ fn a_bound_locked_stripe_context_menu_stays_open_across_pointer_motion() -> Test
     Ok(())
 }
 
+/// Moves focus to `key` and lets the layout act on it.
+fn visit(ui: &mut Runtime, root: &WidgetId, key: &str) -> TestResult {
+    ui.focus(&find(ui, root, key))?;
+    flush(ui);
+    Ok(())
+}
+
 /// Focus that visited a panel while it was docked or floating says nothing
 /// about the overlay it becomes: only leaving the overlay hides it.
 #[test]
 fn a_tool_window_focus_has_visited_shows_as_an_overlay_until_focus_leaves_it() -> TestResult {
     type Become = fn(&mut Runtime, &ToolWindowController, &WidgetId) -> TestResult;
-    let described = |overlay: bool, controller: &ToolWindowController| {
-        let files = window("files", ToolEdge::Left).overlay(overlay);
-        ToolWindowLayout::new(button("main"))
+    fn frame(overlay: bool, controller: &ToolWindowController) -> Element {
+        let layout = ToolWindowLayout::new(button("main"))
             .edge(ToolEdge::Left, EdgeMode::Stripe)
-            .window(files)
-            .controller(controller)
+            .edge(ToolEdge::Right, EdgeMode::Stripe)
+            .window(window("files", ToolEdge::Left).overlay(overlay))
+            .window(window("outline", ToolEdge::Right))
+            .controller(controller);
+        Element::new("frame", layout)
+    }
+    let controller_call: Become = |_, tools, _| {
+        assert!(tools.set_overlay("files", true)?);
+        Ok(())
     };
-    let cases: [(&str, ToolWindowMode, bool, Become); 4] = [
-        (
-            "controller",
-            ToolWindowMode::Docked,
-            false,
-            |_, tools, _| {
-                assert!(tools.set_overlay("files", true)?);
-                Ok(())
-            },
-        ),
-        (
-            "docked again",
-            ToolWindowMode::Floating,
-            true,
-            |_, tools, _| {
-                assert!(tools.set_mode("files", ToolWindowMode::Docked)?);
-                Ok(())
-            },
-        ),
-        (
-            "restored",
-            ToolWindowMode::Docked,
-            false,
-            |ui, tools, root| {
-                // Saved as an overlay, and docked and visited before the restore.
-                tools.set_overlay("files", true)?;
-                let saved = ui.capture_workspace()?;
-                tools.set_overlay("files", false)?;
-                for key in ["files-body", "main"] {
-                    ui.focus(&find(ui, root, key))?;
-                    flush(ui);
-                }
-                assert!(ui.restore_workspace(&saved)?.is_complete());
-                Ok(())
-            },
-        ),
-        ("described", ToolWindowMode::Docked, false, |_, _, _| Ok(())),
-    ];
-    for (name, mode, overlay, become_overlay) in cases {
+    let docked_again: Become = |_, tools, _| {
+        assert!(tools.set_mode("files", ToolWindowMode::Docked)?);
+        Ok(())
+    };
+    let restored: Become = |ui, tools, root| {
+        // Saved as an overlay, and docked and visited before the restore.
+        tools.set_overlay("files", true)?;
+        let saved = ui.capture_workspace()?;
+        tools.set_overlay("files", false)?;
+        visit(ui, root, "files-body")?;
+        visit(ui, root, "main")?;
+        assert!(ui.restore_workspace(&saved)?.is_complete());
+        Ok(())
+    };
+    let described: Become = |ui, tools, root| {
+        ui.reconcile_children(root, vec![frame(true, tools)])?;
+        // A left overlay hides at a delivery, which a description does not ask for.
+        tools.expand("outline")?;
+        Ok(())
+    };
+    let (docked, floating) = (ToolWindowMode::Docked, ToolWindowMode::Floating);
+    for (name, mode, overlay, become_overlay) in [
+        ("controller", docked, false, controller_call),
+        ("docked again", floating, true, docked_again),
+        ("restored", docked, false, restored),
+        ("described", docked, false, described),
+    ] {
         let mut ui = ui();
         let controller = ToolWindowController::new();
-        let root = ui.mount_tree(Element::new(
-            "column",
-            Column::new([Element::new("frame", described(overlay, &controller))]),
-        ))?;
+        let column = Column::new([frame(overlay, &controller)]);
+        let root = ui.mount_tree(Element::new("column", column))?;
         flush(&mut ui);
         controller.set_mode("files", mode)?;
         controller.expand("files")?;
         flush(&mut ui);
-        ui.focus(&find(&ui, &root, "files-body"))?;
-        flush(&mut ui);
-        ui.focus(&find(&ui, &root, "main"))?;
-        flush(&mut ui);
+        visit(&mut ui, &root, "files-body")?;
+        visit(&mut ui, &root, "main")?;
         assert!(shown(&ui, "files-body"), "{name}: before");
         become_overlay(&mut ui, &controller, &root)?;
-        if name == "described" {
-            let next = Element::new("frame", described(true, &controller));
-            ui.reconcile_children(&root, vec![next])?;
-        }
         flush(&mut ui);
         assert!(controller.is_overlay("files")?, "{name}");
         assert!(shown(&ui, "files-body"), "{name}: hid at once");
         // From now on it is an overlay like any other.
-        ui.focus(&find(&ui, &root, "files-body"))?;
-        flush(&mut ui);
-        ui.focus(&find(&ui, &root, "main"))?;
-        flush(&mut ui);
+        visit(&mut ui, &root, "files-body")?;
+        visit(&mut ui, &root, "main")?;
         assert!(!shown(&ui, "files-body"), "{name}: stayed");
     }
     Ok(())
@@ -1629,13 +1620,11 @@ fn a_tool_window_made_an_overlay_while_it_has_focus_hides_when_focus_leaves() ->
     flush(&mut ui);
     controller.expand("files")?;
     flush(&mut ui);
-    ui.focus(&find(&ui, &root, "files-body"))?;
-    flush(&mut ui);
+    visit(&mut ui, &root, "files-body")?;
     controller.set_overlay("files", true)?;
     flush(&mut ui);
     assert!(shown(&ui, "files-body"));
-    ui.focus(&find(&ui, &root, "main"))?;
-    flush(&mut ui);
+    visit(&mut ui, &root, "main")?;
     assert!(!shown(&ui, "files-body"));
     Ok(())
 }

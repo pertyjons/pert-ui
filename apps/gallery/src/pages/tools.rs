@@ -515,20 +515,12 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
                 .background_role(role),
         )
     };
+    // Row by row: each accent stands above its container, three families
+    // beside each other.
     let roles = [
         ("Primary", ColorRole::Primary, ColorRole::OnPrimary),
         ("Secondary", ColorRole::Secondary, ColorRole::OnSecondary),
         ("Error", ColorRole::Error, ColorRole::OnError),
-        ("Warning", ColorRole::Warning, ColorRole::OnWarning),
-        ("Info", ColorRole::Info, ColorRole::OnInfo),
-        ("Success", ColorRole::Success, ColorRole::OnSuccess),
-    ];
-    let surface = (
-        "Surface container",
-        ColorRole::SurfaceContainer,
-        ColorRole::OnSurfaceContainer,
-    );
-    let containers = [
         (
             "Primary container",
             ColorRole::PrimaryContainer,
@@ -544,6 +536,9 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
             ColorRole::ErrorContainer,
             ColorRole::OnErrorContainer,
         ),
+        ("Warning", ColorRole::Warning, ColorRole::OnWarning),
+        ("Info", ColorRole::Info, ColorRole::OnInfo),
+        ("Success", ColorRole::Success, ColorRole::OnSuccess),
         (
             "Warning container",
             ColorRole::WarningContainer,
@@ -560,6 +555,11 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
             ColorRole::OnSuccessContainer,
         ),
     ];
+    let surface = (
+        "Surface container",
+        ColorRole::SurfaceContainer,
+        ColorRole::OnSurfaceContainer,
+    );
     Ok(page([
         frame(
             "roles-example",
@@ -569,8 +569,7 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
                     "roles-help",
                     "Accent fills mark active state and status. Container fills are their static counterparts for noninteractive content.",
                 ),
-                // Each accent stands above its container, three families
-                // beside each other; the neutral surface container spans them.
+                // The neutral surface container spans the families.
                 Element::new(
                     "roles",
                     Grid::equal(
@@ -578,9 +577,7 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
                         // The longest word and the padding beside it.
                         Length::from(112),
                         roles
-                            .chunks(3)
-                            .zip(containers.chunks(3))
-                            .flat_map(|(accents, containers)| [accents, containers].concat())
+                            .into_iter()
                             .map(swatch)
                             .chain([swatch(surface).with_column_span(THREE)]),
                     )?,
