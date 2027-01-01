@@ -3261,3 +3261,68 @@ fn a_new_hidden_folder_is_shown() {
     assert!(stage.confirm());
     assert_eq!(stage.accepted(), [PathBuf::from("/r/.new")]);
 }
+
+/// Presses the platform's key for typing a path, and types `path`.
+fn type_path(stage: &mut Stage, path: &str) {
+    stage
+        .ui
+        .key_input(KeyCode::primary(), KeyAction::Press)
+        .unwrap();
+    press(&mut stage.ui, KeyCode::KeyL);
+    stage
+        .ui
+        .key_input(KeyCode::primary(), KeyAction::Release)
+        .unwrap();
+    settle(&mut stage.ui);
+    stage.ui.text_input(path).unwrap();
+    settle(&mut stage.ui);
+}
+
+#[test]
+fn a_typed_path_moves_the_dialog_and_escape_leaves_it_open() -> TestResult {
+    let mut stage = stage();
+    stage.open(request(FileDialogMode::SaveFile));
+    stage.answer("/r", dotted());
+    // From the name field: Escape closes the path field alone.
+    stage.type_name("b");
+    type_path(&mut stage, "/x");
+    press(&mut stage.ui, KeyCode::Escape);
+    settle(&mut stage.ui);
+    assert!(stage.outcome().is_none());
+    // A file fills the name in; accepting it is a step of its own.
+    type_path(&mut stage, "/x/c.txt");
+    press(&mut stage.ui, KeyCode::Enter);
+    settle(&mut stage.ui);
+    assert!(stage.outcome().is_none());
+    stage.fail("/x/c.txt", ListingErrorKind::NotADirectory);
+    stage.answer("/x", vec![file("/x/c.txt")]);
+    assert_eq!(stage.current(), PathBuf::from("/x"));
+    assert!(!stage.confirm(), "it asks before replacing");
+    assert!(stage.confirm());
+    assert_eq!(stage.accepted(), [PathBuf::from("/x/c.txt")]);
+    Ok(())
+}
+
+#[test]
+fn a_late_answer_to_a_typed_path_leaves_a_closed_dialog_alone() -> TestResult {
+    let mut stage = stage();
+    for kind in [None, Some(ListingErrorKind::NotFound)] {
+        stage.open(request(FileDialogMode::OpenFile));
+        stage.answer("/r", dotted());
+        type_path(&mut stage, "/x");
+        press(&mut stage.ui, KeyCode::Enter);
+        settle(&mut stage.ui);
+        let late = stage.take_request(Path::new("/x"));
+        stage.dialog.cancel()?;
+        let _ = stage.end();
+        let listing = match kind {
+            None => Ok(Vec::new()),
+            Some(kind) => Err(ListingError::new(kind, "late")),
+        };
+        stage.dialog.deliver(late.respond(listing))?;
+        settle(&mut stage.ui);
+        assert_eq!(stage.current(), PathBuf::from("/r"));
+        assert!(!stage.says("late"));
+    }
+    Ok(())
+}

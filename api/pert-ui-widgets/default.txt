@@ -2707,6 +2707,8 @@ pub fn pert_ui_widgets::FileBrowserController::set_time_format(&self, impl core:
 pub fn pert_ui_widgets::FileBrowserController::show_hidden(&self) -> pert_ui_runtime::signal::ReadSignal<bool>
 pub fn pert_ui_widgets::FileBrowserController::shown_entries(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::EntryList>
 pub fn pert_ui_widgets::FileBrowserController::sort(&self) -> pert_ui_runtime::signal::Signal<pert_ui_widgets::EntrySort>
+impl pert_ui_widgets::FileBrowserController
+pub fn pert_ui_widgets::FileBrowserController::set_home(&self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<(), pert_ui_widgets::FileBrowserError>
 impl core::clone::Clone for pert_ui_widgets::FileBrowserController
 pub fn pert_ui_widgets::FileBrowserController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_widgets::FileBrowserController
@@ -2758,6 +2760,7 @@ pub fn pert_ui_widgets::FileDialogController::new_folder_permission(self, impl c
 pub fn pert_ui_widgets::FileDialogController::on_file_operation(self, impl core::ops::function::FnMut(pert_ui_widgets::FileOperationRequest) -> core::result::Result<(), pert_ui_widgets::FileOperationError> + 'static) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialogController::open(&self, pert_ui_widgets::FileDialogRequest) -> core::result::Result<(), pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogController::places(&self) -> pert_ui_runtime::signal::Signal<alloc::vec::Vec<pert_ui_widgets::FilePlace>>
+pub fn pert_ui_widgets::FileDialogController::set_home(&self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<(), pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialogController::status(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::FileDialogStatus>
 pub fn pert_ui_widgets::FileDialogController::take_outcome(&self) -> core::result::Result<core::option::Option<pert_ui_widgets::FileDialogOutcome>, pert_ui_runtime::runtime::error::RuntimeError>
@@ -4544,6 +4547,7 @@ pub fn pert_ui_widgets::SearchField::child_visible(&self, &str) -> bool
 pub fn pert_ui_widgets::SearchField::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::input::pointer::CursorIcon>
 pub fn pert_ui_widgets::SearchField::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SearchField::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::SearchField::focus_gained(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext)
 pub fn pert_ui_widgets::SearchField::focus_lost(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SearchField::focusable(&self) -> bool
 pub fn pert_ui_widgets::SearchField::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, bool)
@@ -6632,6 +6636,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::FieldStatus
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::FieldStatus
 #[non_exhaustive] pub enum pert_ui_widgets::FileBrowserError
 pub pert_ui_widgets::FileBrowserError::DuplicateRoot(std::path::PathBuf)
+pub pert_ui_widgets::FileBrowserError::InvalidHome(std::path::PathBuf)
 pub pert_ui_widgets::FileBrowserError::InvalidRoot(std::path::PathBuf)
 pub pert_ui_widgets::FileBrowserError::NoRoots
 pub pert_ui_widgets::FileBrowserError::Runtime(pert_ui_runtime::runtime::error::RuntimeError)
@@ -9109,6 +9114,8 @@ pub fn pert_ui_widgets::FileBrowserController::set_time_format(&self, impl core:
 pub fn pert_ui_widgets::FileBrowserController::show_hidden(&self) -> pert_ui_runtime::signal::ReadSignal<bool>
 pub fn pert_ui_widgets::FileBrowserController::shown_entries(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::EntryList>
 pub fn pert_ui_widgets::FileBrowserController::sort(&self) -> pert_ui_runtime::signal::Signal<pert_ui_widgets::EntrySort>
+impl pert_ui_widgets::FileBrowserController
+pub fn pert_ui_widgets::FileBrowserController::set_home(&self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<(), pert_ui_widgets::FileBrowserError>
 impl core::clone::Clone for pert_ui_widgets::FileBrowserController
 pub fn pert_ui_widgets::FileBrowserController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_widgets::FileBrowserController
@@ -9160,6 +9167,7 @@ pub fn pert_ui_widgets::FileDialogController::new_folder_permission(self, impl c
 pub fn pert_ui_widgets::FileDialogController::on_file_operation(self, impl core::ops::function::FnMut(pert_ui_widgets::FileOperationRequest) -> core::result::Result<(), pert_ui_widgets::FileOperationError> + 'static) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialogController::open(&self, pert_ui_widgets::FileDialogRequest) -> core::result::Result<(), pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogController::places(&self) -> pert_ui_runtime::signal::Signal<alloc::vec::Vec<pert_ui_widgets::FilePlace>>
+pub fn pert_ui_widgets::FileDialogController::set_home(&self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<(), pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialogController::status(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::FileDialogStatus>
 pub fn pert_ui_widgets::FileDialogController::take_outcome(&self) -> core::result::Result<core::option::Option<pert_ui_widgets::FileDialogOutcome>, pert_ui_runtime::runtime::error::RuntimeError>
@@ -11266,6 +11274,7 @@ pub fn pert_ui_widgets::SearchField::child_visible(&self, &str) -> bool
 pub fn pert_ui_widgets::SearchField::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::input::pointer::CursorIcon>
 pub fn pert_ui_widgets::SearchField::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SearchField::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::SearchField::focus_gained(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext)
 pub fn pert_ui_widgets::SearchField::focus_lost(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SearchField::focusable(&self) -> bool
 pub fn pert_ui_widgets::SearchField::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, bool)

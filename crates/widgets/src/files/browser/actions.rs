@@ -10,6 +10,8 @@ use crate::{
 /// What a user can do with the folder shown, by button or key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
+    /// Open the picker a path is typed in.
+    TypePath,
     /// Show the hidden entries or leave them out.
     ShowHidden,
     /// Ask the host for the folder's listing again.
@@ -28,6 +30,7 @@ impl Action {
         // On macOS Cmd+H hides the application.
         if cfg!(target_os = "macos") {
             return match event.code {
+                KeyCode::KeyL if primary => Some(Self::TypePath),
                 KeyCode::KeyR if primary => Some(Self::Refresh),
                 KeyCode::Period if modifiers == shifted => Some(Self::ShowHidden),
                 _ => None,
@@ -36,11 +39,13 @@ impl Action {
         match keyboard.control_key(event) {
             KeyCode::F5 if plain => Some(Self::Refresh),
             KeyCode::KeyH if primary => Some(Self::ShowHidden),
+            KeyCode::KeyL if primary => Some(Self::TypePath),
             _ => None,
         }
     }
     fn perform(self, controller: &FileBrowserController) -> Result<(), RuntimeError> {
         match self {
+            Self::TypePath => controller.type_path(),
             Self::ShowHidden => controller.set_show_hidden(!controller.show_hidden().get()?),
             Self::Refresh => controller.refresh(),
         }
@@ -59,15 +64,19 @@ fn hidden_switch(controller: &FileBrowserController) -> Element {
     });
     Element::new("hidden", switch).structural()
 }
-/// The button that lists the folder again.
-fn refresh_button(controller: &FileBrowserController) -> Element {
-    let name = controller.text(StringRole::FileBrowserRefresh);
+/// The button, keyed `key`, that performs `action`.
+fn action_button(
+    controller: &FileBrowserController,
+    key: &str,
+    icon: Icon,
+    name: StringRole,
+    action: Action,
+) -> Element {
+    let name = controller.text(name);
     let acting = controller.clone();
-    let button = Button::icon(Icon::Refresh, name.clone(), move |_| {
-        Action::Refresh.perform(&acting)
-    });
-    let button = Element::new("refresh", button.frameless());
-    Element::new("refresh-tip", Tooltip::new(button, name)).structural()
+    let button = Button::icon(icon, name.clone(), move |_| action.perform(&acting));
+    let button = Element::new(key, button.frameless());
+    Element::new(format!("{key}-tip"), Tooltip::new(button, name)).structural()
 }
 
 /// Does what `event` asks of the folder `controller` shows. Every key that has
@@ -94,7 +103,22 @@ pub(super) struct Actions {
 }
 impl Actions {
     pub(super) fn new(controller: &FileBrowserController, offered: Permission) -> Self {
-        let buttons = [hidden_switch(controller), refresh_button(controller)];
+        let button = |key, icon, name, action| action_button(controller, key, icon, name, action);
+        let buttons = [
+            button(
+                "type-path",
+                Icon::Edit,
+                StringRole::FileBrowserTypePath,
+                Action::TypePath,
+            ),
+            hidden_switch(controller),
+            button(
+                "refresh",
+                Icon::Refresh,
+                StringRole::FileBrowserRefresh,
+                Action::Refresh,
+            ),
+        ];
         Self {
             buttons: Some(Element::new("buttons", Row::new(buttons)).structural()),
             offered,

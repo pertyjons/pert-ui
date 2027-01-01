@@ -140,6 +140,10 @@ pub struct SearchField {
     /// Asks for `deliver_notifications`, kept from the first update so that
     /// `reconcile` can request it.
     notifier: Option<crate::Notifier>,
+    /// Holds a text of its own rather than a query ([`Self::text_entry`]).
+    text_entry: bool,
+    /// Focus came to a text entry whose text is to be selected.
+    select_all: bool,
 }
 description_debug!(SearchField);
 
@@ -163,7 +167,17 @@ impl SearchField {
             drop_deadline: false,
             rearm: false,
             notifier: None,
+            text_entry: false,
+            select_all: false,
         }
+    }
+    /// Makes the field hold a text to edit, such as a path: no search icon,
+    /// Escape is left to the owner, and focus that comes to a text nobody has
+    /// edited yet selects it.
+    pub(crate) fn text_entry(mut self) -> Self {
+        self.editor.leading = None;
+        self.text_entry = true;
+        self
     }
     /// Overrides the default body typography using a bundled semantic style.
     pub fn style(mut self, style: TextStyle) -> Self {
@@ -416,7 +430,7 @@ impl SearchField {
                 if !fresh {
                     return Ok(None);
                 }
-                if self.has_query() && self.editor.accepts_edits() {
+                if !self.text_entry && self.has_query() && self.editor.accepts_edits() {
                     self.clear(cx)?;
                     cx.release_pointer();
                     return Ok(Some(InputOutcome::Handled));
@@ -627,6 +641,15 @@ impl Component for SearchField {
         self.edited(cx)?;
         Ok(outcome)
     }
+    fn focus_gained(&mut self, _: &mut EventContext) {
+        let caret = self.editor.selection.get();
+        if self.text_entry && caret == crate::TextSelection::default() {
+            self.select_all = true;
+            if let Some(notifier) = &self.notifier {
+                notifier.request();
+            }
+        }
+    }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         // Release local input first, so an uncommitted composition is dropped
         // rather than written; then a pending query is written.
@@ -643,6 +666,9 @@ impl Component for SearchField {
             && let Some(delay) = self.debounce
         {
             cx.set_timer(delay)?;
+        }
+        if std::mem::take(&mut self.select_all) && cx.focused() {
+            self.editor.command(cx, TextCommand::SelectAll)?;
         }
         Ok(())
     }

@@ -99,31 +99,30 @@ by an accepted session only if it changed there, and holds for every context.
 
 ### Type a path
 
-- The edit button or key replaces the breadcrumb with a text field that holds
-  the current folder, selected. Escape or lost focus brings the breadcrumb back
-  and changes nothing. Escape must not reach the dialog and cancel it.
-- Folders in the directory typed so far are suggested below the field. Focus
-  stays in the field, and Up and Down move the highlight, as in `QuickPick`.
-  Hidden folders are suggested when they are shown or when the typed name starts
-  with a dot.
-- Enter opens a folder. For a file it opens the folder that holds it and makes
-  the file active; confirm is a separate step, since the dialog accepts only what
-  its list shows. A typed hidden file turns hidden files on. A file that the type
-  filter leaves out gives a message.
-- A path that does not exist or cannot be read gives a message under the field,
-  keeps the text and **does not move the browser**.
+- The edit button or key opens a field below the breadcrumb, with the current
+  folder in it, selected. It is a `QuickPick`, which keeps focus in the field while
+  Up and Down move the highlight, shows messages and closes on Escape without
+  closing the dialog. The first draft replaced the breadcrumb with a field; that
+  would have needed a list of its own.
+- The first row is the typed path, resolved. Under it are the folders in the
+  directory typed so far whose names continue the text. Hidden folders are
+  suggested when they are shown or when the typed name starts with a dot.
+- Enter opens the highlighted row. For a file it opens the folder that holds it and
+  makes the file active; confirm is a separate step, since the dialog accepts only
+  what its list shows. A typed hidden file turns hidden files on. A file that the
+  list leaves out gives a message.
+- A path that does not exist or cannot be read brings the field back with a message
+  and the text, and **does not move the browser**.
 - A relative path starts at the current folder. `.` and `..` are resolved in the
-  text, as the parent folder is today. `~` needs a home folder from the
-  application, such as `set_home(path)`, because the library does not look up the
-  user's home. Without it `~` is an ordinary name.
+  text, as the parent folder is. `~` needs a home folder from the application,
+  `set_home(path)`, because the library does not look up the user's home. Without
+  it `~` is an ordinary name.
 
-The browser still does no I/O. Today `show` leaves the current folder at once,
-and `deliver` drops the answer for a folder that is neither current nor expanded.
-This needs a third reason to want a listing: the folder the field waits for.
-Enter asks for the typed path. `NotADirectory` then leads to its parent, and only
-a successful answer navigates. Suggestions use listings already held and request
-a folder at most once while its name stands. Changed text, Escape or a closed
-dialog makes the answers stale.
+The browser still does no I/O. A typed path is a third reason to want a listing:
+the folder the field waits for. Enter asks for the typed path. `NotADirectory` then
+leads to its parent, and only a successful answer navigates. Suggestions use
+listings already held and request a folder at most once while its name stands.
+Changed text, Escape, another navigation or a closed dialog makes the answers stale.
 
 ## Slices
 
@@ -138,7 +137,7 @@ before merging.
 2. **Hidden files.** Done in 0.4.7. The flag, `list_directory`, the controller, tree, dialog
    request and memory version 3.
 3. **Find by typing.** Done in 0.4.8. `VirtualList` and `Tree`, then the browser.
-4. **Type a path.** First the request and answer rules in the controller, tested
+4. **Type a path.** Done in 0.4.9. First the request and answer rules in the controller, tested
    without a field. Then the field and its suggestions. Reuse `option_list` or
    the quick pick's list; if neither fits without a focus of its own, stop and
    revise this section before writing a third list.
@@ -165,8 +164,8 @@ before merging.
   closed changes nothing.
 - A name that is not valid UTF-8 can be reached by clicking, and typing never
   turns it into another path.
-- The path row keeps its height when the field appears, at every density and at a
-  fractional scale. A narrow dialog keeps the buttons and shortens the path.
+- A narrow dialog keeps the buttons and shortens the path, and the field stays
+  inside the window.
 
 ## Platforms
 

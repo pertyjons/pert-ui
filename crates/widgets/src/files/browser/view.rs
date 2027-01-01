@@ -9,9 +9,9 @@ use crate::{
     ArrangeContext, Breadcrumb, BreadcrumbSegment, ColorRole, Column, Component, ComponentDetails,
     Constraints, Element, EventContext, Icon, InputOutcome, InspectValue, Invalidation, KeyCode,
     KeyEvent, KeyTransition, KeyboardState, Label, MeasureContext, PointerButton, PointerEvent,
-    PointerKind, Rect, RegionLayout, Row, RuntimeError, SearchField, SemanticRole, SemanticValue,
-    Semantics, Size, SizeLimits, SplitAxis, SplitPane, SplitSizing, TextStyle, Tree, UpdateContext,
-    VirtualList,
+    PointerKind, QuickPick, Rect, RegionLayout, Row, RuntimeError, SearchField, SemanticRole,
+    SemanticValue, Semantics, Size, SizeLimits, SplitAxis, SplitPane, SplitSizing, TextStyle, Tree,
+    UpdateContext, VirtualList,
 };
 use crate::{
     Modifiers, StringRole, TextSource,
@@ -73,10 +73,10 @@ use std::rc::Rc;
 /// lives under `files` above the column titles. Without this option it
 /// lives under `bar` below the path.
 ///
-/// With [`Self::actions`] a switch beside the path shows or leaves out hidden
-/// entries, a button asks the host for the current folder again, and both have
-/// a key that works anywhere in the browser. They are keyed `show-hidden` and
-/// `refresh` under `actions`.
+/// With [`Self::actions`] the user can also type a path, show or leave out
+/// hidden entries and ask the host for the current folder again, each with a
+/// button beside the path and a key that works anywhere in the browser. They
+/// are keyed `type-path`, `show-hidden` and `refresh` under `actions`.
 ///
 /// The tree and the titles with the list (key `files`) sit in a
 /// [`SplitPane`] (key `panes`), which the user can resize and the workspace
@@ -198,6 +198,16 @@ impl FileBrowser {
     /// Offers the actions beside the path, each with a key that works while
     /// focus is anywhere in the browser:
     ///
+    /// - Type a path: Ctrl+L, or Cmd+L on macOS. A field opens below the path
+    ///   with the current folder in it, and under it the folders the text may
+    ///   continue with. Enter goes to the path, or to the folder highlighted
+    ///   with Up and Down. For a file it opens the folder that holds it and
+    ///   makes the file active. The browser moves only once the host has listed
+    ///   the folder: a path that cannot be opened brings the field back with a
+    ///   message, and the browser stays. Escape closes the field. A path without
+    ///   a root starts at the current folder, and `~` is the folder given to
+    ///   [`FileBrowserController::set_home`](super::FileBrowserController::set_home).
+    ///   Suggestions ask the host for a folder it has not listed.
     /// - Show or leave out hidden entries, as
     ///   [`FileBrowserController::set_show_hidden`](super::FileBrowserController::set_show_hidden)
     ///   does: Ctrl+H, or Cmd+Shift+. on macOS.
@@ -240,7 +250,17 @@ impl FileBrowser {
             None => path,
             Some(offered) => {
                 let actions = Actions::new(controller, offered.clone());
-                let row = Row::new([path.with_grow(1), Element::new("actions", actions)]);
+                let going = controller.clone();
+                let picker = QuickPick::new(controller.path_picker(), path, move |_, item| {
+                    going.go_to_path(item)
+                })
+                .nonmodal()
+                .text_entry()
+                .placeholder(controller.text(StringRole::FileBrowserTypePath))
+                .list_name(controller.text(StringRole::FileBrowserFolders))
+                .default_name(StringRole::FileBrowserTypePath);
+                let picker = Element::new("path-picker", picker).with_grow(1);
+                let row = Row::new([picker, Element::new("actions", actions)]);
                 Element::new("path-row", row).structural()
             }
         }];
@@ -387,12 +407,17 @@ impl Component for FileBrowser {
 struct PathBar {
     controller: FileBrowserController,
     shown: Option<PathBuf>,
+    /// The text last seen in the picker over this path.
+    typed: String,
+    notifier: Option<crate::Notifier>,
 }
 impl PathBar {
     fn new(controller: &FileBrowserController) -> Self {
         Self {
             controller: controller.clone(),
             shown: None,
+            typed: String::new(),
+            notifier: None,
         }
     }
     /// The folders from the root holding `current`, or from the filesystem
@@ -422,7 +447,16 @@ impl Component for PathBar {
             cx.request_layout();
             self.shown = Some(current);
         }
+        // Following the text writes the suggestions, which an update may not.
+        let typed = cx.read_paint(&self.controller.path_picker().query())?;
+        if self.typed != typed {
+            self.typed = typed;
+            self.notifier.get_or_insert_with(|| cx.notifier()).request();
+        }
         Ok(())
+    }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        self.controller.path_typed()
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         only_child_limits(cx)
@@ -540,7 +574,7 @@ pub(super) fn failure(key: &str, error: &ListingError) -> Element {
 
 // Presentation alone escapes whitespace and hard breaks; filtering and identities
 // continue to use the original name and canonical path.
-fn visible_name(name: &str) -> String {
+pub(super) fn visible_name(name: &str) -> String {
     if name.trim().is_empty() || name.contains(crate::shared::support::HARD_BREAKS) {
         format!("{name:?}")
     } else {

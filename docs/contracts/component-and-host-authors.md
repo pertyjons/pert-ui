@@ -191,13 +191,16 @@ finished and released only when the take succeeds; a refused finish discards
 it and leaves the session open. No outcome is readable after runtime
 shutdown. A listing response never ends or accepts a session and is browser
 data under the [host-loaded data](#host-loaded-data) rules, also when it
-arrives after its session ended. The one response that moves a session is the
-answer to the opening's own request for a remembered folder, described
-below.
+arrives after its session ended. Two responses move a session to another folder:
+the answer to the opening's own request for a remembered folder, described below,
+and the answer to a path the user typed. A typed path moves the dialog only when its
+folder is listed, and no longer once the session has ended, asks a question or
+shows another folder. Typing also asks for folders to suggest, so a host lists
+folders the user never opens, outside the roots too.
 
 Confirm is judged from what the entry list shows: an entry left out by the type
-filter, the filter text or as a hidden file, and a placeholder row, count as absent, and several
-files are reported in display order. Confirm is unavailable while the shown
+filter, the filter text or as a hidden file, and a placeholder row, count as
+absent, and several files are reported in display order. Confirm is unavailable while the shown
 folder is loading or failed. Refusals (an unusable entry, a selection that is
 not all files, text that is not one file name, a name several entries share)
 are shown in place and write no outcome. A listed entry is reported by the

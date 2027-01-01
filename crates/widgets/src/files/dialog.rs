@@ -115,7 +115,9 @@ impl From<FileBrowserError> for FileDialogError {
     fn from(error: FileBrowserError) -> Self {
         match error {
             FileBrowserError::NoRoots => Self::NoRoots,
-            FileBrowserError::InvalidRoot(root) => Self::InvalidRoot(root),
+            FileBrowserError::InvalidRoot(path) | FileBrowserError::InvalidHome(path) => {
+                Self::InvalidRoot(path)
+            }
             FileBrowserError::DuplicateRoot(root) => Self::DuplicateRoot(root),
             FileBrowserError::Runtime(error) => Self::Runtime(error),
         }
@@ -1442,6 +1444,17 @@ impl FileDialogController {
         self.0.browser.clear_time_format()
     }
 
+    /// Gives the dialog the user's home folder, which a typed path reaches as
+    /// `~`, as [`FileBrowserController::set_home`] does. It applies to every
+    /// clone of the controller and to every session.
+    ///
+    /// # Errors
+    /// [`FileDialogError::InvalidRoot`] for a path that is empty (or on Windows
+    /// a drive without its separator, such as `C:`).
+    pub fn set_home(&self, home: impl Into<PathBuf>) -> Result<(), FileDialogError> {
+        Ok(self.0.browser.set_home(home)?)
+    }
+
     /// Gives the dialog the host's capability to perform file operations,
     /// replacing an earlier handler; with it the dialog offers a New folder
     /// button. It applies to every clone of the controller.
@@ -1834,6 +1847,10 @@ impl FileDialogController {
             )
         });
         let inner = &self.0;
+        if !self.is_open()? || inner.step.get()? != Step::Choosing {
+            // A path typed before this must not move the browser any more.
+            inner.browser.stop_going()?;
+        }
         let delivery = inner.browser.deliver(response)?;
         if delivery != ListingDelivery::Applied {
             return Ok(delivery);

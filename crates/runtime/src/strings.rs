@@ -193,6 +193,13 @@ crate::tables::roles! {
         FileBrowserFolderFilter = "Filter folders",
         /// The file browser's button that lists the current folder again.
         FileBrowserRefresh = "Refresh",
+        /// The file browser's button that opens the field a path is typed in,
+        /// and the field's name.
+        FileBrowserTypePath = "Go to path",
+        /// A typed path that is neither a folder nor a listed file.
+        FileBrowserPathMissing = "No such file or folder",
+        /// A typed file the list does not show, such as one of another type.
+        FileBrowserPathLeftOut = "This file is not shown here",
         /// The file browser's switch for entries the platform hides.
         FileBrowserShowHidden = "Show hidden files",
         /// The row shown when every entry that could show is hidden.

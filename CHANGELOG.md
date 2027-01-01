@@ -6,6 +6,18 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.9 (2027-01-01): Go to a typed path
+
+- `FileDialog`, and `FileBrowser` with `actions`, let the user type a path, with a
+  button beside the path or Ctrl+L (Cmd+L on macOS). Folders that continue the text
+  are suggested. A file is made active in its folder. A path that cannot be opened
+  gives a message, and the browser stays where it is.
+- `FileBrowserController::set_home` and `FileDialogController::set_home` say which
+  folder `~` is. A path that is not valid gives `FileBrowserError::InvalidHome`.
+- A host may be asked for a folder the user has typed, also outside the roots.
+- New texts: `StringRole::FileBrowserTypePath`, `FileBrowserPathMissing` and
+  `FileBrowserPathLeftOut`.
+
 ## 0.4.8 (2027-01-01): Find a row by typing
 
 - `VirtualList::find_by_typing` and `Tree::find_by_typing` let the user type the

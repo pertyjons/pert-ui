@@ -38,6 +38,7 @@ mod table_editing;
 mod table_items;
 mod tree;
 mod tree_reorder;
+mod typed_path;
 mod virtual_collections;
 mod virtual_list;
 

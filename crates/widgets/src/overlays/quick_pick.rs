@@ -532,6 +532,42 @@ impl QuickPickController {
     /// without opening, and the signal write errors, such as
     /// `WriteDuringUpdate` or `Closed` after shutdown.
     pub fn open(&self, items: Vec<PickItem>) -> Result<(), RuntimeError> {
+        self.open_with(String::new(), items)
+    }
+    /// As [`Self::open`], starting from `query`.
+    pub(crate) fn open_with(
+        &self,
+        query: String,
+        items: Vec<PickItem>,
+    ) -> Result<(), RuntimeError> {
+        self.start_session(items)?;
+        self.query.set(query)?;
+        self.highlight.set(None)?;
+        self.phase.set(Phase::Open { message: None })
+    }
+    /// Lists `items` in the open session, keeping the query and, while its item
+    /// is still listed, the highlight.
+    pub(crate) fn set_items(&self, items: Vec<PickItem>) -> Result<(), RuntimeError> {
+        let highlighted = self.highlight.get()?.zip(self.session.get()?);
+        let session = self.start_session(items)?;
+        let moved = highlighted.and_then(|(highlight, old)| {
+            let item = *session.keys.get(&old.items.get(highlight.item)?.key)?;
+            Some(Highlight { item, ..highlight })
+        });
+        self.highlight.set(moved)
+    }
+    /// The text in the search field.
+    pub(crate) fn query(&self) -> ReadSignal<String> {
+        self.query.read_only()
+    }
+    /// Removes the message of a choice that was refused or failed.
+    pub(crate) fn clear_message(&self) -> Result<(), RuntimeError> {
+        if self.status()? == PickStatus::Open {
+            self.phase.set(Phase::Open { message: None })?;
+        }
+        Ok(())
+    }
+    fn start_session(&self, items: Vec<PickItem>) -> Result<Session, RuntimeError> {
         let mut keys = HashMap::with_capacity(items.len());
         for (index, item) in items.iter().enumerate() {
             if item.key.trim().is_empty() || keys.insert(item.key.clone(), index).is_some() {
@@ -541,15 +577,14 @@ impl QuickPickController {
         let has_icons = items.iter().any(|item| item.icon.is_some());
         let generation = self.generation.get().wrapping_add(1);
         self.generation.set(generation);
-        self.session.set(Some(Session {
+        let session = Session {
             generation,
             items: items.into(),
             keys: Rc::new(keys),
             has_icons,
-        }))?;
-        self.query.set(String::new())?;
-        self.highlight.set(None)?;
-        self.phase.set(Phase::Open { message: None })
+        };
+        self.session.set(Some(session.clone()))?;
+        Ok(session)
     }
     /// Closes a presented picker, including one showing why a choice failed.
     /// Returns whether it was presented. While a choice is pending the picker
@@ -666,6 +701,8 @@ struct Config {
     list_name: TextSource,
     width: f32,
     modal: bool,
+    /// The query is a text of its own, not a search.
+    text_entry: bool,
 }
 
 /// The ranked view of the open session that the content, its rows and its key
@@ -978,6 +1015,7 @@ impl QuickPick {
                     list_name: crate::StringRole::PickerResults.into(),
                     width: Self::DEFAULT_WIDTH.get(),
                     modal: true,
+                    text_entry: false,
                 }),
                 choose: RefCell::new(Box::new(choose)),
                 view: RefCell::new(View::default()),
@@ -999,6 +1037,13 @@ impl QuickPick {
     pub fn nonmodal(self) -> Self {
         self.shared.config.borrow_mut().modal = false;
         self
+    }
+    /// Takes the query as a text of its own, such as a path: the owner lists
+    /// what goes with it, every item in its order, and Escape closes the
+    /// picker without clearing it first.
+    pub(crate) fn text_entry(self) -> Self {
+        self.shared.config.borrow_mut().text_entry = true;
+        self.matcher(PickMatcher::new(|_, _| Some(0)))
     }
     /// Replaces the matching and ranking policy, [`PickMatcher::fuzzy`] by
     /// default.
@@ -1399,16 +1444,17 @@ impl PickContent {
     fn describe(&self, message: Option<&str>) -> Result<Vec<Element>, RuntimeError> {
         let config = self.shared.config.borrow();
         let shared = self.shared.clone();
+        let mut field = SearchField::new(self.shared.controller.query.clone())
+            .placeholder(config.placeholder.clone())
+            .on_key(move |cx, key| shared.on_key(cx, key));
+        if config.text_entry {
+            field = field.text_entry();
+        }
         let mut children = vec![
-            Element::new(
-                "search",
-                SearchField::new(self.shared.controller.query.clone())
-                    .placeholder(config.placeholder.clone())
-                    .on_key(move |cx, key| shared.on_key(cx, key)),
-            )
-            .structural()
-            .with_label(config.name.clone())
-            .expose_part("search"),
+            Element::new("search", field)
+                .structural()
+                .with_label(config.name.clone())
+                .expose_part("search"),
         ];
         if let Some(message) = message {
             children.push(

@@ -385,7 +385,8 @@ pub enum ListingDelivery {
     Stale,
 }
 
-/// Why a [`FileBrowserController`] could not be created.
+/// Why a [`FileBrowserController`] could not be created, or a folder it was
+/// given not used.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum FileBrowserError {
@@ -398,6 +399,9 @@ pub enum FileBrowserError {
     /// The same root folder was given twice.
     #[error("the root folder {} was given twice", .0.display())]
     DuplicateRoot(PathBuf),
+    /// A home folder path was empty or drive-relative.
+    #[error("the home folder {} is not a valid folder path", .0.display())]
+    InvalidHome(PathBuf),
     /// The runtime refused to create the controller's state.
     #[error(transparent)]
     Runtime(#[from] crate::RuntimeError),

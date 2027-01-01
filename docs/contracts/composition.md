@@ -46,8 +46,8 @@ dragged or restored preference, independently of the folder filter offer.
 When mounted with `folder_filter`, the browser places each search above
 its own pane. Hiding the folder search keeps the entry search in place.
 Without that option at mount, the entry search stays in the shared bar.
-Mounting with `FileBrowser::actions` adds the switch for hidden entries and the
-refresh button beside the path, and their keys, under the same rule: a later
+Mounting with `FileBrowser::actions` adds the buttons to type a path, show hidden
+entries and refresh beside the path, and their keys, under the same rule: a later
 denial hides them and leaves the keys to the application's commands.
 
 ## Element trees and identity

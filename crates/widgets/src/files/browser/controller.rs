@@ -1,4 +1,6 @@
 //! The browser's state: navigation, listings, requests and keys.
+mod path;
+
 use super::view::{EntryRow, FolderRow, failure, notice};
 use super::{
     CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn, EntryList,
@@ -520,6 +522,7 @@ pub(super) struct Inner {
     queue: RefCell<Vec<DirectoryRequest>>,
     request: RefCell<RequestFn>,
     open: HandlerSlot<OpenFn>,
+    path: path::PathEntry,
 }
 
 /// Application-owned state of a [`FileBrowser`](super::FileBrowser): the folder
@@ -539,8 +542,9 @@ pub(super) struct Inner {
 /// entering a folder shows fresh entries, and when its folder is expanded in
 /// the tree while the browser has no listing for it. A response is applied
 /// only while its request is the latest for that directory and the browser
-/// still wants the directory, because it is the current one or the tree shows
-/// its folder expanded (it and every folder above it are expanded); otherwise [`Self::deliver`] drops it as
+/// still wants the directory, because it is the current one, the tree shows
+/// its folder expanded (it and every folder above it are expanded) or a path the
+/// user types waits for it; otherwise [`Self::deliver`] drops it as
 /// [`ListingDelivery::Stale`]. A request the host never answers leaves its
 /// directory loading until it is requested again, for example by
 /// [`Self::refresh`]. Failures are never hidden: a refused signal read while
@@ -746,6 +750,7 @@ impl FileBrowserController {
             queue: RefCell::new(Vec::new()),
             request: RefCell::new(Box::new(request)),
             open: HandlerSlot::default(),
+            path: path::PathEntry::new(ui),
         }));
         *controller.0.parts.hooks.controller.borrow_mut() = Rc::downgrade(&controller.0);
         controller.select_in_tree(&first)?;
@@ -903,6 +908,7 @@ impl FileBrowserController {
         }
         self.0.show_hidden.set(shown)?;
         self.update_tree()?;
+        self.suggest_again()?;
         self.dispatch()
     }
 
@@ -1014,27 +1020,31 @@ impl FileBrowserController {
         directory: &Path,
     ) -> Result<crate::RequestTicket<PathBuf>, RuntimeError> {
         self.0.current.check_writable()?;
-        let directory = directory.to_owned();
+        self.stop_going()?;
         // The ticket comes first: when generations have run out, nothing
         // changes, so the browser never shows a folder loading that no
         // request will ever answer.
-        let left = self.0.current.get()?;
-        let leaving = left != directory;
-        let ticket = self.request(directory.clone())?;
-        if leaving {
-            self.0.selection.clear()?;
-            self.0.filter.set(String::new())?;
-            self.0.current.set(directory.clone())?;
-            // The tree shows other hidden folders when the ones above the
-            // current folder differ.
-            if !self.0.show_hidden.get()?
-                && self.hidden_above(&left)? != self.hidden_above(&directory)?
-            {
-                self.update_tree()?;
-            }
-            self.select_in_tree(&directory)?;
-        }
+        let ticket = self.request(directory.to_owned())?;
+        self.enter(directory)?;
         Ok(ticket)
+    }
+    /// Makes `directory` the current folder, asking for nothing.
+    fn enter(&self, directory: &Path) -> Result<(), RuntimeError> {
+        let left = self.0.current.get()?;
+        if left == directory {
+            return Ok(());
+        }
+        self.0.selection.clear()?;
+        self.0.filter.set(String::new())?;
+        self.0.current.set(directory.to_owned())?;
+        // The tree shows other hidden folders when the ones above the current
+        // folder differ.
+        if !self.0.show_hidden.get()?
+            && self.hidden_above(&left)? != self.hidden_above(directory)?
+        {
+            self.update_tree()?;
+        }
+        self.select_in_tree(directory)
     }
 
     /// Shows the parent of the current folder, when it has one. Returns whether
@@ -1099,6 +1109,7 @@ impl FileBrowserController {
         self.0.requests.complete(&ticket);
         self.0.parts.wanted.borrow_mut().remove(&directory);
         self.update_tree()?;
+        self.listed(&directory)?;
         self.dispatch()?;
         Ok(ListingDelivery::Applied)
     }
@@ -1247,9 +1258,10 @@ impl FileBrowserController {
         // A folder's listing is wanted while it is the current folder, or
         // while the tree shows it expanded: it and every folder above it, up
         // to its root, are expanded. A folder left expanded under a collapsed
-        // ancestor is hidden and not wanted.
+        // ancestor is hidden and not wanted. A typed path may wait for any
+        // folder.
         let wanted_here = |path: &Path, paths: &Paths| {
-            if super::paths_equivalent(&current, path) {
+            if super::paths_equivalent(&current, path) || self.0.path.wants(path) {
                 return true;
             }
             let Some(root) = root_of(path, self.roots()) else {

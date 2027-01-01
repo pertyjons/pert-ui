@@ -1567,7 +1567,31 @@ back to [`FileBrowserController::deliver`] through a [`Mailbox`]. A response
 superseded by a newer request, or for a folder the user has left, is dropped
 as stale, and a failed listing shows as an error row.
 [`FileBrowserController::selected_paths`] reports the selection, and
-`on_open` receives the files the user activates.
+`on_open` receives the files the user activates. Typing in the list or the tree
+finds a row by the start of its name.
+
+[`FileBrowser::actions`] adds buttons and keys to type a path, show hidden files
+and list the folder again; a [`FileDialog`] always has them. Tell the browser
+where `~` leads with [`FileBrowserController::set_home`], since the library looks
+nothing up. [`list_directory`] marks the entries the platform hides; mark your own
+with [`DirectoryEntry::with_hidden`]. A browser shows them until
+[`FileBrowserController::set_show_hidden`] says otherwise:
+
+```rust
+use pert_ui::prelude::*;
+
+let ui = Runtime::with_fonts(FontSource::none());
+let browser = FileBrowserController::new(
+    &ui,
+    ListSelection::new(&ui, SelectionMode::Single),
+    ["/projects"],
+    |_request| {},
+)?;
+browser.set_home("/home/ada")?;
+browser.set_show_hidden(false)?;
+let _view = FileBrowser::new(&browser, 24.0)?.actions(true).key("files");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 Each entry may carry its size and modification time
 ([`DirectoryEntry::with_size`], [`DirectoryEntry::with_modified`]), which
@@ -1688,10 +1712,12 @@ so on upward, until a folder lists or fails for another reason, such as a
 permission. The memory is yours to store:
 [`FileDialogMemory::encode`] after an accepted outcome,
 [`FileDialogMemory::decode`] at startup. The memory also keeps the entry
-list's sort, for every purpose, when a session changed it; the dialog's time
-format is set with [`FileDialogController::set_time_format`]. Folders the
-application knows, such
-as a projects directory, are offered as [`FilePlace`]s through
+list's sort and whether hidden files show, for every purpose, when a session
+changed them. A dialog leaves hidden files out until the user shows them, or from
+the start with [`FileDialogRequest::show_hidden`]. Its time format is set with
+[`FileDialogController::set_time_format`], and `~` in a typed path with
+[`FileDialogController::set_home`]. Folders the application knows, such as a
+projects directory, are offered as [`FilePlace`]s through
 [`FileDialogController::places`].
 
 ```rust
