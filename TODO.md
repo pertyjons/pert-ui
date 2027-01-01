@@ -49,6 +49,14 @@ without instruction.
   hides at once instead of showing as an overlay. Set `focus_entered` in
   `set_overlay` to whether focus is in the panel now, and test it with focus in
   the center.
+- [ ] **INPUT-01** 2027-01-01 `crates/runtime/src/runtime/pointer.rs`
+  `host_dispatch_pointer` — Rust and data invariants: recreation must not retarget
+  stale events. The cleanup after a failed pointer event finds the component to cancel
+  by its serial alone. When a deferred operation replaces the runtime and then fails
+  during that event, serials start over, and an unrelated component of the new
+  runtime gets `cancel_input`. Keep the owner as a `WidgetId` and use `entry_of`, as
+  `key_input` does, and test it like
+  `a_failed_key_does_not_cancel_input_in_a_runtime_that_replaced_its_own`.
 
 ## Needs another platform
 

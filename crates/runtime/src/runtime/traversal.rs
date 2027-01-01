@@ -66,51 +66,44 @@ impl Runtime {
         let order = self.navigation_order();
         let focused = self.window.focus.as_ref().map(|id| id.0.serial);
         // The focused component keeps its place in the order even when it is
-        // not a tab stop itself, so traversal continues from where it is.
-        let mut current = None;
-        let mut ids = Vec::new();
+        // not a tab stop itself, so traversal continues from where it is:
+        // `before` stops precede it, and `through` counts it too if it is one.
+        let (mut before, mut through) = (0, 0);
+        let mut stops = Vec::new();
         for serial in order {
             let entry = &self.entries[&serial];
+            // A scope's descendants are no stops, but the focused one keeps
+            // its place, so traversal from it continues after the scope.
             let stop = !self.tooltip_node(serial)
                 && self.modal_navigation_allows(serial)
                 && entry.component.focusable()
                 && entry.component.tab_stop()
-                && (self.revealable(serial) || entry.node.has_area());
-            // A scope's descendants are no stops, but the focused one keeps
-            // its place, so traversal from it continues after the scope.
-            let stop = stop && !self.outside_tab_scope(serial);
-            if Some(serial) == focused {
-                // Between the stops before it and the stops after it.
-                current = Some((ids.len(), stop));
+                && (self.revealable(serial) || entry.node.has_area())
+                && !self.outside_tab_scope(serial);
+            let is_focused = Some(serial) == focused;
+            if is_focused {
+                before = stops.len();
             }
             if stop {
-                ids.push(serial);
+                stops.push(serial);
+            }
+            if is_focused {
+                through = stops.len();
             }
         }
-        if ids.is_empty() {
-            return Ok(());
+        // Every stop once, from the next one in `direction` and around the end.
+        if reverse {
+            stops.rotate_left(before);
+            stops.reverse();
+        } else {
+            stops.rotate_left(through);
         }
-        let index = match (current, reverse) {
-            (None, true) => ids.len() - 1,
-            (None, false) => 0,
-            // `at` stops precede the focused component; when it is a stop
-            // itself it is `ids[at]`.
-            (Some((at, _)), true) => (at + ids.len() - 1) % ids.len(),
-            (Some((at, true)), false) => (at + 1) % ids.len(),
-            (Some((at, false)), false) => at % ids.len(),
-        };
-        for offset in 0..ids.len() {
-            let index = if reverse {
-                (index + ids.len() - offset) % ids.len()
-            } else {
-                (index + offset) % ids.len()
-            };
+        for serial in stops {
             // A reveal's settling flush can unmount or hide later candidates,
             // or this one; those are skipped.
-            let Some(entry) = self.entries.get(&ids[index]) else {
+            let Some(id) = self.id_of(serial) else {
                 continue;
             };
-            let id = WidgetId(entry.node.clone());
             self.reveal_focus(&id)?;
             // Settling the reveal can also change which scopes exclude it.
             if !id.0.mounted.get() || !id.0.visible.get() || self.outside_tab_scope(id.0.serial) {

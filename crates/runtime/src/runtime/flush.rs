@@ -5,7 +5,7 @@ use super::{
     component::{ChildInfo, Invalidation},
     context::{EventContext, UpdateContext},
     error::{FailurePhase, RuntimeError},
-    node::{Node, WidgetId},
+    node::{Node, WidgetId, mounted},
     notify,
     shared::{Held, Phase, Shared},
 };
@@ -14,7 +14,7 @@ use crate::layout::LabelText;
 use std::collections::BTreeMap;
 use std::{
     cell::{Cell, RefCell},
-    rc::{Rc, Weak},
+    rc::Rc,
     time::Duration,
 };
 
@@ -112,10 +112,7 @@ impl Runtime {
     /// update waves of the same flush. A re-armed timer is strictly later than
     /// `now`, so this loop cannot starve the flush.
     fn dispatch_timers(&mut self, now: Duration) -> Result<(), RuntimeError> {
-        while let Some(node) = {
-            let window = &self.window.shared;
-            window.timers.take_due(now)
-        } {
+        while let Some(node) = self.window.shared.timers.take_due(now) {
             let serial = node.serial;
             let Some(entry) = self.entries.get_mut(&serial) else {
                 continue;
@@ -293,14 +290,12 @@ impl Runtime {
         // palette that jumps elsewhere) no longer blocks the target.
         let reveal_result = self.dispatch_reveal_requests();
         #[cfg(debug_assertions)]
-        {
+        if outermost {
             // Keep exhaustion diagnostics until the boundary succeeds.
-            if outermost {
-                if notification_error.is_none() && reveal_result.is_ok() {
-                    self.validator.clear_update_limit();
-                }
-                self.refresh_validation_now();
+            if notification_error.is_none() && reveal_result.is_ok() {
+                self.validator.clear_update_limit();
             }
+            self.refresh_validation_now();
         }
         drop(exhausted_guard);
         {
@@ -735,11 +730,6 @@ impl Drop for FlushGuard {
             self.state.refresh_work.borrow_mut().clear();
         }
     }
-}
-
-/// The component a request names, unless it was unmounted meanwhile.
-fn mounted(node: &Weak<Node>) -> Option<Rc<Node>> {
-    node.upgrade().filter(|node| node.mounted.get())
 }
 
 /// Marks one component's update; one that did not succeed runs again.

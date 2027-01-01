@@ -6,7 +6,7 @@ use super::{
     commands, drag,
     error::{FailureSite, RuntimeError},
     native_windows,
-    node::Node,
+    node::{Node, mounted},
     notify, reveal, settings, tasks, theme,
     weak_list::WeakList,
 };
@@ -356,7 +356,7 @@ impl Shared {
     pub(crate) fn scale_settle_deadline(&self) -> Option<Duration> {
         let due = self.scale_settle.get()?;
         let mut stretched = self.stretched.borrow_mut();
-        stretched.retain(|node| node.upgrade().is_some_and(|node| node.mounted.get()));
+        stretched.retain(|node| mounted(node).is_some());
         if stretched.is_empty() {
             self.scale_settle.set(None);
             return None;

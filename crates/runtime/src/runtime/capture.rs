@@ -3,7 +3,8 @@
 use super::{Entry, Runtime, native_windows::WindowShared};
 use crate::{
     Capture, CaptureError, CaptureJob, CaptureRequest, CaptureTarget, DisplayList, FrameError,
-    FrameImage, Rect, RuntimeError, Selector, Viewport, tooling::service::ReplyHandle,
+    FrameImage, NativeWindowId, Rect, RuntimeError, Selector, Viewport,
+    tooling::service::ReplyHandle,
 };
 use std::{rc::Rc, sync::Arc};
 
@@ -141,6 +142,14 @@ impl Runtime {
             .retain(|capture| !capture.handle.is_cancelled());
     }
 
+    /// The open window that `id` names.
+    fn capture_window(&self, id: u64) -> Result<NativeWindowId, CaptureError> {
+        self.native_windows()
+            .into_iter()
+            .find(|window| window.id() == id)
+            .ok_or(CaptureError::UnknownTarget)
+    }
+
     /// The window a target is in, and its component when it names one.
     fn capture_place(
         &self,
@@ -148,10 +157,7 @@ impl Runtime {
     ) -> Result<(Rc<WindowShared>, Option<&Entry>), CaptureError> {
         let serial = match target {
             CaptureTarget::Window(id) | CaptureTarget::Region { window: id, .. } => {
-                let mut windows = self.native_windows().into_iter();
-                let window = windows.find(|window| window.id() == *id);
-                let window = window.ok_or(CaptureError::UnknownTarget)?;
-                return Ok((window.0, None));
+                return Ok((self.capture_window(*id)?.0, None));
             }
             CaptureTarget::Component(serial) => *serial,
             CaptureTarget::Path(path) => {
@@ -240,9 +246,7 @@ impl Runtime {
         let position = self.capture_position(job);
         let position = position.ok_or(CaptureError::UnknownTarget)?;
         let job = self.shared.captures.borrow()[position].job.clone();
-        let mut windows = self.native_windows().into_iter();
-        let window = windows.find(|window| window.id() == job.window);
-        self.select_window(&window.ok_or(CaptureError::UnknownTarget)?)?;
+        self.select_window(&self.capture_window(job.window)?)?;
         Ok(self.paint_scene(job.include_overlay)?)
     }
 

@@ -27,7 +27,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 2. Scene | `scene` | done |
 | 3. MCP adapter | `mcp` | done |
 | 4. Renderers | `cpu`, `wgpu` | open |
-| 5. Runtime tree | `runtime` — `runtime/` | open |
+| 5. Runtime tree | `runtime` — `runtime/` | done |
 | 6. Runtime services | `runtime` — everything else | done |
 | 7. Hosts | `ui`, `web` | open |
 | 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | open |
@@ -71,6 +71,16 @@ same before and after, apart from real-time countdowns that also vary between
 runs of the old code. Both reviewers saw that every visible control looked up its
 scrolling ancestors; it does so only when it is cut off again. A cancelled gesture no
 longer asks what the pointer is over before it ends, an answer nothing used.
+
+**5.** "Still mounted", the path up through what a component is presented in and
+the held modifiers were each written out in three to six places. Tab traversal
+computed indices modulo the number of stops and now puts the stops in the order they
+are visited; Codex compared 40,962 cases. Composition kept a stack of hidden groups
+beside a counter for them, and has the counter. Checks that a component found by its
+serial is mounted were always true and are gone. Codex showed that the check of its
+identity beside them is not: a deferred operation can replace the whole runtime,
+whose serials start over. It is `entry_of` now, with a test. The same gap in the
+cleanup after a failed pointer event is older and is INPUT-01 in `TODO.md`.
 
 **6.** Little was left after the earlier review. The search for the longest cut
 of a text and the sweep for overlapping components are functions of their own, and

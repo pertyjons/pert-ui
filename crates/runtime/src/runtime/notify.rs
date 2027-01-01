@@ -1,6 +1,6 @@
 //! Change notifications delivered in an event phase after the change.
 
-use super::{EventContext, Node, Runtime, RuntimeError, Shared};
+use super::{EventContext, Node, Runtime, RuntimeError, Shared, node::mounted};
 use std::{
     cell::Cell,
     rc::{Rc, Weak},
@@ -12,16 +12,13 @@ pub(super) struct NotificationRequest {
 }
 impl NotificationRequest {
     fn belongs_to_current_input(&self, shared: &Shared) -> bool {
-        self.input
+        let Some(input) = self.input.as_ref().and_then(Weak::upgrade) else {
+            return false;
+        };
+        let current = shared.notification_input.borrow();
+        current
             .as_ref()
-            .and_then(Weak::upgrade)
-            .is_some_and(|input| {
-                shared
-                    .notification_input
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|current| Rc::ptr_eq(current, &input))
-            })
+            .is_some_and(|current| Rc::ptr_eq(current, &input))
     }
 }
 pub(super) struct InputNotificationState {
@@ -220,10 +217,7 @@ pub struct Notifier {
 impl std::fmt::Debug for Notifier {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Notifier")
-            .field(
-                "mounted",
-                &self.node.upgrade().is_some_and(|node| node.mounted.get()),
-            )
+            .field("mounted", &mounted(&self.node).is_some())
             .finish()
     }
 }
@@ -261,7 +255,7 @@ impl Notifier {
     /// restoration; it writes nothing and runs no application code. Does
     /// nothing once the component is removed.
     pub fn request(&self) {
-        let Some(node) = self.node.upgrade().filter(|node| node.mounted.get()) else {
+        let Some(node) = mounted(&self.node) else {
             return;
         };
         node.shared
@@ -291,15 +285,13 @@ impl Shared {
         }
     }
     pub(super) fn notification_error_cancels_input(&self, terminal: bool) -> bool {
-        self.notification_input
-            .borrow()
-            .as_ref()
-            .is_none_or(|state| {
-                let fault = state.fault.get();
-                !fault.cleaned_up
-                    && (fault.from_current_input.unwrap_or(true)
-                        || (terminal && !state.dispatched.get()))
-            })
+        let input = self.notification_input.borrow();
+        let Some(state) = input.as_ref() else {
+            return true;
+        };
+        let fault = state.fault.get();
+        !fault.cleaned_up
+            && (fault.from_current_input.unwrap_or(true) || (terminal && !state.dispatched.get()))
     }
     /// Puts requests that were not delivered back, ahead of newer ones.
     fn requeue_notifications(&self, requests: Vec<NotificationRequest>) {
@@ -309,12 +301,7 @@ impl Shared {
     /// dropping requests of removed components.
     pub(super) fn notifications_due(&self) -> bool {
         let mut queue = self.notifications.borrow_mut();
-        queue.retain(|request| {
-            request
-                .node
-                .upgrade()
-                .is_some_and(|node| node.mounted.get())
-        });
+        queue.retain(|request| mounted(&request.node).is_some());
         queue
             .iter()
             .filter_map(|request| request.node.upgrade())
@@ -351,9 +338,6 @@ impl Runtime {
             return Ok((0, false));
         }
         let queued = std::mem::take(&mut *self.shared.notifications.borrow_mut());
-        if queued.is_empty() {
-            return Ok((0, false));
-        }
         let previous = self.current_window();
         let _settlement = self
             .shared
@@ -427,7 +411,7 @@ impl Runtime {
         let mut queued = queued.into_iter();
         while let Some(request) = queued.next() {
             let _origin = NotificationOriginGuard::new(self.shared.clone(), request.input.clone());
-            let Some(node) = request.node.upgrade().filter(|node| node.mounted.get()) else {
+            let Some(node) = mounted(&request.node) else {
                 continue;
             };
             match self.prepare_notification_recipient(&node, &mut count, &mut changed) {
@@ -447,14 +431,10 @@ impl Runtime {
                     break;
                 }
             }
-            let Some(entry) = self
-                .entries
-                .get_mut(&node.serial)
-                .filter(|entry| Rc::ptr_eq(&entry.node, &node))
-            else {
+            let current_input = request.belongs_to_current_input(&self.shared);
+            let Some(entry) = self.entry_of(&node) else {
                 continue;
             };
-            let current_input = request.belongs_to_current_input(&self.shared);
             let result = entry
                 .component
                 .deliver_notifications(&mut EventContext::new(&node));

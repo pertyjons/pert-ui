@@ -37,6 +37,14 @@ impl Runtime {
     pub(super) fn id_of(&self, serial: u64) -> Option<WidgetId> {
         Some(WidgetId(self.entries.get(&serial)?.node.clone()))
     }
+    /// What is mounted for `node` itself. Its serial alone is not enough once an
+    /// application callback has run: that can replace the whole runtime, and the
+    /// serials of the next one start over.
+    pub(super) fn entry_of(&mut self, node: &Rc<Node>) -> Option<&mut Entry> {
+        self.entries
+            .get_mut(&node.serial)
+            .filter(|entry| Rc::ptr_eq(&entry.node, node))
+    }
     /// The mounted component `serial` and those it is presented in, nearest first.
     pub(super) fn presented_in(&self, serial: u64) -> impl Iterator<Item = &Entry> {
         self.path(serial, Node::presentation_parent_serial)
@@ -66,6 +74,13 @@ impl Runtime {
             || self
                 .owned_by(serial)
                 .any(|entry| entry.node.serial == ancestor)
+    }
+    /// The serials from `start` up through those it is presented in.
+    pub(super) fn presentation_chain(&self, start: Option<u64>) -> impl Iterator<Item = u64> {
+        start
+            .into_iter()
+            .flat_map(|serial| self.presented_in(serial))
+            .map(|entry| entry.node.serial)
     }
     /// The serials from `start` up through its lifetime owners, for a cheap
     /// "is focus or capture inside this child" test per child.

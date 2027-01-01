@@ -124,8 +124,7 @@ impl Runtime {
         let geometry = self.settle_geometry();
         let orphan = action == crate::KeyAction::Repeat && !self.keyboard.is_pressed(code);
         let event = self.keyboard.apply(code, action);
-        let modifiers_changed =
-            self.shared.modifiers.replace(self.keyboard.modifiers()) != self.keyboard.modifiers();
+        let modifiers_changed = self.publish_modifiers();
         notifications.activate();
         let mut recipients = Vec::new();
         let result = geometry.and_then(|()| {
@@ -155,9 +154,7 @@ impl Runtime {
                     recipients.extend(preflush_owner);
                 }
                 for id in recipients {
-                    if let Some(entry) = self.entries.get_mut(&id.0.serial)
-                        && Rc::ptr_eq(&entry.node, &id.0)
-                        && entry.node.mounted.get()
+                    if let Some(entry) = self.entry_of(&id.0)
                         && !entry.node.input_cancelled.get()
                     {
                         entry.cancel_input();
@@ -340,23 +337,24 @@ impl Runtime {
         if self.window.shared.layout_pending.get() {
             self.flush_now()?;
         }
-        let recipient = if self.traverses(event) && self.has_tab_stop() {
-            None
-        } else if let Some(id) = &self.window.focus {
-            if event.presses(crate::KeyCode::Escape) {
-                id.0.lose_context();
+        if self.traverses(event) && self.has_tab_stop() {
+            self.shared.input_dispatched();
+            return self.traverse(event, recipients);
+        }
+        let recipient = match &self.window.focus {
+            Some(id) => {
+                if event.presses(crate::KeyCode::Escape) {
+                    id.0.lose_context();
+                }
+                Some(id.0.serial)
             }
-            Some(id.0.serial)
-        } else if let Some(serial) = self.unfocused_key_recipient() {
-            Some(serial)
-        } else {
+            None => self.unfocused_key_recipient(),
+        };
+        let Some(serial) = recipient else {
             return Ok(());
         };
         self.shared.input_dispatched();
-        match recipient {
-            Some(serial) => self.dispatch_keyboard(serial, event, recipients).map(drop),
-            None => self.traverse(event, recipients),
-        }
+        self.dispatch_keyboard(serial, event, recipients).map(drop)
     }
     /// Whether this window shows anything that can take focus.
     fn has_tab_stop(&self) -> bool {
@@ -440,23 +438,22 @@ impl Runtime {
     /// Whether the focused component in this window currently has an active
     /// text-input / IME session, even when its caret is clipped out of sight.
     pub(crate) fn has_text_input_focus(&self) -> bool {
-        let Some(id) = self.window.focus.as_ref() else {
-            return false;
-        };
-        let Some(entry) = self.entries.get(&id.0.serial) else {
-            return false;
-        };
-        id.0.visible.get() && entry.component.text_input_state().is_some()
+        self.focused_text_input().is_some()
     }
-
-    // Documented on `crate::host::HostIntegration::text_input_state`.
-    pub(crate) fn text_input_state(&self) -> Option<(WidgetId, crate::TextInputState)> {
+    /// The focused component and its text input state, while it is shown and
+    /// takes text.
+    fn focused_text_input(&self) -> Option<(&WidgetId, crate::TextInputState)> {
         let id = self.window.focus.as_ref()?;
         let entry = self.entries.get(&id.0.serial)?;
         if !id.0.visible.get() {
             return None;
         }
-        let state = entry.component.text_input_state()?;
+        Some((id, entry.component.text_input_state()?))
+    }
+
+    // Documented on `crate::host::HostIntegration::text_input_state`.
+    pub(crate) fn text_input_state(&self) -> Option<(WidgetId, crate::TextInputState)> {
+        let (id, state) = self.focused_text_input()?;
         let [x, y, _, _] = id.0.bounds()?.values();
         let caret =
             pert_ui_scene::map_rect(state.caret, (f64::from(x), f64::from(y)), id.0.scale.get())?
@@ -623,6 +620,13 @@ impl Runtime {
         Ok(())
     }
 
+    /// Shows handlers the modifiers that are held now. Returns whether they
+    /// changed.
+    pub(super) fn publish_modifiers(&self) -> bool {
+        let held = self.keyboard.modifiers();
+        self.shared.modifiers.replace(held) != held
+    }
+
     /// Forgets the held keys and buttons. A command key that is still down stays
     /// suppressed until its release.
     pub(super) fn forget_physical_input(&mut self) {
@@ -638,16 +642,11 @@ impl Runtime {
     }
 
     pub(super) fn input_recipients(&self) -> Vec<u64> {
-        let path = |start: Option<u64>| {
-            start
-                .into_iter()
-                .flat_map(|serial| self.presented_in(serial))
-                .map(|entry| entry.node.serial)
-        };
         let window = &self.window.shared;
-        let mut recipients: Vec<_> = path(window.focused_serial()).collect();
+        let mut recipients: Vec<_> = self.presentation_chain(window.focused_serial()).collect();
         // Both paths are the same from the first component they share.
-        let captured: Vec<_> = path(window.capture.get())
+        let captured: Vec<_> = self
+            .presentation_chain(window.capture.get())
             .take_while(|serial| !recipients.contains(serial))
             .collect();
         recipients.extend(captured);
@@ -737,8 +736,7 @@ impl Runtime {
     pub fn blocking_dialog(&self, id: &WidgetId) -> Result<Option<WidgetId>, RuntimeError> {
         self.check(id)?;
         let root = self.blocking_modal_of(id.0.serial);
-        let entry = root.and_then(|root| self.entries.get(&root));
-        Ok(entry.map(|entry| WidgetId(entry.node.clone())))
+        Ok(root.and_then(|root| self.id_of(root)))
     }
 
     /// Sets the number of one component, such as a slider, a knob or a number

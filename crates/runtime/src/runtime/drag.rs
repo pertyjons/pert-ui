@@ -1,6 +1,6 @@
 //! The drag session: target resolution under capture, the preview root, and the
 //! single path through which a session ends on both sides.
-use super::*;
+use super::{node::mounted, *};
 use crate::{
     DragEvent, DragOutcome, DragPayload, DragPhase, DragPreview, DragRole, DropOperation,
     DropOperations, DropResponse, InputOutcome, PointerEvent, PointerKind,
@@ -184,16 +184,17 @@ impl Runtime {
         self.drag.is_some()
     }
 
-    pub(super) fn drag_in_window(&self) -> bool {
-        self.drag
-            .as_ref()
-            .is_some_and(|session| session.window == self.window.shared.serial)
-    }
-    pub(super) fn drag_source_in(&self, window_serial: u64) -> Option<WidgetId> {
+    fn drag_session_in(&self, window_serial: u64) -> Option<&DragSession> {
         self.drag
             .as_ref()
             .filter(|session| session.window == window_serial)
-            .map(|session| WidgetId(session.source.clone()))
+    }
+    pub(super) fn drag_in_window(&self) -> bool {
+        self.drag_session_in(self.window.shared.serial).is_some()
+    }
+    pub(super) fn drag_source_in(&self, window_serial: u64) -> Option<WidgetId> {
+        let session = self.drag_session_in(window_serial)?;
+        Some(WidgetId(session.source.clone()))
     }
 
     /// Whether `serial` belongs to the mounted preview, which takes no part in
@@ -229,18 +230,13 @@ impl Runtime {
 
     /// A requested drag can be adopted only in its source's presentation root.
     pub(super) fn drag_needs_service_in_window(&self) -> bool {
-        self.drag_needs_service()
-            && self
-                .shared
-                .drag_request
-                .borrow()
-                .as_ref()
-                .is_none_or(|request| {
-                    request
-                        .source
-                        .upgrade()
-                        .is_none_or(|node| node.in_window(&self.window.shared))
-                })
+        match self.shared.drag_request.borrow().as_ref() {
+            Some(request) => {
+                let source = request.source.upgrade();
+                source.is_none_or(|node| node.in_window(&self.window.shared))
+            }
+            None => self.drag.is_some() && self.shared.drag_lost.get(),
+        }
     }
 
     pub(super) fn drag_inspection(&self) -> Option<crate::DragInspection> {
@@ -264,10 +260,7 @@ impl Runtime {
 
     /// The cursor a session shows: what a release here would do.
     pub(super) fn drag_cursor(&self) -> Option<crate::CursorIcon> {
-        let session = self.drag.as_ref()?;
-        if session.window != self.window.shared.serial {
-            return None;
-        }
+        let session = self.drag_session_in(self.window.shared.serial)?;
         Some(match &session.target {
             None => crate::CursorIcon::Grabbing,
             Some((_, DropResponse::Rejected | DropResponse::Forbidden)) => {
@@ -298,10 +291,8 @@ impl Runtime {
             return self.finish_drag(false).map(|_| ());
         }
         if here
-            && self
-                .drag
-                .as_mut()
-                .is_some_and(|session| std::mem::take(&mut session.layout_changed))
+            && let Some(session) = &mut self.drag
+            && std::mem::take(&mut session.layout_changed)
         {
             self.resolve_drag()?;
         }
@@ -319,9 +310,8 @@ impl Runtime {
             *self.shared.drag_request.borrow_mut() = Some(request);
             return Ok(());
         }
-        let source = request.source.upgrade().filter(|node| {
-            node.mounted.get()
-                && node.visible.get()
+        let source = mounted(&request.source).filter(|node| {
+            node.visible.get()
                 && !self.shared.drag_lost.get()
                 && node.window().capture.get() == Some(node.serial)
         });
@@ -463,10 +453,8 @@ impl Runtime {
             // The drop goes to whatever is under the release, which need not be
             // what the last motion was over, and is asked there first. A release
             // outside the window resolves to no target at all.
-            if self
-                .drag
-                .as_ref()
-                .is_some_and(|session| session.resolved_at != position)
+            if let Some(session) = &self.drag
+                && session.resolved_at != position
             {
                 self.resolve_drag()?;
             }
@@ -673,15 +661,14 @@ impl Runtime {
     /// Every participant is told even when one of them fails; the first error is
     /// returned afterwards.
     pub(super) fn finish_drag(&mut self, released: bool) -> Result<InputOutcome, RuntimeError> {
-        if self.drag.is_none() {
+        let Some(session) = &self.drag else {
             return Ok(InputOutcome::Ignored);
-        }
-        let mut failure = None;
-        let target = self
-            .drag
-            .as_ref()
-            .and_then(|session| session.target.clone())
+        };
+        let target = session
+            .target
+            .clone()
             .filter(|(node, _)| node.mounted.get());
+        let mut failure = None;
         let outcome = match target {
             Some((node, DropResponse::Accepted(_))) if released => {
                 match self.deliver_drag(node.serial, DragPhase::Drop, DragRole::Candidate) {

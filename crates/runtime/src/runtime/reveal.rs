@@ -618,8 +618,7 @@ impl Runtime {
         container: &WidgetId,
         key: &str,
     ) -> Result<ChildReveal, RuntimeError> {
-        let now = self.shared.now.get();
-        self.flush(now)?;
+        self.flush_now()?;
         self.check(container)?;
         if !self.modal_allows(container.0.serial) {
             return Err(RuntimeError::ModalBlocked);
@@ -656,8 +655,7 @@ impl Runtime {
                 entry.node.invalidate(Invalidation::Layout);
             }
         }
-        self.flush_now()?;
-        Ok(())
+        self.flush_now()
     }
 
     fn reveal_target(

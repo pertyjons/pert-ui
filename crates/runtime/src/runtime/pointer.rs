@@ -184,11 +184,7 @@ impl Runtime {
     /// Tells components that the pointer came over or left them, now that it hits
     /// `hit`.
     pub(super) fn update_hover_path(&mut self, hit: Option<u64>) {
-        let path: Vec<_> = hit
-            .into_iter()
-            .flat_map(|hit| self.presented_in(hit))
-            .map(|entry| entry.node.serial)
-            .collect();
+        let path: Vec<_> = self.presentation_chain(hit).collect();
         // Diff against the exact set of serials last marked hovered, so hiding,
         // unmounting or reparenting a hovered leaf still clears surviving
         // former ancestors.
@@ -248,10 +244,7 @@ impl Runtime {
                 } else {
                     entry.component.hit_test(local)
                 };
-                if !hits {
-                    return None;
-                }
-                Some(serial)
+                hits.then_some(serial)
             })
     }
 

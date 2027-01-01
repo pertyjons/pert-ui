@@ -171,36 +171,31 @@ pub(super) fn vector_bounds(
     viewport: Viewport,
 ) -> Option<[f64; 4]> {
     let [lx, ly, lw, lh] = geom.path().bounds().values().map(f64::from);
-    let geom_scale = scale;
+    let raster_scale = Viewport::raster_scale(viewport.scale(), scale);
     let scale = f64::from(scale);
     // How far coverage reaches past the path in physical pixels, as the
-    // stroke's preparation bounds it, plus a pixel of antialiasing.
-    let reach = match geom.style() {
-        crate::VectorStyle::Fill(_) => 0.0,
+    // stroke's preparation bounds it, plus a pixel of antialiasing. A fill's
+    // coverage pixel, in logical units, is wider than a frame pixel where a
+    // magnifying view holds the fill below its displayed size.
+    let (reach, texel) = match geom.style() {
+        crate::VectorStyle::Fill(_) => (1.0, scale / raster_scale),
         crate::VectorStyle::Stroke(style) => {
             let width = f64::from(style.width().get()) * viewport.scale() * scale;
-            crate::PreparedStroke::reach(style, width)
+            (crate::PreparedStroke::reach(style, width) + 1.0, 0.0)
         }
-    } + 1.0;
-    // Physical pixels to logical units along each axis of the frame.
+    };
+    // Physical pixels to logical units along one axis of the frame.
+    let margin = |length: f32, pixels: u32| {
+        let per_pixel = if pixels > 0 {
+            f64::from(length) / f64::from(pixels)
+        } else {
+            1.0 / viewport.scale()
+        };
+        (reach * per_pixel).max(texel)
+    };
     let extent = viewport.frame_extent();
-    let per_x = if extent.width() > 0 {
-        f64::from(viewport.width()) / f64::from(extent.width())
-    } else {
-        1.0 / viewport.scale()
-    };
-    let per_y = if extent.height() > 0 {
-        f64::from(viewport.height()) / f64::from(extent.height())
-    } else {
-        1.0 / viewport.scale()
-    };
-    // A fill's coverage pixel, in logical units, is wider than a frame pixel
-    // where a magnifying view holds the fill below its displayed size.
-    let texel = match geom.style() {
-        crate::VectorStyle::Fill(_) => scale / Viewport::raster_scale(viewport.scale(), geom_scale),
-        crate::VectorStyle::Stroke(_) => 0.0,
-    };
-    let (mx, my) = ((reach * per_x).max(texel), (reach * per_y).max(texel));
+    let mx = margin(viewport.width(), extent.width());
+    let my = margin(viewport.height(), extent.height());
     let ox = f64::from(origin.x());
     let oy = f64::from(origin.y());
     let b = [
@@ -234,9 +229,6 @@ pub(super) fn slice_content_bounds(
             max_y = max_y.max(y1);
         }
     }
-    if !(min_x < max_x && min_y < max_y) {
-        return None;
-    }
     let [lx, ly, lw, lh] = limit.values().map(f64::from);
     let x0 = min_x.max(lx);
     let y0 = min_y.max(ly);
@@ -245,23 +237,22 @@ pub(super) fn slice_content_bounds(
     if !(x1 > x0 && y1 > y0) {
         return None;
     }
-    let mut fx0 = x0 as f32;
-    if f64::from(fx0) > x0 {
-        fx0 = fx0.next_down();
+    let (x, w) = outward(x0, x1);
+    let (y, h) = outward(y0, y1);
+    Rect::new(x, y, w, h).ok().filter(|r| !r.is_empty())
+}
+
+/// The start and the extent of an `f32` span that covers `start` to `end`.
+fn outward(start: f64, end: f64) -> (f32, f32) {
+    let mut first = start as f32;
+    if f64::from(first) > start {
+        first = first.next_down();
     }
-    let mut fy0 = y0 as f32;
-    if f64::from(fy0) > y0 {
-        fy0 = fy0.next_down();
+    let mut extent = (end - f64::from(first)) as f32;
+    if f64::from(first) + f64::from(extent) < end {
+        extent = extent.next_up();
     }
-    let mut w = (x1 - f64::from(fx0)) as f32;
-    let mut h = (y1 - f64::from(fy0)) as f32;
-    if f64::from(fx0) + f64::from(w) < x1 {
-        w = w.next_up();
-    }
-    if f64::from(fy0) + f64::from(h) < y1 {
-        h = h.next_up();
-    }
-    Rect::new(fx0, fy0, w, h).ok().filter(|r| !r.is_empty())
+    (first, extent)
 }
 
 /// Sound physical-pixel corner-intersection elision for a shaped clip layer.

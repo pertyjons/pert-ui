@@ -58,7 +58,6 @@ impl Runtime {
         self.answer_after_flush(result, Self::application_deadline)
     }
     fn flush_each_window(&mut self, now: Duration) -> Result<FlushReport, RuntimeError> {
-        let mut count = 0;
         // Only a time a callback reached during this call carries
         // over to later roots; the caller's own time may not go
         // back. Refused inside the boundary, so a queued inspection
@@ -66,6 +65,7 @@ impl Runtime {
         if now < self.now() {
             return Err(RuntimeError::TimeReversed);
         }
+        let mut count = 0;
         let mut flushed = false;
         for window in self.native_windows() {
             if !self.contains_window(&window) {

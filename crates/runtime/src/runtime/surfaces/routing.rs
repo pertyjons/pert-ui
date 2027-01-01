@@ -144,13 +144,12 @@ impl Runtime {
         &mut self,
         event: PointerEvent,
     ) -> Result<bool, RuntimeError> {
-        if let PointerKind::Release(button) = event.kind()
-            && self.window.dismissed_buttons.remove(&button)
-        {
-            return Ok(true);
-        }
-        let PointerKind::Press(button) = event.kind() else {
-            return Ok(false);
+        let button = match event.kind() {
+            PointerKind::Press(button) => button,
+            PointerKind::Release(button) => {
+                return Ok(self.window.dismissed_buttons.remove(&button));
+            }
+            _ => return Ok(false),
         };
         let press = self.classify_surface_press(
             &self.window.surfaces,

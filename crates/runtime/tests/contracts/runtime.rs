@@ -1243,3 +1243,45 @@ fn a_held_button_is_known_by_the_number_of_its_press() -> TestResult {
     assert!(ui.button_presses().is_empty());
     Ok(())
 }
+
+/// Counts how often its input is cancelled.
+struct Cancelled(Rc<Cell<usize>>);
+impl Component for Cancelled {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn cancel_input(&mut self, _: &mut EventContext) {
+        self.0.set(self.0.get() + 1);
+    }
+}
+
+/// A deferred operation gets the runtime itself and can put another in its
+/// place. The serials of the new one start over, so its first component has the
+/// serial of the component that the failed key belonged to.
+#[test]
+fn a_failed_key_does_not_cancel_input_in_a_runtime_that_replaced_its_own() -> TestResult {
+    let mut runtime = crate::noto_runtime();
+    let old = runtime.mount_tree(Element::new("old", Cancelled(Rc::default())))?;
+    runtime.flush(Duration::ZERO)?;
+    runtime.focus(&old)?;
+    let cancelled = Rc::new(Cell::new(0));
+    let counter = cancelled.clone();
+    runtime.defer(move |runtime| {
+        *runtime = crate::noto_runtime();
+        runtime.mount_tree(Element::new("new", Cancelled(counter)))?;
+        Err(RuntimeError::Hidden)
+    })?;
+    // A changed zoom makes the key flush first, which runs the operation.
+    runtime
+        .ui_settings()
+        .set_zoom(pert_ui_runtime::UiZoom::new(1.5)?)?;
+    assert_eq!(
+        runtime.key_input(KeyCode::Enter, KeyAction::Press),
+        Err(RuntimeError::Hidden)
+    );
+    assert_eq!(cancelled.get(), 0);
+    Ok(())
+}

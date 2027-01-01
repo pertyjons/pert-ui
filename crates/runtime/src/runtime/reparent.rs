@@ -134,7 +134,7 @@ impl Runtime {
         // Focus that stays inside the moved subtree changes which ancestors it
         // is within: the old path's lose it, the new path's gain it.
         if let Some(focus) = self.window.focus.clone()
-            && (focus.0.serial == serial || Self::focus_ancestors(&focus.0).contains(&serial))
+            && self.descendant(focus.0.serial, serial)
         {
             let (leaving, entering) = self.focus_within_transfer(Some(&focus), &focus);
             let mut errors = self.notify_focus_within(leaving, false);

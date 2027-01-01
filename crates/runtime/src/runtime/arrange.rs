@@ -28,7 +28,8 @@ impl Runtime {
             .iter()
             .copied()
             .filter(|id| {
-                self.entries[id].node.visible.get() && !self.entries[id].node.detached.get()
+                let node = &self.entries[id].node;
+                node.visible.get() && !node.detached.get()
             })
             .collect()
     }
@@ -262,8 +263,11 @@ impl Runtime {
             return Ok(());
         }
         let children = self.visible_children(serial);
-        let retained = holds.then(|| self.retained_placements(node, &children));
-        let retained = retained.flatten();
+        let retained = if holds {
+            self.retained_placements(node, &children)
+        } else {
+            None
+        };
         let fresh = retained.is_none();
         // Timed only when the component arranges, over the children it places too,
         // so inclusive and self times keep their meaning.

@@ -5,7 +5,7 @@ use super::{
     component::Invalidation,
     context::EventContext,
     error::RuntimeError,
-    node::{FocusRequest, Node, WidgetId},
+    node::{FocusRequest, Node, WidgetId, mounted},
 };
 use std::rc::{Rc, Weak};
 
@@ -145,14 +145,6 @@ impl Runtime {
         Ok(())
     }
 
-    // Pointer presses already hit visible content; preserve that hit position.
-    /// Presentation ancestors of a focused node, innermost first, excluding it.
-    pub(super) fn focus_ancestors(node: &Node) -> Vec<u64> {
-        node.presentation_ancestors()
-            .map(|node| node.serial)
-            .collect()
-    }
-
     /// The ancestors last told that focus is within them and still mounted,
     /// visible and presented in this window, innermost first.
     pub(super) fn notified_focus_chain(&self) -> Vec<u64> {
@@ -177,20 +169,22 @@ impl Runtime {
         new: &WidgetId,
     ) -> (Vec<u64>, Vec<u64>) {
         let told = self.notified_focus_chain();
-        let new_chain = Self::focus_ancestors(&new.0);
-        let told_set: std::collections::BTreeSet<u64> = told.iter().copied().collect();
-        let new_all: std::collections::BTreeSet<u64> =
-            new_chain.iter().copied().chain([new.0.serial]).collect();
+        let new_chain: Vec<u64> = new
+            .0
+            .presentation_ancestors()
+            .map(|node| node.serial)
+            .collect();
         let old_serial = old.map(|old| old.0.serial);
         let leaving = told
-            .into_iter()
-            .filter(|serial| !new_all.contains(serial))
+            .iter()
+            .copied()
+            .filter(|serial| *serial != new.0.serial && !new_chain.contains(serial))
             .collect();
         let entering = new_chain
             .iter()
             .rev()
             .copied()
-            .filter(|serial| !told_set.contains(serial) && Some(*serial) != old_serial)
+            .filter(|serial| !told.contains(serial) && Some(*serial) != old_serial)
             .collect();
         self.window.focus_within = new_chain;
         (leaving, entering)
@@ -232,6 +226,7 @@ impl Runtime {
         errors
     }
 
+    // Pointer presses already hit visible content; preserve that hit position.
     pub(super) fn focus_without_reveal(&mut self, id: &WidgetId) -> Result<(), RuntimeError> {
         self.focus_with_reveal(id, false)
     }
@@ -490,23 +485,19 @@ impl Runtime {
     /// Gives focus that a cancellation cleared back to the nearest ancestor
     /// that can hold it again.
     fn restore_fallback_focus(&mut self) -> Result<(), RuntimeError> {
-        if self.window.restore_focus {
-            self.window.restore_focus = false;
-            // The nearest ancestor that can hold focus again takes it, as an
-            // owner does when an embedded editor's session ends; otherwise
-            // focus moves to the window's first focusable component.
-            let fallback = std::mem::take(&mut self.window.focus_fallback);
-            for node in fallback.iter().filter_map(Weak::upgrade) {
-                if node.mounted.get()
-                    && node.in_window(&self.window.shared)
-                    && self.takes_focus(&node)
-                {
-                    return self.focus(&WidgetId(node));
-                }
-            }
-            self.focus_next(crate::FocusDirection::Forward)?;
+        if !std::mem::take(&mut self.window.restore_focus) {
+            return Ok(());
         }
-        Ok(())
+        // The nearest ancestor that can hold focus again takes it, as an
+        // owner does when an embedded editor's session ends; otherwise
+        // focus moves to the window's first focusable component.
+        let fallback = std::mem::take(&mut self.window.focus_fallback);
+        for node in fallback.iter().filter_map(mounted) {
+            if node.in_window(&self.window.shared) && self.takes_focus(&node) {
+                return self.focus(&WidgetId(node));
+            }
+        }
+        self.focus_next(crate::FocusDirection::Forward)
     }
 
     /// Where focus goes back to after a cancellation clears it from `node`:

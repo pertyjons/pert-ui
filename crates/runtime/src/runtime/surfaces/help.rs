@@ -84,8 +84,8 @@ impl HelpSide {
             side
         }
     }
-    /// Help's rectangle on this side, slid along a cardinal side into the
-    /// window, or `None` when it does not fit whole.
+    /// Where help's top left corner goes on this side, slid along a cardinal
+    /// side into the window, or `None` when the help does not fit whole.
     fn fit(self, anchor: Rect, size: Size, window: Size, gap: f32) -> Option<[f32; 2]> {
         let [ax, ay, aw, ah] = anchor.values();
         let (w, h) = (size.width(), size.height());

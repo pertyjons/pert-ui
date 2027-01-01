@@ -57,7 +57,7 @@ pub(in crate::runtime) struct WindowShared {
     /// successful layout, which development validation records after the
     /// next one. Bounded by the window's mounted nodes.
     #[cfg(debug_assertions)]
-    pub(in crate::runtime) measure_changes: RefCell<std::collections::BTreeSet<u64>>,
+    pub(in crate::runtime) measure_changes: RefCell<BTreeSet<u64>>,
 }
 
 pub(in crate::runtime) struct WindowData {
@@ -67,7 +67,7 @@ pub(in crate::runtime) struct WindowData {
     pub(in crate::runtime) return_focus: Option<WidgetId>,
     pub(in crate::runtime) options: Option<NativeWindowOptions>,
     pub(in crate::runtime) shared: Rc<WindowShared>,
-    pub(in crate::runtime) focus_errors: std::collections::VecDeque<RuntimeError>,
+    pub(in crate::runtime) focus_errors: VecDeque<RuntimeError>,
     /// Ancestors last told that focus is within them, innermost first. A
     /// cancellation that clears focus leaves the ones it did not cancel, hide
     /// or remove here, so focus returning inside them tells them nothing new.
@@ -91,13 +91,13 @@ pub(in crate::runtime) struct WindowData {
     /// flushes inside its dispatch and reported once it is complete.
     pub(in crate::runtime) help_errors: Vec<RuntimeError>,
     pub(in crate::runtime) surface_focus: Option<u64>,
-    pub(in crate::runtime) dismissed_buttons: std::collections::BTreeSet<crate::PointerButton>,
+    pub(in crate::runtime) dismissed_buttons: BTreeSet<crate::PointerButton>,
     /// Held pointer buttons whose press was claimed by the UI (hit on a
     /// non-pass-through component, active capture/drag, popup/modal outside
     /// press, or blocking application modal), latched until release or input
     /// cancellation so an embedded host never receives orphaned drags or
     /// releases.
-    pub(in crate::runtime) claimed_buttons: std::collections::BTreeSet<crate::PointerButton>,
+    pub(in crate::runtime) claimed_buttons: BTreeSet<crate::PointerButton>,
     /// Held pointer buttons, each with the number of its press.
     pub(in crate::runtime) buttons: BTreeMap<crate::PointerButton, u64>,
     /// How many presses the window has been given.

@@ -1,7 +1,10 @@
 //! Routing one native key through editing, components and command bindings.
 
 use super::*;
-use crate::{KeyAction, KeyCode, KeyEvent, KeyTransition, Modifiers, runtime::input::TextPhase};
+use crate::{
+    KeyAction, KeyCode, KeyEvent, KeyTransition, Modifiers,
+    runtime::{input::TextPhase, notify::InputNotificationGuard},
+};
 
 /// Result of one physical routing pass, including whether associated native text
 /// may be delivered. Native hosts must respect `deliver_text` before insertion.
@@ -187,12 +190,12 @@ impl Runtime {
         &mut self,
         input: CommandKeyInput,
     ) -> Result<KeyDispatch, RuntimeError> {
-        let notifications = super::notify::InputNotificationGuard::new(self.shared.clone());
+        let notifications = InputNotificationGuard::new(self.shared.clone());
         let terminal =
             input.action == KeyAction::Release && self.keyboard.is_pressed(input.physical);
         // Only a notification this dispatch requested fails like the key itself.
         let result = self
-            .command_key_input_inner(input)
+            .command_key_input_inner(input, &notifications)
             .and_then(|dispatch| self.deliver_input_notifications().map(|()| dispatch));
         if result.is_err() && notifications.cancel_on_error(terminal) {
             self.cancel_failed_input()?;
@@ -202,14 +205,12 @@ impl Runtime {
     fn command_key_input_inner(
         &mut self,
         input: CommandKeyInput,
+        notifications: &InputNotificationGuard,
     ) -> Result<KeyDispatch, RuntimeError> {
         self.shared.writable()?;
         self.flush_windows(self.now())?;
-        if let Some(input) = self.shared.notification_input.borrow().as_ref() {
-            self.shared
-                .notification_origin
-                .replace(Some(Rc::downgrade(input)));
-        }
+        // What that flush requested does not belong to this key.
+        notifications.activate();
         // An orphan repeat must never establish a new physical press. Keep
         // rejecting every late repeat until a real press arrives.
         let orphan = input.action == KeyAction::Repeat && !self.keyboard.is_pressed(input.physical);
@@ -227,8 +228,7 @@ impl Runtime {
                 .apply_control_key(input.physical, input.action, named)
         };
         self.shared.input_dispatched();
-        let modifiers_changed =
-            self.shared.modifiers.replace(self.keyboard.modifiers()) != self.keyboard.modifiers();
+        let modifiers_changed = self.publish_modifiers();
         let consumed = KeyDispatch {
             event,
             handled: true,
@@ -382,8 +382,7 @@ impl Runtime {
     pub fn native_modifiers(&mut self, modifiers: Modifiers) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         self.keyboard.set_modifiers(modifiers);
-        let changed = self.shared.modifiers.replace(modifiers) != modifiers;
-        if changed && self.drag_in_window() {
+        if self.publish_modifiers() && self.drag_in_window() {
             self.refresh_drag_modifiers()?;
         }
         Ok(())

@@ -197,16 +197,15 @@ impl Runtime {
     /// one.
     pub fn set_command_target(&mut self, target: Option<&WidgetId>) -> Result<(), RuntimeError> {
         self.shared.writable()?;
-        if let Some(target) = target {
-            self.check(target)?;
-            if !target.0.visible.get() || self.window_of(target)? != self.current_window() {
-                return Err(RuntimeError::StaleCommandTarget);
-            }
+        let Some(target) = target else {
+            self.window.shared.command_target.clear();
+            return Ok(());
+        };
+        self.check(target)?;
+        if !target.0.visible.get() || self.window_of(target)? != self.current_window() {
+            return Err(RuntimeError::StaleCommandTarget);
         }
-        match target {
-            Some(target) => self.window.shared.command_target.set(&target.0),
-            None => self.window.shared.command_target.clear(),
-        }
+        self.window.shared.command_target.set(&target.0);
         Ok(())
     }
     /// Captures this window's current content target for a menu/button/host action.
@@ -274,14 +273,10 @@ impl Runtime {
     ) -> Result<T, RuntimeError> {
         self.shared.writable()?;
         let context = self.current_command_context(context)?;
-        let previous = self.current_window();
-        self.select_window(&context.window)?;
-        let result = {
-            let _guard = self.shared.enter(Phase::Inspect);
-            read(self, &context)
-        };
-        self.select_window(&previous)?;
-        result
+        self.in_window(&context.window, |ui| {
+            let _guard = ui.shared.enter(Phase::Inspect);
+            read(ui, &context)
+        })
     }
     /// Lists every registered command whose scope covers the captured context,
     /// with its name, scope, shortcuts and enabled state, so an application
@@ -528,7 +523,7 @@ impl Runtime {
         // inspect current mounted declarations, without layout or admission work.
         for (&root, entry) in &self.entries {
             let window = entry.node.window();
-            if !entry.node.mounted.get() || (!entry.node.visible.get() && window.visible.get()) {
+            if !entry.node.visible.get() && window.visible.get() {
                 continue;
             }
             let Some(kind) = self.surface_kind(root).filter(|kind| kind.modal()) else {

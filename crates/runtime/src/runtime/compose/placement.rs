@@ -14,21 +14,14 @@ pub(super) struct Composition {
     pub(super) scene: DisplayList,
     viewport: Viewport,
     viewport_rect: Rect,
-    /// The components whose foreground has not been composed yet.
-    components: Vec<Group>,
-    /// The child clips of the same components.
-    children: Vec<Group>,
-    /// How many open groups draw nothing.
+    /// The opacity layers of the components whose foreground has not been
+    /// composed yet, `None` for an opaque one.
+    components: Vec<Option<OpenLayer>>,
+    /// The child clip layers of the same components, `None` without a clip.
+    children: Vec<Option<OpenLayer>>,
+    /// How many groups are open from the outermost one that draws nothing.
+    /// Those are only counted here, and the stacks above stand still meanwhile.
     hidden: usize,
-}
-
-/// Commands that end up in one isolated layer, or in none.
-enum Group {
-    /// Draws straight into the scene.
-    Plain,
-    /// Draws nothing.
-    Hidden,
-    Layer(OpenLayer),
 }
 
 /// A layer whose commands are being added to the scene. It becomes a pair of
@@ -63,73 +56,60 @@ impl Composition {
     pub(super) fn open_component(&mut self, entry: &Entry) {
         let opacity = entry.component.opacity();
         entry.last_opacity.set(opacity);
-        self.components.push(if opacity.is_transparent() {
+        if self.hidden > 0 || opacity.is_transparent() {
             self.hidden += 1;
-            Group::Hidden
-        } else if opacity.is_opaque() {
-            Group::Plain
-        } else {
-            Group::Layer(OpenLayer {
+            return;
+        }
+        self.components
+            .push((!opacity.is_opaque()).then(|| OpenLayer {
                 start: self.scene.len(),
                 clip: None,
                 opacity,
-            })
-        });
+            }));
     }
 
     /// Ends the component opened last.
     pub(super) fn close_component(&mut self) {
-        match self.components.pop() {
-            Some(Group::Hidden) => self.hidden = self.hidden.saturating_sub(1),
-            Some(Group::Layer(layer)) => self.finish_opacity(layer),
-            Some(Group::Plain) | None => {}
+        if self.hidden > 0 {
+            self.hidden -= 1;
+        } else if let Some(layer) = self.components.pop().flatten() {
+            self.finish_opacity(layer);
         }
     }
 
     /// Starts the children of the component opened last, inside its shaped clip.
     pub(super) fn open_children(&mut self, entry: &Entry) -> Result<(), DrawError> {
+        if self.hidden > 0 {
+            self.hidden += 1;
+            return Ok(());
+        }
         let shape = entry.child_clip.filter(|clip| {
-            self.hidden == 0
-                && entry.node.is_presented()
-                && entry.component.clips_children()
-                && !clip.is_trivial()
+            entry.node.is_presented() && entry.component.clips_children() && !clip.is_trivial()
         });
-        let group = match shape {
-            None => Group::Plain,
-            Some(shape) => {
-                let (origin, view) = (window_origin(entry), entry.node.scale.get());
-                match self.place_clip(
-                    shape,
-                    origin,
-                    view,
-                    entry
-                        .node
-                        .geometry
-                        .get()
-                        .map(|geometry| geometry.children_clip),
-                )? {
-                    Some(clip) => Group::Layer(OpenLayer {
-                        start: self.scene.len(),
-                        clip: Some(clip),
-                        opacity: Opacity::OPAQUE,
-                    }),
-                    None => {
-                        self.hidden += 1;
-                        Group::Hidden
-                    }
-                }
-            }
+        let Some(shape) = shape else {
+            self.children.push(None);
+            return Ok(());
         };
-        self.children.push(group);
+        let within = entry.node.geometry.get();
+        let within = within.map(|geometry| geometry.children_clip);
+        let view = entry.node.scale.get();
+        match self.place_clip(shape, window_origin(entry), view, within)? {
+            Some(clip) => self.children.push(Some(OpenLayer {
+                start: self.scene.len(),
+                clip: Some(clip),
+                opacity: Opacity::OPAQUE,
+            })),
+            None => self.hidden += 1,
+        }
         Ok(())
     }
 
     /// Ends the children opened last.
     pub(super) fn close_children(&mut self) {
-        match self.children.pop() {
-            Some(Group::Hidden) => self.hidden = self.hidden.saturating_sub(1),
-            Some(Group::Layer(layer)) => self.finish(layer),
-            Some(Group::Plain) | None => {}
+        if self.hidden > 0 {
+            self.hidden -= 1;
+        } else if let Some(layer) = self.children.pop().flatten() {
+            self.finish(layer);
         }
     }
 
@@ -144,39 +124,38 @@ impl Composition {
             return Ok(());
         }
         let mut placer = Placer::new(entry, clip, self.viewport);
-        let mut layers: Vec<Group> = Vec::new();
+        let mut layers = Vec::new();
+        // As `self.hidden`, for the layers that `commands` opens.
         let mut hidden = 0usize;
         for command in commands {
             match *command {
+                DrawCommand::PushLayer { .. } if hidden > 0 => hidden += 1,
+                DrawCommand::PopLayer if hidden > 0 => hidden -= 1,
+                _ if hidden > 0 => {}
                 DrawCommand::PushLayer { clip, opacity, .. } => {
                     // Each command carries its own clip, and an outer shadow's
                     // is the inherited one, so the layer is not cut to this
                     // component's box.
                     let clip = match clip {
-                        Some(shape) if hidden == 0 => self
+                        Some(shape) => self
                             .place_clip(shape, placer.origin, placer.view, placer.inherited_clip)?
                             .map(Some),
-                        Some(_) => None,
                         None => Some(None),
                     };
-                    layers.push(match clip {
-                        Some(clip) if hidden == 0 => Group::Layer(OpenLayer {
+                    match clip {
+                        Some(clip) => layers.push(OpenLayer {
                             start: self.scene.len(),
                             clip,
                             opacity,
                         }),
-                        _ => {
-                            hidden += 1;
-                            Group::Hidden
-                        }
-                    });
+                        None => hidden += 1,
+                    }
                 }
-                DrawCommand::PopLayer => match layers.pop() {
-                    Some(Group::Hidden) => hidden = hidden.saturating_sub(1),
-                    Some(Group::Layer(layer)) => self.finish(layer),
-                    Some(Group::Plain) | None => {}
-                },
-                _ if hidden > 0 => {}
+                DrawCommand::PopLayer => {
+                    if let Some(layer) = layers.pop() {
+                        self.finish(layer);
+                    }
+                }
                 command => {
                     if let Some(command) = placer.command(command, &mut self.scene)? {
                         self.scene.push(command);

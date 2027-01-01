@@ -1,5 +1,5 @@
 //! Bounded application operations applied outside component callbacks.
-use super::{native_windows::NativeWindowId, *};
+use super::{native_windows::NativeWindowId, node::mounted, *};
 
 /// Result of an operation queued with [`EventContext::defer`],
 /// [`EventContext::defer_while_shown`] or [`Runtime::defer`].
@@ -536,17 +536,14 @@ impl Runtime {
                 break;
             };
             let window = match &task.owner {
-                Owner::Event { widget, origin } => widget
-                    .upgrade()
-                    .filter(|n| n.mounted.get())
+                Owner::Event { widget, origin } => mounted(widget)
                     .map(|n| n.window())
                     .or_else(|| origin.upgrade())
                     // Routing never cancels or fails: a closed window is
                     // skipped, not selected.
                     .filter(|w| w.mounted.get()),
                 Owner::Shown(owner) => {
-                    let shown = |n: &Rc<Node>| n.mounted.get() && n.visible.get();
-                    let Some(node) = owner.upgrade().filter(shown) else {
+                    let Some(node) = mounted(owner).filter(|n| n.visible.get()) else {
                         continue;
                     };
                     Some(node.window())

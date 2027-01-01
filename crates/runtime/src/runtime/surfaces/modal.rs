@@ -111,7 +111,7 @@ impl Runtime {
     /// last synchronized frame, not changes awaiting the next surface pass.
     pub(in crate::runtime) fn active_modal_kind(&self, root: u64) -> Option<SurfaceKind> {
         let entry = self.entries.get(&root)?;
-        if !entry.node.mounted.get() || !entry.node.visible.get() {
+        if !entry.node.visible.get() {
             return None;
         }
         self.surface_kind(root).filter(|kind| kind.modal())

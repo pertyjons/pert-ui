@@ -441,9 +441,7 @@ impl EventContext {
     /// Coordinates are logical window pixels, like [`Self::bounds`].
     #[must_use]
     pub fn parent_bounds(&self) -> Option<crate::Rect> {
-        self.node
-            .presentation_parent()
-            .and_then(|node| node.bounds())
+        self.node.presentation_parent()?.bounds()
     }
     /// Whether this recipient currently has keyboard focus.
     #[must_use]
@@ -475,18 +473,13 @@ impl EventContext {
     /// Returns [`RuntimeError::CaptureUnavailable`] when no pointer button is held or
     /// another component owns the capture.
     pub fn capture_pointer(&self) -> Result<(), RuntimeError> {
-        if self.node.window().held_buttons.get() == 0
-            || self
-                .node
-                .window()
-                .capture
-                .get()
-                .is_some_and(|id| id != self.node.serial)
-        {
+        let window = self.node.window();
+        let owner = window.capture.get();
+        if window.held_buttons.get() == 0 || owner.is_some_and(|id| id != self.node.serial) {
             return Err(RuntimeError::CaptureUnavailable);
         }
         self.node.input_cancelled.set(false);
-        self.node.window().capture.set(Some(self.node.serial));
+        window.capture.set(Some(self.node.serial));
         Ok(())
     }
     /// Releases this recipient's pointer capture, if any.

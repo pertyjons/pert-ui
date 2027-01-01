@@ -183,13 +183,13 @@ impl Runtime {
         parent: Option<u64>,
     ) -> WidgetId {
         let owner = parent.map(|id| self.entries[&id].node.clone());
-        let (window, visible) = match (&owner, parent) {
-            (Some(owner), Some(parent)) => (owner.window(), self.shows_child(parent, &element.key)),
-            _ => {
-                let window = self.window.shared.clone();
-                let visible = window.visible.get();
-                (window, visible)
-            }
+        let window = match &owner {
+            Some(owner) => owner.window(),
+            None => self.window.shared.clone(),
+        };
+        let visible = match parent {
+            Some(parent) => self.shows_child(parent, &element.key),
+            None => window.visible.get(),
         };
         // Admission counted the identities.
         let serial = self.serial + 1;

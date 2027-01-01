@@ -475,6 +475,11 @@ impl Entry {
     }
 }
 
+/// The component that `node` refers to, unless it was unmounted meanwhile.
+pub(super) fn mounted(node: &Weak<Node>) -> Option<Rc<Node>> {
+    node.upgrade().filter(|node| node.mounted.get())
+}
+
 pub(super) struct Entry {
     pub(super) key: String,
     pub(super) addressing: crate::layout::Addressing,
