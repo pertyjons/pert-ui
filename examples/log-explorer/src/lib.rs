@@ -7,7 +7,7 @@ mod model;
 mod session;
 
 use pert_ui::{ApplicationError, Runtime, RuntimeError};
-use std::{path::PathBuf, rc::Rc, time::Duration};
+use std::{io, path::PathBuf, rc::Rc, time::Duration};
 
 /// Mounted log explorer state kept alive for the lifetime of a host runtime.
 pub struct MountedLogExplorer {
@@ -58,9 +58,13 @@ impl MountedLogExplorer {
 /// tree fails.
 pub fn mount(ui: &mut Runtime) -> Result<MountedLogExplorer, RuntimeError> {
     let path = PathBuf::from("sample.log");
-    let (explorer, _) = app::build(ui, path)
-        .map_err(|error| ApplicationError::new(std::io::Error::other(error.to_string())))?;
+    let (explorer, _) = app::build(ui, path).map_err(build_failed)?;
     Ok(MountedLogExplorer { explorer })
+}
+
+/// A build failure as the runtime reports it: its message.
+fn build_failed(error: app::Error) -> ApplicationError {
+    ApplicationError::new(io::Error::other(error.to_string()))
 }
 
 #[cfg(feature = "native")]
@@ -78,9 +82,7 @@ fn lines() -> Result<u64, Box<dyn std::error::Error>> {
 fn window(path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::prelude::*;
     App::new("Log explorer", move |ui| {
-        let (explorer, _) = app::build(ui, path.clone()).map_err(|error| {
-            pert_ui::ApplicationError::new(std::io::Error::other(error.to_string()))
-        })?;
+        let (explorer, _) = app::build(ui, path.clone()).map_err(build_failed)?;
         // The application state keeps it until the application ends.
         Ok(explorer)
     })

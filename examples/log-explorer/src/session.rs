@@ -7,13 +7,14 @@ use crate::model::{self, Level, LineId, MALFORMED_EVERY};
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use pert_ui::{
-    Capacity, Clipboard, ClipboardError, ContentQuery, ListFollow, ProgressStatus, SortDirection,
-    TableSort, TextCommand, ValidationCode,
+    Capacity, Clipboard, ClipboardError, ContentQuery, ListFollow, ListScroll, ProgressStatus,
+    SortDirection, TableSort, TextCommand, ValidationCode,
 };
 use std::{
     cell::RefCell,
     path::PathBuf,
     rc::Rc,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -51,6 +52,21 @@ impl Session {
         self.driver().settle()?;
         Ok(start.elapsed())
     }
+    /// Settles past the filter field's debounce.
+    fn settle_filter(&mut self) -> Result {
+        for _ in 0..20 {
+            self.settle()?;
+        }
+        Ok(())
+    }
+    /// How many lines the store holds.
+    fn stored(&self) -> usize {
+        self.explorer.store.borrow().entries.len()
+    }
+    /// How many tailed lines never reached the tables.
+    fn lost(&self) -> u64 {
+        self.explorer.lost.load(Ordering::Acquire)
+    }
     fn mounted(&self) -> usize {
         self.ui.inspect().components.len()
     }
@@ -72,6 +88,11 @@ impl Session {
 
 fn report(what: &str, took: Duration) {
     println!("{what:<34} {took:>10.2?}");
+}
+
+/// Whether the view follows the last row and shows it.
+fn at_followed_end(position: Option<ListScroll>) -> bool {
+    position.is_some_and(|p| p.at_end() && p.follow == ListFollow::Following)
 }
 
 /// Every stored line has its own identity.
@@ -131,7 +152,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    let stored = explorer.store.borrow().entries.len() as u64;
+    let stored = s.stored() as u64;
     println!(
         "loaded {stored} lines ({} malformed skipped) in {:.2?}, {flushes} flushes, worst {worst:.2?}",
         explorer.skipped.get(),
@@ -175,17 +196,13 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     // The filter field, debounced.
     explorer.query.set("timeout retry".to_owned())?;
     let start = Instant::now();
-    for _ in 0..20 {
-        s.settle()?;
-    }
+    s.settle_filter()?;
     let counts = explorer.all.controller.filter_counts().get()?;
     report("filter 'timeout retry' (20 flushes)", start.elapsed());
     println!("  {counts:?}");
     explorer.query.set(String::new())?;
     s.settle()?;
-    for _ in 0..20 {
-        s.settle()?;
-    }
+    s.settle_filter()?;
 
     // The level filter.
     let start = Instant::now();
@@ -258,48 +275,37 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     // Follow the filtered table as the live tail grows.
     explorer.tail_interval.set(None);
     explorer.query.set("timeout".to_owned())?;
-    for _ in 0..20 {
-        s.settle()?;
-    }
+    s.settle_filter()?;
     explorer.follow.set(true)?;
     explorer.all.controller.set_follow_end(true)?;
     explorer.set_tail(true)?;
-    let before = explorer.store.borrow().entries.len();
+    let position = explorer.all.controller.scroll_position();
+    let before = s.stored();
     let start = Instant::now();
     let mut worst = Duration::ZERO;
     while start.elapsed() < Duration::from_secs(2) {
         worst = worst.max(s.settle()?);
-        let grew = explorer.store.borrow().entries.len() > before;
-        let mounted = explorer
-            .all
-            .controller
-            .scroll_position()
-            .get()?
-            .is_some_and(|p| p.at_end() && p.follow == ListFollow::Following);
-        if grew && mounted {
+        let grew = s.stored() > before;
+        if grew && at_followed_end(position.get()?) {
             break;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
     explorer.set_tail(false)?;
     s.settle()?;
-    let after = explorer.store.borrow().entries.len();
-    let followed = explorer.all.controller.scroll_position().get()?;
+    let after = s.stored();
+    let followed = position.get()?;
     println!(
         "tail: {} lines in {:.2?}, worst flush {worst:.2?}, follow {followed:?}",
         after - before,
         start.elapsed(),
     );
-    if after == before || !followed.is_some_and(|p| p.at_end() && p.follow == ListFollow::Following)
-    {
+    if after == before || !at_followed_end(followed) {
         return Err("following reveals the last matching row".into());
     }
     explorer.query.set(String::new())?;
-    for _ in 0..20 {
-        s.settle()?;
-    }
+    s.settle_filter()?;
     s.bounded("after following")?;
-    let position = explorer.all.controller.scroll_position();
     if position.get()?.is_some_and(|p| p.maximum > 0.) {
         s.driver()
             .pointer(over, PointerKind::Scroll(Point::new(0., -120.)?))?;
@@ -311,18 +317,16 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
             return Err("scrolling up pauses the view".into());
         }
         // The worker keeps delivering even while the sorted view is paused.
-        let before = explorer.store.borrow().entries.len();
+        let before = s.stored();
         explorer.set_tail(true)?;
         let start = Instant::now();
-        while explorer.store.borrow().entries.len() == before
-            && start.elapsed() < Duration::from_secs(2)
-        {
+        while s.stored() == before && start.elapsed() < Duration::from_secs(2) {
             s.settle()?;
             std::thread::sleep(Duration::from_millis(5));
         }
         explorer.set_tail(false)?;
         s.settle()?;
-        if explorer.store.borrow().entries.len() == before
+        if s.stored() == before
             || !position
                 .get()?
                 .is_some_and(|p| p.follow == ListFollow::Paused && !p.at_end())
@@ -333,10 +337,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         let point = s.ui.bounds(&resume)?.ok_or("resume laid out")?.center();
         s.driver().click_at(point)?;
         s.settle()?;
-        if !position
-            .get()?
-            .is_some_and(|p| p.at_end() && p.follow == ListFollow::Following)
-        {
+        if !at_followed_end(position.get()?) {
             return Err("Resume returns to the displayed end".into());
         }
     }
@@ -344,17 +345,15 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     // A tail the UI does not drain fills the mailbox: the lines it could not
     // deliver, and those still queued when it stops, are reported as lost.
     explorer.tail_interval.set(Some(Duration::from_millis(10)));
-    let lost_before = explorer.lost.load(std::sync::atomic::Ordering::Acquire);
+    let lost_before = s.lost();
     explorer.set_tail(true)?;
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(5)
-        && explorer.lost.load(std::sync::atomic::Ordering::Acquire) == lost_before
-    {
+    while start.elapsed() < Duration::from_secs(5) && s.lost() == lost_before {
         std::thread::sleep(Duration::from_millis(5));
     }
     explorer.set_tail(false)?;
     s.settle()?;
-    let lost = explorer.lost.load(std::sync::atomic::Ordering::Acquire);
+    let lost = s.lost();
     println!(
         "undrained tail: {lost} lines lost; {}",
         explorer.status.get()?
@@ -382,15 +381,13 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     // Compare with the file alone, as measured on the first load.
     let loaded = stored as usize;
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(2)
-        && explorer.store.borrow().entries.len() <= loaded
-    {
+    while start.elapsed() < Duration::from_secs(2) && s.stored() <= loaded {
         s.settle()?;
         std::thread::sleep(Duration::from_millis(5));
     }
     explorer.set_tail(false)?;
     s.settle()?;
-    if explorer.store.borrow().entries.len() <= loaded {
+    if s.stored() <= loaded {
         return Err("the tail starts once loading ends".into());
     }
     unique(&explorer)?;

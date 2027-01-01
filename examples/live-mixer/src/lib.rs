@@ -21,10 +21,10 @@
 //! deterministic session instead and checks its results, which needs no
 //! window: `cargo run -p pert-ui-example-live-mixer -- --headless`.
 use pert_ui::{
-    Capacity, CommandReceipt, CommandScope, Delivery, DeliveryMonitor, DeliverySnapshot,
-    EditOutcome, KeyChord, LevelMeter, Mailbox, MetricRole, Orientation, PowerExponent,
-    SeriesConfig, SeriesEndpoint, SinkError, SinkErrorKind, Timestamp, UiSender, Workspace,
-    series_bridge,
+    ApplicationError, Capacity, CommandReceipt, CommandScope, Delivery, DeliveryMonitor,
+    DeliverySnapshot, EditOutcome, EditToken, KeyChord, LevelMeter, Mailbox, MetricRole,
+    Orientation, ParameterValue, PowerExponent, SeriesConfig, SeriesEndpoint, SeriesSource,
+    SinkError, SinkErrorKind, Timestamp, UiSender, Workspace, series_bridge,
 };
 #[cfg(feature = "native")]
 use pert_ui::{InspectValue, KeyCode};
@@ -271,6 +271,9 @@ fn produce(
     }
 }
 
+/// Undo entries: the channel and the gain before the edit.
+type History = Rc<RefCell<Vec<(usize, f32)>>>;
+
 /// One channel strip's parameters and whether the engine follows them.
 struct Channel {
     gain: Parameter<f32>,
@@ -283,12 +286,81 @@ struct Channel {
     applied: Signal<String>,
 }
 
+impl Channel {
+    /// Creates a channel whose sinks send to `engine`. A failed send faults
+    /// the parameter, which keeps the outcome until Retry delivers it again.
+    fn new(
+        ui: &mut Runtime,
+        index: usize,
+        applied: Signal<String>,
+        engine: &Rc<Engine>,
+        history: &History,
+        refresh: &Mailbox<()>,
+    ) -> Result<Self, RuntimeError> {
+        let object = index as u128 + 1;
+        let (gain, gain_host) = ui.parameter(
+            ParameterId::new(1, object, "gain")?,
+            ParameterSpec::new("Gain", -60.0, 12.0, 0.0)?
+                .with_mapping(ParameterMapping::Power(PowerExponent::new(2.0)?))?,
+        )?;
+        let (mute, mute_host) = ui.parameter(
+            ParameterId::new(1, object, "mute")?,
+            ParameterSpec::boolean("Mute", false)?,
+        )?;
+        let (forward, record, sender, base) = (
+            engine.clone(),
+            history.clone(),
+            refresh.sender(),
+            gain.clone(),
+        );
+        // The edit a retried outcome belongs to is recorded once.
+        let recorded: RefCell<Option<EditToken>> = RefCell::new(None);
+        let gain_monitor = gain_host.on_outcome(move |event| {
+            // A commit is undoable whether or not the engine took it.
+            if matches!(event.outcome, EditOutcome::Committed { .. })
+                && recorded.borrow().as_ref() != Some(&event.token)
+            {
+                record.borrow_mut().push((index, event.begin_value));
+                *recorded.borrow_mut() = Some(event.token.clone());
+            }
+            // Whatever ended the edit, the engine follows the base the
+            // parameter now holds: a committed value, or the base a cancelled
+            // audition returns to. Reading it here also keeps a retried
+            // outcome from overwriting a newer write.
+            let sent = current(&base).and_then(|gain| forward.send(Command::Gain(index, gain)));
+            let _ = sender.send(()); // full: a refresh is already pending
+            sent
+        })?;
+        let audition = engine.clone();
+        gain_host.on_preview(move |event| {
+            // An audition that does not fit is dropped; the terminal outcome
+            // still sends the base.
+            let _ = audition.send(Command::Gain(index, event.value));
+            Ok(())
+        })?;
+        let (forward, sender, base) = (engine.clone(), refresh.sender(), mute.clone());
+        let mute_monitor = mute_host.on_outcome(move |_| {
+            let sent = current(&base).and_then(|muted| forward.send(Command::Mute(index, muted)));
+            let _ = sender.send(());
+            sent
+        })?;
+        Ok(Self {
+            gain,
+            gain_host,
+            gain_monitor,
+            mute,
+            mute_host,
+            mute_monitor,
+            applied,
+        })
+    }
+}
+
 /// The application state the toolbar shows.
 struct Mixer {
     engine: Rc<Engine>,
     channels: Vec<Channel>,
-    /// Undo entries: the channel and the gain before the edit.
-    history: Rc<RefCell<Vec<(usize, f32)>>>,
+    history: History,
     /// Channels whose last write of the application's own did not reach the
     /// engine; Retry sends their current values.
     unsynced: Rc<[Cell<bool>]>,
@@ -387,7 +459,7 @@ impl Mixer {
 
 /// Why a retry failed: the sink's own error, which the monitor keeps, rather
 /// than the retry's report that the sink failed.
-fn cause<T: pert_ui::ParameterValue>(monitor: &DeliveryMonitor<T>, error: &RuntimeError) -> String {
+fn cause<T: ParameterValue>(monitor: &DeliveryMonitor<T>, error: &RuntimeError) -> String {
     monitor
         .snapshot()
         .last_error
@@ -395,17 +467,16 @@ fn cause<T: pert_ui::ParameterValue>(monitor: &DeliveryMonitor<T>, error: &Runti
 }
 
 /// The token of a parameter's undelivered outcome, if its sink failed.
-fn faulted<T: pert_ui::ParameterValue>(monitor: &DeliveryMonitor<T>) -> Option<pert_ui::EditToken> {
+fn faulted<T: ParameterValue>(monitor: &DeliveryMonitor<T>) -> Option<EditToken> {
     let snapshot = monitor.snapshot();
-    snapshot
-        .is_faulted()
-        .then(|| snapshot.terminal.map(|event| event.token))
-        .flatten()
+    if !snapshot.is_faulted() {
+        return None;
+    }
+    snapshot.terminal.map(|event| event.token)
 }
 
-/// A sink's view of the engine: a failed send faults the parameter, which
-/// keeps the outcome until Retry delivers it again.
-fn current<T: pert_ui::ParameterValue>(parameter: &Parameter<T>) -> Result<T, SinkError> {
+/// The base a parameter holds now, which its sinks send to the engine.
+fn current<T: ParameterValue>(parameter: &Parameter<T>) -> Result<T, SinkError> {
     parameter
         .snapshot()
         .get()
@@ -430,13 +501,12 @@ fn build(ui: &mut Runtime) -> Result<(Rc<Mixer>, WidgetId), RuntimeError> {
     })?;
     let engine = Rc::new(Engine::start(endpoints, applied.sender()));
 
-    let history: Rc<RefCell<Vec<(usize, f32)>>> = Rc::default();
+    let history = History::default();
     let unsynced: Rc<[Cell<bool>]> = (0..CHANNELS).map(|_| Cell::new(false)).collect();
     let depth = ui.signal(0usize);
     let health = ui.signal(String::from("Engine in sync"));
     let status = ui.signal(String::from("Ready"));
 
-    let mut channels: Vec<Channel> = Vec::new();
     // The refresh is created first so that every sink can send to it; its
     // handler reads the channels through this shared slot.
     type Reports = (
@@ -465,67 +535,14 @@ fn build(ui: &mut Runtime) -> Result<(Rc<Mixer>, WidgetId), RuntimeError> {
         })
     })?;
 
+    let mut channels = Vec::new();
     for (index, applied) in applied_signals.into_iter().enumerate() {
-        let object = index as u128 + 1;
-        let (gain, gain_host) = ui.parameter(
-            ParameterId::new(1, object, "gain")?,
-            ParameterSpec::new("Gain", -60.0, 12.0, 0.0)?
-                .with_mapping(ParameterMapping::Power(PowerExponent::new(2.0)?))?,
-        )?;
-        let (mute, mute_host) = ui.parameter(
-            ParameterId::new(1, object, "mute")?,
-            ParameterSpec::boolean("Mute", false)?,
-        )?;
-        let (forward, record, sender, base) = (
-            engine.clone(),
-            history.clone(),
-            refresh.sender(),
-            gain.clone(),
-        );
-        // The edit a retried outcome belongs to is recorded once.
-        let recorded: RefCell<Option<pert_ui::EditToken>> = RefCell::new(None);
-        let gain_monitor = gain_host.on_outcome(move |event| {
-            // Whatever ended the edit, the engine follows the base the
-            // parameter now holds: a committed value, or the base a cancelled
-            // audition returns to. Reading it here also keeps a retried
-            // outcome from overwriting a newer write.
-            // A commit is undoable whether or not the engine took it.
-            if matches!(event.outcome, EditOutcome::Committed { .. })
-                && recorded.borrow().as_ref() != Some(&event.token)
-            {
-                record.borrow_mut().push((index, event.begin_value));
-                *recorded.borrow_mut() = Some(event.token.clone());
-            }
-            let sent = current(&base).and_then(|gain| forward.send(Command::Gain(index, gain)));
-            let _ = sender.send(()); // full: a refresh is already pending
-            sent
-        })?;
-        let audition = engine.clone();
-        gain_host.on_preview(move |event| {
-            // An audition that does not fit is dropped; the terminal outcome
-            // still sends the base.
-            let _ = audition.send(Command::Gain(index, event.value));
-            Ok(())
-        })?;
-        let (forward, sender, base) = (engine.clone(), refresh.sender(), mute.clone());
-        let mute_monitor = mute_host.on_outcome(move |_| {
-            let sent = current(&base).and_then(|muted| forward.send(Command::Mute(index, muted)));
-            let _ = sender.send(());
-            sent
-        })?;
+        let channel = Channel::new(ui, index, applied, &engine, &history, &refresh)?;
         slot.borrow_mut().push((
-            gain_monitor.snapshot_binding(),
-            mute_monitor.snapshot_binding(),
+            channel.gain_monitor.snapshot_binding(),
+            channel.mute_monitor.snapshot_binding(),
         ));
-        channels.push(Channel {
-            gain,
-            gain_host,
-            gain_monitor,
-            mute,
-            mute_host,
-            mute_monitor,
-            applied,
-        });
+        channels.push(channel);
     }
 
     let mixer = Rc::new(Mixer {
@@ -547,7 +564,7 @@ fn build(ui: &mut Runtime) -> Result<(Rc<Mixer>, WidgetId), RuntimeError> {
 fn channel_strip(
     index: usize,
     channel: &Channel,
-    source: pert_ui::SeriesSource<f32>,
+    source: SeriesSource<f32>,
     level: ParameterSpec<f32>,
 ) -> Column {
     Column::new([
@@ -571,7 +588,7 @@ fn channel_strip(
 fn mount_tree(
     ui: &mut Runtime,
     mixer: &Rc<Mixer>,
-    sources: Vec<pert_ui::SeriesSource<f32>>,
+    sources: Vec<SeriesSource<f32>>,
 ) -> Result<WidgetId, RuntimeError> {
     let level = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
     let strips =
@@ -701,7 +718,7 @@ pub fn mount(ui: &mut Runtime) -> Result<MountedLiveMixer, RuntimeError> {
     mixer
         .engine
         .send(Command::Run(true))
-        .map_err(pert_ui::ApplicationError::new)?;
+        .map_err(ApplicationError::new)?;
     Ok(MountedLiveMixer { mixer })
 }
 
@@ -752,6 +769,15 @@ fn level(ui: &Runtime, channel: usize) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// Presses and releases a key.
+#[cfg(feature = "native")]
+fn tap(ui: &mut Runtime, key: KeyCode) -> Result<(), RuntimeError> {
+    use pert_ui::testing::*;
+    ui.key_input(key, KeyAction::Press)?;
+    ui.key_input(key, KeyAction::Release)?;
+    Ok(())
+}
+
 /// The deterministic session: every step waits, bounded, for what it checks.
 #[cfg(feature = "native")]
 fn headless() -> Result<(), Box<dyn std::error::Error>> {
@@ -784,8 +810,7 @@ fn headless() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("fader")?;
     ui.focus(&fader)?;
     for _ in 0..2 {
-        ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
-        ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
+        tap(&mut ui, KeyCode::ArrowUp)?;
     }
     let committed = base(0)?;
     settle(&mut ui, start, |_| applied(0) == shown(committed))?;
@@ -824,8 +849,7 @@ fn headless() -> Result<(), Box<dyn std::error::Error>> {
         .preview
         .ok_or("auditioning")?;
     settle(&mut ui, start, |_| applied(0) == shown(audition))?;
-    ui.key_input(KeyCode::Escape, KeyAction::Press)?;
-    ui.key_input(KeyCode::Escape, KeyAction::Release)?;
+    tap(&mut ui, KeyCode::Escape)?;
     release(&mut ui)?;
     settle(&mut ui, start, |_| applied(0) == shown(committed))?;
     assert_eq!(base(0)?, committed);
@@ -862,8 +886,7 @@ fn headless() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|_| "the engine did not confirm that it holds")?;
     while mixer.engine.send(Command::Tick).is_ok() {}
     ui.focus(&fader)?;
-    ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
-    ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
+    tap(&mut ui, KeyCode::ArrowUp)?;
     assert!(mixer.channels[0].gain_monitor.snapshot().is_faulted());
     settle(&mut ui, start, |_| {
         mixer
@@ -936,8 +959,7 @@ fn headless() -> Result<(), Box<dyn std::error::Error>> {
         std::thread::yield_now();
     }
     ui.focus(&fader)?;
-    ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
-    ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
+    tap(&mut ui, KeyCode::ArrowUp)?;
     assert!(mixer.channels[0].gain_monitor.snapshot().is_faulted());
     mixer.retry()?;
     assert!(

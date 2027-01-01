@@ -31,6 +31,15 @@ pub enum Hit {
     Outside,
 }
 
+impl Hit {
+    pub fn interval(self) -> Option<IntervalId> {
+        match self {
+            Self::Interval { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Geometry {
     size: Size,

@@ -255,9 +255,8 @@ impl Inventory {
 
     /// Writes one field through the store, as one undo step.
     pub fn set(&self, id: ItemId, field: Field, value: Value) -> Result<(), RuntimeError> {
-        let unchanged =
-            self.store.borrow().get(id).map(|item| item.get(field)) == Some(value.clone());
-        if unchanged {
+        let current = self.store.borrow().get(id).map(|item| item.get(field));
+        if current.as_ref() == Some(&value) {
             return Ok(());
         }
         self.apply(vec![Op::Set { id, field, value }], "Edited")
@@ -450,12 +449,18 @@ impl Inventory {
         )?;
         self.table.selection().clear()
     }
-    pub fn undo(&self, redo: bool) -> Result<(), RuntimeError> {
-        let result = self.store.borrow_mut().step(redo);
-        match result {
-            Ok(true) => self
-                .status
-                .set(if redo { "Redone" } else { "Undone" }.to_owned())?,
+    pub fn undo(&self) -> Result<(), RuntimeError> {
+        let undone = self.store.borrow_mut().undo();
+        self.stepped(undone, "Undone")
+    }
+    pub fn redo(&self) -> Result<(), RuntimeError> {
+        let redone = self.store.borrow_mut().redo();
+        self.stepped(redone, "Redone")
+    }
+    /// After a step through the history: says what it did and shows it.
+    fn stepped(&self, moved: Result<bool, EditError>, what: &str) -> Result<(), RuntimeError> {
+        match moved {
+            Ok(true) => self.status.set(what.to_owned())?,
             Ok(false) => {}
             Err(error) => self.status.set(format!("History failed: {error}"))?,
         }
@@ -496,7 +501,7 @@ impl Inventory {
 }
 
 /// What a command does.
-type Action = Box<dyn FnMut(&mut Runtime) -> Result<(), RuntimeError>>;
+type Action = fn(&Inventory, &mut Runtime) -> Result<(), RuntimeError>;
 
 /// The commands, registered once; shortcuts and toolbar buttons share them.
 pub struct Commands {
@@ -513,11 +518,12 @@ impl Commands {
         let mut command = |name: &str,
                            chords: Vec<KeyChord>,
                            enabled: Option<ReadSignal<bool>>,
-                           mut action: Action|
+                           action: Action|
          -> Result<CommandId, RuntimeError> {
+            let inventory = inventory.clone();
             let id =
                 ui.register_command(name, CommandScope::Application, chords, move |ui, _| {
-                    action(ui)
+                    action(&inventory, ui)
                 })?;
             if let Some(enabled) = enabled {
                 ui.command_enabled_signal(&id, enabled)?;
@@ -525,65 +531,57 @@ impl Commands {
             Ok(id)
         };
         let selected = Some(inventory.has_targets.clone());
-        let (i, d, x, u, r, c, p) = (
-            inventory.clone(),
-            inventory.clone(),
-            inventory.clone(),
-            inventory.clone(),
-            inventory.clone(),
-            inventory.clone(),
-            inventory.clone(),
-        );
         Ok(Self {
             add: command(
                 "Add item",
                 vec![KeyChord::primary('n')],
                 None,
-                Box::new(move |_| i.add()),
+                |inventory, _| inventory.add(),
             )?,
             duplicate: command(
                 "Duplicate",
                 vec![KeyChord::primary('d')],
                 selected.clone(),
-                Box::new(move |_| d.duplicate()),
+                |inventory, _| inventory.duplicate(),
             )?,
             delete: command(
                 "Delete",
                 vec![KeyChord::named(KeyCode::Delete)],
                 selected.clone(),
-                Box::new(move |_| x.delete()),
+                |inventory, _| inventory.delete(),
             )?,
             undo: command(
                 "Undo",
                 vec![KeyChord::primary('z')],
                 Some(inventory.can_undo.read_only()),
-                Box::new(move |_| u.undo(false)),
+                |inventory, _| inventory.undo(),
             )?,
             redo: command(
                 "Redo",
                 vec![KeyChord::primary('z').shifted(), KeyChord::primary('y')],
                 Some(inventory.can_redo.read_only()),
-                Box::new(move |_| r.undo(true)),
+                |inventory, _| inventory.redo(),
             )?,
             copy: command(
                 "Copy rows",
                 vec![KeyChord::primary('c')],
                 selected,
-                Box::new(move |ui| {
-                    let text = c.copy_text()?;
+                |inventory, ui| {
+                    let text = inventory.copy_text()?;
                     ui.set_clipboard_text(&text)?;
-                    c.status
+                    inventory
+                        .status
                         .set(format!("Copied {} rows", text.lines().count()))
-                }),
+                },
             )?,
             paste: command(
                 "Paste rows",
                 vec![KeyChord::primary('v')],
                 None,
-                Box::new(move |ui| {
+                |inventory, ui| {
                     let text = ui.clipboard_text()?;
-                    p.paste_text(&text)
-                }),
+                    inventory.paste_text(&text)
+                },
             )?,
         })
     }

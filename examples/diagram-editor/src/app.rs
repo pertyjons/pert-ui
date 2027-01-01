@@ -88,11 +88,12 @@ impl Files {
                 move |written| {
                     files.saving.set(false);
                     match written {
-                        Ok(()) if files.editor.incarnation()? == incarnation => {
-                            files.editor.mark_saved(doc, path.clone())?;
+                        Ok(()) => {
+                            if files.editor.incarnation()? == incarnation {
+                                files.editor.mark_saved(doc, path.clone())?;
+                            }
                             files.status(format!("Saved {}", path.display()))
                         }
-                        Ok(()) => files.status(format!("Saved {}", path.display())),
                         Err(error) => {
                             // The status line keeps the message after the toast.
                             files
@@ -125,17 +126,7 @@ impl Files {
                 .cloned()
                 .ok_or_else(|| "file not found".to_owned())
                 .and_then(|text| Diagram::decode(&text).map_err(|error| error.to_string()));
-            match read {
-                Ok(diagram) => {
-                    self.editor.replace(diagram, Some(path.clone()))?;
-                    self.status(format!("Opened {}", path.display()))
-                }
-                Err(error) => {
-                    self.toasts
-                        .push(Toast::new(format!("Could not open: {error}")))?;
-                    self.status(format!("Open failed: {error}"))
-                }
-            }
+            self.finish_open(path, read)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -154,26 +145,79 @@ impl Files {
                     let current = files.opening.get() == generation
                         && files.editor.incarnation()? == incarnation
                         && files.editor.doc.revision() == revision;
-                    match read {
-                        Ok(_) if !current => files.status(format!(
+                    if read.is_ok() && !current {
+                        return files.status(format!(
                             "Did not open {}: the diagram changed while it was loading",
                             path.display()
-                        )),
-                        Ok(diagram) => {
-                            files.editor.replace(diagram, Some(path.clone()))?;
-                            files.status(format!("Opened {}", path.display()))
-                        }
-                        Err(error) => {
-                            files
-                                .toasts
-                                .push(Toast::new(format!("Could not open: {error}")))?;
-                            files.status(format!("Open failed: {error}"))
-                        }
+                        ));
                     }
+                    files.finish_open(path, read)
                 },
             )?;
             Ok(())
         }
+    }
+
+    /// Installs the document read from `path`, or reports why there is none.
+    fn finish_open(
+        &self,
+        path: PathBuf,
+        read: Result<Diagram, String>,
+    ) -> Result<(), RuntimeError> {
+        match read {
+            Ok(diagram) => {
+                self.editor.replace(diagram, Some(path.clone()))?;
+                self.status(format!("Opened {}", path.display()))
+            }
+            Err(error) => {
+                self.toasts
+                    .push(Toast::new(format!("Could not open: {error}")))?;
+                self.status(format!("Open failed: {error}"))
+            }
+        }
+    }
+
+    /// Opens `path` from the open dialog. The dialog closes with this action;
+    /// the queued work runs after it has closed and reports its own outcome
+    /// in the status line.
+    fn open_from_dialog(
+        self: &Rc<Self>,
+        cx: &mut EventContext,
+        path: PathBuf,
+    ) -> Result<(), RuntimeError> {
+        self.open_dialog.accept()?;
+        let files = self.clone();
+        cx.defer(move |ui| files.open_path(ui, path))?;
+        Ok(())
+    }
+
+    /// Renders the document to a PNG in the folder. A browser has no file
+    /// system, so there only the size of the image is reported.
+    fn export(&self) -> Result<(), RuntimeError> {
+        let path = self.dir.join("export.png");
+        #[cfg(feature = "native")]
+        let fonts = Some(self.export_fonts.clone().unwrap_or_else(crate::noto_fonts));
+        #[cfg(not(feature = "native"))]
+        let fonts = self.export_fonts.clone();
+        let diagram = self.editor.diagram()?;
+        let rendered = fonts
+            .ok_or_else(|| "no export fonts configured".to_owned())
+            .and_then(|fonts| {
+                export_png_with_fonts(&diagram, fonts).map_err(|error| error.to_string())
+            });
+        #[cfg(target_arch = "wasm32")]
+        let exported = rendered.map(|png| {
+            format!(
+                "Rendered {} ({} KiB PNG on CPU)",
+                path.display(),
+                png.len().div_ceil(1024)
+            )
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        let exported = rendered
+            .and_then(|png| std::fs::write(&path, png).map_err(|error| error.to_string()))
+            .map(|()| format!("Exported {}", path.display()));
+        self.status(exported.unwrap_or_else(|error| format!("Export failed: {error}")))
     }
 
     fn layout_path(&self) -> PathBuf {
@@ -345,12 +389,12 @@ fn register(
         f.browser.refresh()?;
         f.open_dialog.open()
     })?;
-    let (e, f) = (editor.clone(), files.clone());
+    let f = files.clone();
     let save = ui.register_command(
         "Save",
         app.clone(),
         vec![primary('s')],
-        move |ui, _| match e.path.get()? {
+        move |ui, _| match f.editor.path.get()? {
             Some(path) => f.save_to(ui, path),
             None => f.save_dialog.open(),
         },
@@ -362,80 +406,29 @@ fn register(
         vec![primary('s').shifted()],
         move |_, _| f.save_dialog.open(),
     )?;
-    let (e, f) = (editor.clone(), files.clone());
+    let f = files.clone();
     let export = ui.register_command(
         "Export PNG",
         app.clone(),
         vec![primary('e')],
-        move |_, _| {
-            let path = f.dir.join("export.png");
-            let fonts = match f.export_fonts.clone() {
-                Some(fonts) => Ok(fonts),
-                None => {
-                    #[cfg(feature = "native")]
-                    {
-                        Ok(crate::noto_fonts())
-                    }
-                    #[cfg(not(feature = "native"))]
-                    {
-                        Err("no export fonts configured".to_owned())
-                    }
-                }
-            };
-            let diagram = e.diagram()?;
-            let rendered = fonts.and_then(|fonts| {
-                export_png_with_fonts(&diagram, fonts).map_err(|error| error.to_string())
-            });
-            #[cfg(target_arch = "wasm32")]
-            let message = match rendered {
-                Ok(png) => format!(
-                    "Rendered {} ({} KiB PNG on CPU)",
-                    path.display(),
-                    png.len().div_ceil(1024)
-                ),
-                Err(error) => format!("Export failed: {error}"),
-            };
-            #[cfg(not(target_arch = "wasm32"))]
-            let message = match rendered
-                .and_then(|png| std::fs::write(&path, png).map_err(|error| error.to_string()))
-            {
-                Ok(()) => format!("Exported {}", path.display()),
-                Err(error) => format!("Export failed: {error}"),
-            };
-            e.status.set(message)
-        },
+        move |_, _| f.export(),
     )?;
-    let e = editor.clone();
-    let undo = ui.register_command("Undo", app.clone(), vec![primary('z')], move |_, _| {
-        e.undo()
-    })?;
-    let e = editor.clone();
-    let redo = ui.register_command(
+    // The commands that are one method of the editor.
+    type Edit = fn(&Editor) -> Result<(), RuntimeError>;
+    let mut edit = |name: &str, chords: Vec<KeyChord>, run: Edit| {
+        let e = editor.clone();
+        ui.register_command(name, app.clone(), chords, move |_, _| run(&e))
+    };
+    let undo = edit("Undo", vec![primary('z')], Editor::undo)?;
+    let redo = edit(
         "Redo",
-        app.clone(),
         vec![primary('z').shifted(), primary('y')],
-        move |_, _| e.redo(),
+        Editor::redo,
     )?;
-    let e = editor.clone();
-    let delete = ui.register_command("Delete", app.clone(), vec![], move |_, _| {
-        e.delete_selection()
-    })?;
-    let e = editor.clone();
-    let select_all = ui.register_command(
-        "Select all",
-        app.clone(),
-        vec![primary('a')],
-        move |_, _| e.select_all(),
-    )?;
-    let e = editor.clone();
-    let duplicate =
-        ui.register_command("Duplicate", app.clone(), vec![primary('d')], move |_, _| {
-            e.duplicate()
-        })?;
-    let e = editor.clone();
-    let front = ui.register_command("Bring to front", app.clone(), vec![], move |_, _| {
-        e.bring_to_front()
-    })?;
+    let delete = edit("Delete", vec![], Editor::delete_selection)?;
+    let select_all = edit("Select all", vec![primary('a')], Editor::select_all)?;
+    let duplicate = edit("Duplicate", vec![primary('d')], Editor::duplicate)?;
+    let front = edit("Bring to front", vec![], Editor::bring_to_front)?;
     let multiple = editor.nodes.selected().map(|keys| keys.len() >= 2)?;
     let mut align = |edge: LeadingEdge| {
         let e = editor.clone();
@@ -557,9 +550,6 @@ impl Component for CommandStatusLine {
         self.receipts.set(pending)
     }
 }
-
-#[cfg(test)]
-mod tests;
 
 /// The inspector: its structure follows what is selected, its fields stay
 /// bound to the editor's view model, and each save is one undoable step.
@@ -786,12 +776,7 @@ pub fn build_with_fonts(
 
     let opening = files.clone();
     files.browser.on_open(move |cx, entry: &DirectoryEntry| {
-        let (files, path) = (opening.clone(), entry.path().to_owned());
-        files.open_dialog.accept()?;
-        // The dialog closes with this action; the queued work runs after it
-        // has closed and reports its own outcome in the status.
-        cx.defer(move |ui| files.open_path(ui, path))?;
-        Ok(())
+        opening.open_from_dialog(cx, entry.path().to_owned())
     });
 
     let root = mount(ui, &editor, &files, &shared, &commands, &palette)?;
@@ -849,25 +834,16 @@ pub fn build_with_fonts(
     }))
 }
 
-fn mount(
-    ui: &mut Runtime,
-    editor: &Rc<Editor>,
-    files: &Rc<Files>,
-    shared: &Rc<Shared>,
+/// The menu bar's menus; each command reports its outcome on the status line.
+fn menus(
+    ui: &Runtime,
+    editor: &Editor,
     c: &Commands,
-    palette: &CommandPaletteController,
-) -> Result<WidgetId, Box<dyn std::error::Error>> {
-    let line = CommandStatusLine::new(editor);
+    line: &CommandStatusLine,
+) -> Result<Vec<MenuItem>, RuntimeError> {
     let item = |key: &str, id: &CommandId| MenuItem::command(ui, key, id, line.report());
-    let tools = |tool: &Signal<Tool>| {
-        vec![
-            MenuItem::radio("select", tool, Tool::Select, "Select"),
-            MenuItem::radio("box", tool, Tool::Box, "Box"),
-            MenuItem::radio("ellipse", tool, Tool::Ellipse, "Ellipse"),
-            MenuItem::radio("connect", tool, Tool::Connect, "Connect"),
-        ]
-    };
-    let menus = vec![
+    let tool = &editor.tool;
+    Ok(vec![
         MenuItem::submenu(
             "file",
             "File",
@@ -907,9 +883,98 @@ fn mount(
                 item("palette", &c.palette)?,
             ],
         ),
-        MenuItem::submenu("tools", "Tools", tools(&editor.tool)),
+        MenuItem::submenu(
+            "tools",
+            "Tools",
+            vec![
+                MenuItem::radio("select", tool, Tool::Select, "Select"),
+                MenuItem::radio("box", tool, Tool::Box, "Box"),
+                MenuItem::radio("ellipse", tool, Tool::Ellipse, "Ellipse"),
+                MenuItem::radio("connect", tool, Tool::Connect, "Connect"),
+            ],
+        ),
         MenuItem::submenu("arrange", "Arrange", vec![item("front", &c.front)?]),
-    ];
+    ])
+}
+
+/// The list of nodes, in the selection the canvas shares.
+fn outline(editor: &Rc<Editor>) -> Result<VirtualList, Box<dyn std::error::Error>> {
+    let rows = editor.doc.map(|doc| {
+        // Share both the document and the canvas's node identities.
+        DataSource::from_owner(doc.clone(), |doc| &doc.nodes)
+            .search_text(|node| node.label.clone())
+            .list_rows(
+                |node| node.id.key(),
+                |node| Label::new(node.label.as_str()).overflow(TextOverflow::Ellipsis),
+            )
+    })?;
+    let syncing = editor.clone();
+    Ok(VirtualList::new(&rows, 24.0)?
+        .selection(editor.nodes.clone())
+        .on_selection_change(move |_, _| {
+            // The list wrote the shared selection; the inspector follows.
+            syncing.sync()
+        }))
+}
+
+/// The open dialog's content: the file browser and its actions.
+fn open_content(files: &Rc<Files>) -> Result<Column, Box<dyn std::error::Error>> {
+    let (cancel, opening) = (files.clone(), files.clone());
+    Ok(Column::new([
+        FileBrowser::new(&files.browser, 24.0)?
+            .key("browser")
+            .with_grow(1),
+        Row::new([
+            Button::new("Cancel", move |_| cancel.open_dialog.cancel().map(|_| ())).key("cancel"),
+            Button::new("Open", move |cx| {
+                let Some(path) = opening.browser.selected_paths()?.into_iter().next() else {
+                    return opening.status("Choose a file to open");
+                };
+                opening.open_from_dialog(cx, path)
+            })
+            .key("open"),
+        ])
+        .key("actions"),
+    ]))
+}
+
+/// The save dialog's content: a file name in the folder and its actions.
+fn save_content(files: &Rc<Files>) -> Column {
+    let (cancel, saving) = (files.clone(), files.clone());
+    Column::new([
+        Field::new(TextField::new(&files.save_name).key("input"))
+            .label("File name")
+            .key("name"),
+        Row::new([
+            Button::new("Cancel", move |_| cancel.save_dialog.cancel().map(|_| ())).key("cancel"),
+            Button::new("Save", move |cx| {
+                let name = saving.save_name.get()?;
+                let name = name.trim();
+                if name.is_empty() || name.contains(['/', '\\']) {
+                    return saving.status("Enter a file name without a folder");
+                }
+                let path = saving.dir.join(name);
+                saving.save_dialog.accept()?;
+                let files = saving.clone();
+                cx.defer(move |ui| files.save_to(ui, path))?;
+                Ok(())
+            })
+            .key("save"),
+        ])
+        .key("actions"),
+    ])
+}
+
+fn mount(
+    ui: &mut Runtime,
+    editor: &Rc<Editor>,
+    files: &Rc<Files>,
+    shared: &Rc<Shared>,
+    c: &Commands,
+    palette: &CommandPaletteController,
+) -> Result<WidgetId, Box<dyn std::error::Error>> {
+    let line = CommandStatusLine::new(editor);
+    let menus = menus(ui, editor, c, &line)?;
 
     let toolbar = Row::new([
         SegmentedControl::new(
@@ -938,23 +1003,7 @@ fn mount(
         ],
     )?;
 
-    let rows = editor.doc.map(|doc| {
-        // Share both the document and the canvas's node identities.
-        DataSource::from_owner(doc.clone(), |doc| &doc.nodes)
-            .search_text(|node| node.label.clone())
-            .list_rows(
-                |node| node.id.key(),
-                |node| Label::new(node.label.as_str()).overflow(TextOverflow::Ellipsis),
-            )
-    })?;
-    let syncing = editor.clone();
-    let outline = VirtualList::new(&rows, 24.0)?
-        .selection(editor.nodes.clone())
-        .on_selection_change(move |_, _| {
-            // The list wrote the shared selection; the inspector follows.
-            syncing.sync()
-        });
-
+    let outline = outline(editor)?;
     let tool_windows = ToolWindowLayout::new(canvas.key("canvas-menu"))
         .center_min_width(Length::from(320))
         .edge(ToolEdge::Left, EdgeMode::Stripe)
@@ -997,52 +1046,8 @@ fn mount(
     .align(Align::Stretch);
     let menus = MenuBar::new(ui, menus)?.content(body.key("body"));
 
-    // Open: the file browser in a dialog.
-    let (cancel, opening) = (files.clone(), files.clone());
-    let open_content = Column::new([
-        FileBrowser::new(&files.browser, 24.0)?
-            .key("browser")
-            .with_grow(1),
-        Row::new([
-            Button::new("Cancel", move |_| cancel.open_dialog.cancel().map(|_| ())).key("cancel"),
-            Button::new("Open", move |cx| {
-                let Some(path) = opening.browser.selected_paths()?.into_iter().next() else {
-                    return opening.status("Choose a file to open");
-                };
-                opening.open_dialog.accept()?;
-                let files = opening.clone();
-                // Reports its own outcome in the status line.
-                cx.defer(move |ui| files.open_path(ui, path))?;
-                Ok(())
-            })
-            .key("open"),
-        ])
-        .key("actions"),
-    ]);
-    let (cancel, saving) = (files.clone(), files.clone());
-    let save_content = Column::new([
-        Field::new(TextField::new(&files.save_name).key("input"))
-            .label("File name")
-            .key("name"),
-        Row::new([
-            Button::new("Cancel", move |_| cancel.save_dialog.cancel().map(|_| ())).key("cancel"),
-            Button::new("Save", move |cx| {
-                let name = saving.save_name.get()?;
-                let name = name.trim();
-                if name.is_empty() || name.contains(['/', '\\']) {
-                    return saving.status("Enter a file name without a folder");
-                }
-                let path = saving.dir.join(name);
-                saving.save_dialog.accept()?;
-                let files = saving.clone();
-                cx.defer(move |ui| files.save_to(ui, path))?;
-                Ok(())
-            })
-            .key("save"),
-        ])
-        .key("actions"),
-    ]);
-
+    let open_content = open_content(files)?;
+    let save_content = save_content(files);
     let content = ToastHost::new(files.toasts.clone(), menus.key("menus"));
     let content = CommandPalette::new(palette.clone(), content.key("toasts"));
     let content = Dialog::new(
@@ -1069,17 +1074,17 @@ fn mount(
     )?)
 }
 
+#[cfg(feature = "native")]
+pub fn build(ui: &mut Runtime, dir: PathBuf) -> Result<Rc<DiagramApp>, Box<dyn std::error::Error>> {
+    build_with_fonts(ui, dir, None)
+}
+
 /// Close admission. `App` has resolved open drafts before this runs, as a
 /// click elsewhere would resolve them: releasing focus saved the inspector
 /// field and the in-place rename being typed. A draft an inspector field
 /// refuses stays unsaved, and the inspector's form counts it. The layout is
 /// saved, and with unsaved changes, in the diagram or a draft the inspector
 /// keeps, the user is asked before they are discarded.
-#[cfg(feature = "native")]
-pub fn build(ui: &mut Runtime, dir: PathBuf) -> Result<Rc<DiagramApp>, Box<dyn std::error::Error>> {
-    build_with_fonts(ui, dir, None)
-}
-
 #[cfg(feature = "native")]
 pub fn close_requested(
     app: &DiagramApp,
@@ -1105,3 +1110,6 @@ pub fn close_requested(
         })?;
     Ok(Some(decision))
 }
+
+#[cfg(test)]
+mod tests;

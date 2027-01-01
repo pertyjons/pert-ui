@@ -34,6 +34,12 @@ struct Inspector {
     fill: Signal<String>,
 }
 
+impl Shape {
+    fn fill_text(&self) -> String {
+        self.fill.map_or_else(|| "Empty".to_owned(), Color::to_hex)
+    }
+}
+
 impl Inspector {
     fn select(&self, id: NodeId, selected: bool) -> Result<(), RuntimeError> {
         self.scene.update(|scene| {
@@ -129,7 +135,7 @@ impl Inspector {
             "Mixed".into()
         };
         let fill = if selected.iter().all(|s| s.fill == first.fill) {
-            first.fill.map_or_else(|| "Empty".to_owned(), Color::to_hex)
+            first.fill_text()
         } else {
             "Mixed".into()
         };
@@ -241,7 +247,7 @@ fn mount(ui: &mut Runtime) -> Result<(WidgetId, Inspector), RuntimeError> {
                 s.name.to_owned()
             };
             let visibility = if s.visible { "Visible" } else { "Hidden" };
-            let color = s.fill.map_or_else(|| "Empty".to_owned(), Color::to_hex);
+            let color = s.fill_text();
             Row::new([
                 Checkbox::controlled(s.selected, name, move |_, value| model.select(id, value))
                     .key(format!("select-{}", id.key()))

@@ -48,9 +48,7 @@ fn items() -> Result<usize, Box<dyn std::error::Error>> {
 fn window(items: usize) -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::prelude::*;
     App::new("Inventory", move |ui| {
-        let (inventory, commands, _) = app::build(ui, items).map_err(|error| {
-            pert_ui::ApplicationError::new(std::io::Error::other(error.to_string()))
-        })?;
+        let (inventory, commands, _) = app::build(ui, items).map_err(ApplicationError::new)?;
         // The application state keeps them until the application ends.
         Ok((inventory, commands))
     })

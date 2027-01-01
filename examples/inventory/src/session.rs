@@ -17,12 +17,17 @@ type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// A clipboard in memory, so copy and paste need no desktop.
 #[derive(Clone, Default)]
 struct Memory(Rc<RefCell<String>>);
+impl Memory {
+    fn set(&self, text: &str) {
+        text.clone_into(&mut self.0.borrow_mut());
+    }
+}
 impl Clipboard for Memory {
     fn read_text(&mut self) -> std::result::Result<String, ClipboardError> {
         Ok(self.0.borrow().clone())
     }
     fn write_text(&mut self, text: &str) -> std::result::Result<(), ClipboardError> {
-        text.clone_into(&mut self.0.borrow_mut());
+        self.set(text);
         Ok(())
     }
 }
@@ -62,6 +67,21 @@ impl Session {
     /// its own, and settles.
     fn click(&mut self, at: Point) -> Result {
         Ok(self.driver().click_at(at)?)
+    }
+    /// Moves focus to a component and settles.
+    fn focus(&mut self, id: &WidgetId) -> Result {
+        self.ui.focus(id)?;
+        self.driver().settle()?;
+        Ok(())
+    }
+    fn copy(&mut self) -> Result {
+        Ok(self.driver().chord(KeyChord::primary('c'), KeyCode::KeyC)?)
+    }
+    fn paste(&mut self) -> Result {
+        Ok(self.driver().chord(KeyChord::primary('v'), KeyCode::KeyV)?)
+    }
+    fn undo(&mut self) -> Result {
+        Ok(self.driver().chord(KeyChord::primary('z'), KeyCode::KeyZ)?)
     }
     /// The middle of a mounted cell.
     fn cell(&self, row: &str, column: &str) -> Result<Point> {
@@ -134,6 +154,10 @@ impl Session {
         }
         Ok(false)
     }
+    /// How many items the store holds.
+    fn items(&self) -> usize {
+        self.inventory.store.borrow().items.len()
+    }
     fn item<T>(&self, row: &str, read: impl FnOnce(&crate::model::Item) -> T) -> Result<T> {
         let id = ItemId::from_key(row).ok_or("not an item key")?;
         let store = self.inventory.store.borrow();
@@ -194,7 +218,7 @@ pub fn run(items: usize) -> Result {
             && !inventory.table.selection().selected().get()?.contains(&row),
         "a rectangle crosses rows independently of row commands",
     )?;
-    s.driver().chord(KeyChord::primary('c'), KeyCode::KeyC)?;
+    s.copy()?;
     check(
         *clipboard.0.borrow() == s.item(&first, crate::model::Item::tsv)?,
         "copy still targets the selected row while the rectangle spans two rows",
@@ -320,7 +344,7 @@ pub fn run(items: usize) -> Result {
 
     // Undo restores the store, and the mounted checkbox follows it.
     let start = Instant::now();
-    s.driver().chord(KeyChord::primary('z'), KeyCode::KeyZ)?;
+    s.undo()?;
     report("undo", start.elapsed());
     check(
         s.item(&other, |item| item.active)? == active,
@@ -344,27 +368,20 @@ pub fn run(items: usize) -> Result {
     )?;
 
     // Copy and paste rows as text, then delete them.
-    let count = inventory.store.borrow().items.len();
+    let count = s.items();
     inventory
         .table
         .selection()
         .select([row.clone(), other.clone()])?;
-    s.ui.focus(&body)?;
-    s.driver().settle()?;
-    s.driver().chord(KeyChord::primary('c'), KeyCode::KeyC)?;
+    s.focus(&body)?;
+    s.copy()?;
     check(clipboard.0.borrow().lines().count() == 2, "two rows copied")?;
     let start = Instant::now();
-    s.driver().chord(KeyChord::primary('v'), KeyCode::KeyV)?;
+    s.paste()?;
     report("paste two rows", start.elapsed());
-    check(
-        inventory.store.borrow().items.len() == count + 2,
-        "two rows pasted",
-    )?;
+    check(s.items() == count + 2, "two rows pasted")?;
     s.driver().key(KeyCode::Delete)?;
-    check(
-        inventory.store.borrow().items.len() == count,
-        "Delete removes the pasted rows",
-    )?;
+    check(s.items() == count, "Delete removes the pasted rows")?;
 
     // A rename that a sort moves keeps the edit on its row.
     s.inventory.sort(Some(pert_ui::TableSort {
@@ -375,8 +392,7 @@ pub fn run(items: usize) -> Result {
     inventory.table.selection().set_active(Some(row.clone()))?;
     s.set_column(Field::Name)?;
     let _ = inventory.table.reveal(row.clone())?;
-    s.ui.focus(&body)?;
-    s.driver().settle()?;
+    s.focus(&body)?;
     s.driver().key(KeyCode::Enter)?;
     s.driver().type_text("Aaa first")?;
     let start = Instant::now();
@@ -435,7 +451,7 @@ pub fn run(items: usize) -> Result {
     s.driver().key(KeyCode::Escape)?;
 
     // Undo and redo the price.
-    s.driver().chord(KeyChord::primary('z'), KeyCode::KeyZ)?;
+    s.undo()?;
     let undone = s.item(&row, |item| item.cents)?;
     s.driver().chord(KeyChord::primary('y'), KeyCode::KeyY)?;
     check(
@@ -449,14 +465,12 @@ pub fn run(items: usize) -> Result {
     s.driver().key(KeyCode::Backspace)?;
     s.driver().key(KeyCode::Enter)?;
     let title = s.widget("title")?;
-    s.ui.focus(&title)?;
-    s.driver().settle()?;
+    s.focus(&title)?;
     check(
         s.editing_is(&row, Field::Name)?,
         "a refused edit stays open when focus leaves",
     )?;
-    s.ui.focus(&body)?;
-    s.driver().settle()?;
+    s.focus(&body)?;
     s.driver().key(KeyCode::Enter)?;
     check(
         s.focused_text().as_deref() == Some(""),
@@ -469,30 +483,26 @@ pub fn run(items: usize) -> Result {
     )?;
 
     // The toolbar's Add button and the Duplicate shortcut.
-    let count = inventory.store.borrow().items.len();
+    let count = s.items();
     let add = s.widget("add")?;
     s.driver().click(&add)?;
-    check(
-        inventory.store.borrow().items.len() == count + 1,
-        "the Add button adds an item",
-    )?;
+    check(s.items() == count + 1, "the Add button adds an item")?;
     s.driver().chord(KeyChord::primary('d'), KeyCode::KeyD)?;
     check(
-        inventory.store.borrow().items.len() == count + 2,
+        s.items() == count + 2,
         "the Duplicate shortcut copies the selected item",
     )?;
 
     // Copied and pasted values, and a paste that is refused whole.
     inventory.table.selection().select([row.clone()])?;
-    s.ui.focus(&body)?;
-    s.driver().settle()?;
-    s.driver().chord(KeyChord::primary('c'), KeyCode::KeyC)?;
+    s.focus(&body)?;
+    s.copy()?;
     check(
         *clipboard.0.borrow() == s.item(&row, crate::model::Item::tsv)?,
         "a copied row is its tab-separated fields",
     )?;
-    "Widget\tService\t3\t2.50\tno".clone_into(&mut clipboard.0.borrow_mut());
-    s.driver().chord(KeyChord::primary('v'), KeyCode::KeyV)?;
+    clipboard.set("Widget\tService\t3\t2.50\tno");
+    s.paste()?;
     let pasted = inventory
         .store
         .borrow()
@@ -504,12 +514,11 @@ pub fn run(items: usize) -> Result {
         pasted == Some((Category::Service, 3, 250, false)),
         "a pasted row has the copied values",
     )?;
-    let count = inventory.store.borrow().items.len();
-    "Gadget\tHardware\t1\t1.00\tmaybe".clone_into(&mut clipboard.0.borrow_mut());
-    s.driver().chord(KeyChord::primary('v'), KeyCode::KeyV)?;
+    let count = s.items();
+    clipboard.set("Gadget\tHardware\t1\t1.00\tmaybe");
+    s.paste()?;
     check(
-        inventory.store.borrow().items.len() == count
-            && inventory.status.get()?.starts_with("Paste refused"),
+        s.items() == count && inventory.status.get()?.starts_with("Paste refused"),
         "a paste with an invalid field is refused whole",
     )?;
 
@@ -523,23 +532,21 @@ pub fn run(items: usize) -> Result {
         .ok_or("another category")?;
     inventory.category.set(Some(other_category))?;
     inventory.publish()?;
-    s.ui.focus(&body)?;
-    s.driver().settle()?;
-    let count = inventory.store.borrow().items.len();
+    s.focus(&body)?;
+    let count = s.items();
     s.driver().key(KeyCode::Delete)?;
     check(
-        !inventory.has_targets.get()? && inventory.store.borrow().items.len() == count,
+        !inventory.has_targets.get()? && s.items() == count,
         "a row the category filter hides is not a target",
     )?;
     inventory.category.set(None)?;
     inventory.publish()?;
     inventory.query.set("no item is called this".to_owned())?;
     s.driver().settle()?;
-    s.ui.focus(&body)?;
-    s.driver().settle()?;
+    s.focus(&body)?;
     s.driver().key(KeyCode::Delete)?;
     check(
-        !inventory.has_targets.get()? && inventory.store.borrow().items.len() == count,
+        !inventory.has_targets.get()? && s.items() == count,
         "a row the search hides is not a target",
     )?;
     inventory.query.set(String::new())?;
@@ -548,7 +555,7 @@ pub fn run(items: usize) -> Result {
 
     // The store checks a group in order before applying any of it.
     let id = ItemId::from_key(&row).ok_or("an item key")?;
-    let count = inventory.store.borrow().items.len();
+    let count = s.items();
     {
         use crate::model::{EditError, Op, Value};
         let mut store = inventory.store.borrow_mut();
@@ -572,10 +579,10 @@ pub fn run(items: usize) -> Result {
             "the store refuses a mismatched value and a group that removes first",
         )?;
     }
-    "Huge\tHardware\t9223372036854775807\t1.00\tyes".clone_into(&mut clipboard.0.borrow_mut());
-    s.driver().chord(KeyChord::primary('v'), KeyCode::KeyV)?;
+    clipboard.set("Huge\tHardware\t9223372036854775807\t1.00\tyes");
+    s.paste()?;
     check(
-        inventory.store.borrow().items.len() == count,
+        s.items() == count,
         "a pasted quantity out of range is refused",
     )?;
 

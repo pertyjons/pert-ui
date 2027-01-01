@@ -9,8 +9,8 @@ use crate::model::{Diagram, NodeId};
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use pert_ui::{
-    CommandKey, CommandKeyInput, CommandSource, DrawCommand, KeyAction, KeyCode, ViewTransform,
-    Viewport,
+    CommandId, CommandKey, CommandKeyInput, CommandOutcome, CommandSource, DrawCommand, KeyAction,
+    KeyCode, ViewTransform, Viewport,
 };
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, time::Duration};
 
@@ -95,12 +95,18 @@ impl Session {
         )?)
     }
     fn node_point(&self, id: NodeId) -> Result<Point, Box<dyn std::error::Error>> {
-        let (x, y) = self.doc()?.node(id).ok_or("node")?.center();
-        self.at(x, y)
+        let center = self.doc()?.node(id).ok_or("node")?.center();
+        self.at(center.x(), center.y())
     }
     fn pointer(&mut self, point: Point, kind: PointerKind) -> Outcome {
         self.driver().pointer(point, kind)?;
         Ok(())
+    }
+    fn press(&mut self, point: Point) -> Outcome {
+        self.pointer(point, PointerKind::Press(PointerButton::Primary))
+    }
+    fn release(&mut self, point: Point) -> Outcome {
+        self.pointer(point, PointerKind::Release(PointerButton::Primary))
     }
     fn click(&mut self, point: Point) -> Outcome {
         self.pause()?;
@@ -112,9 +118,9 @@ impl Session {
     }
     /// One key transition through the native path, which routes commands
     /// and held input, for a key held across other input.
-    fn send(&mut self, code: KeyCode, action: KeyAction, base: CommandKey) -> Outcome {
+    fn send(&mut self, code: KeyCode, action: KeyAction) -> Outcome {
         self.ui
-            .command_key_input(CommandKeyInput::new(code, action, base))?;
+            .command_key_input(CommandKeyInput::new(code, action, CommandKey::Named(code)))?;
         Ok(())
     }
     /// A shortcut with the platform's primary modifier held, and Shift too
@@ -124,6 +130,20 @@ impl Session {
         let chord = if shift { chord.shifted() } else { chord };
         self.driver().chord(chord, code)?;
         Ok(())
+    }
+    fn undo(&mut self) -> Outcome {
+        self.shortcut('z', KeyCode::KeyZ, false)
+    }
+    fn invoke(&mut self, command: &CommandId) -> Result<CommandOutcome, RuntimeError> {
+        let context = self.ui.command_context(CommandSource::Programmatic);
+        self.ui.invoke_command(command, context)
+    }
+    /// The canvas's editor for renaming a node in place.
+    fn rename_editor(&self) -> Result<WidgetId, Box<dyn std::error::Error>> {
+        Ok(self
+            .ui
+            .find_descendant(&self.app.canvas, "rename")?
+            .ok_or("rename editor")?)
     }
     fn find(&self, key: &str) -> Result<WidgetId, Box<dyn std::error::Error>> {
         Ok(self
@@ -186,21 +206,18 @@ pub fn run(dir: PathBuf) -> Outcome {
         s.doc()?.node(start).map(|n| (n.width, n.height)),
         Some((node.width + 14., node.height + 8.))
     );
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
     assert_eq!(s.doc()?, original);
     s.pause()?;
     let view = s.app.editor.view.get()?;
     let edge = Point::new(s.origin.0 + 2., s.origin.1 + 100.)?;
-    s.pointer(
-        s.node_point(start)?,
-        PointerKind::Press(PointerButton::Primary),
-    )?;
+    s.press(s.node_point(start)?)?;
     s.pointer(edge, PointerKind::Move)?;
     s.driver().advance(Duration::from_millis(100))?;
     let scrolled = s.app.editor.view.get()?;
     assert!(scrolled.offset().x() > view.offset().x());
     s.driver().key(KeyCode::Escape)?;
-    s.pointer(edge, PointerKind::Release(PointerButton::Primary))?;
+    s.release(edge)?;
     s.driver().advance(Duration::from_millis(100))?;
     assert_eq!(s.app.editor.view.get()?, scrolled);
     assert_eq!(s.doc()?, original);
@@ -210,19 +227,16 @@ pub fn run(dir: PathBuf) -> Outcome {
     // A captured pointer beyond the document cannot keep panning the view.
     s.pause()?;
     let beyond = Point::new(-2. * crate::model::MAX_COORD, edge.y())?;
-    s.pointer(
-        s.node_point(start)?,
-        PointerKind::Press(PointerButton::Primary),
-    )?;
+    s.press(s.node_point(start)?)?;
     s.pointer(beyond, PointerKind::Move)?;
     s.driver().advance(Duration::from_millis(100))?;
     assert_eq!(s.app.editor.view.get()?, view);
-    s.pointer(beyond, PointerKind::Release(PointerButton::Primary))?;
+    s.release(beyond)?;
     assert_eq!(
         s.doc()?.node(start).ok_or("start")?.x,
         -crate::model::MAX_COORD
     );
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
     assert_eq!(s.doc()?, original);
 
     // A selection or tool change cannot retarget an active gesture.
@@ -230,7 +244,7 @@ pub fn run(dir: PathBuf) -> Outcome {
         s.pause()?;
         let from = if resize { corner } else { s.node_point(start)? };
         let to = from.offset(24., 14.)?;
-        s.pointer(from, PointerKind::Press(PointerButton::Primary))?;
+        s.press(from)?;
         s.pointer(to, PointerKind::Move)?;
         if resize {
             s.app.editor.tool.set(Tool::Connect)?;
@@ -238,7 +252,7 @@ pub fn run(dir: PathBuf) -> Outcome {
             s.app.editor.select([start, finish], [])?;
         }
         s.settle()?;
-        s.pointer(to, PointerKind::Release(PointerButton::Primary))?;
+        s.release(to)?;
         assert_eq!(s.doc()?, original);
         s.app.editor.tool.set(Tool::Select)?;
         s.app.editor.select([start], [])?;
@@ -253,8 +267,8 @@ pub fn run(dir: PathBuf) -> Outcome {
     s.drag(other, other.offset(10., 0.)?)?;
     assert_eq!(s.label(start)?, "Rename before drag");
     assert_eq!(s.node_point(decide)?, other.offset(10., 0.)?);
-    s.shortcut('z', KeyCode::KeyZ, false)?;
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
+    s.undo()?;
     s.click(s.node_point(start)?)?;
 
     // Alignment changes only the near axis.
@@ -270,7 +284,7 @@ pub fn run(dir: PathBuf) -> Outcome {
         s.node_point(start)?,
         Point::new(target.x(), from.y() + 50.)?
     );
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
 
     // A drag moves it as one undoable step; Escape cancels another.
     let before = s.doc()?.node(start).cloned().ok_or("start")?;
@@ -280,18 +294,15 @@ pub fn run(dir: PathBuf) -> Outcome {
     assert_eq!((moved.x - before.x, moved.y - before.y), (40.0, 20.0));
     s.pause()?;
     let from = s.node_point(start)?;
-    s.pointer(from, PointerKind::Press(PointerButton::Primary))?;
+    s.press(from)?;
     s.pointer(from.offset(100.0, 0.0)?, PointerKind::Move)?;
     s.driver().key(KeyCode::Escape)?;
-    s.pointer(
-        from.offset(100.0, 0.0)?,
-        PointerKind::Release(PointerButton::Primary),
-    )?;
+    s.release(from.offset(100.0, 0.0)?)?;
     assert_eq!(s.doc()?.node(start), Some(&moved));
     s.assert_clean("after dragging")?;
 
     // Undo and redo through their shortcuts.
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
     assert_eq!(s.doc()?.node(start), Some(&before));
     assert!(!s.app.editor.dirty.get()?, "back at the opened document");
     s.shortcut('z', KeyCode::KeyZ, true)?;
@@ -314,25 +325,16 @@ pub fn run(dir: PathBuf) -> Outcome {
 
     s.app.editor.select([start], [])?;
     s.settle()?;
-    let context = s.ui.command_context(CommandSource::Programmatic);
-    assert_eq!(
-        s.ui.invoke_command(&s.app.commands.align_left, context)?,
-        pert_ui::CommandOutcome::Disabled
-    );
+    let align_left = s.app.commands.align_left.clone();
+    let align_top = s.app.commands.align_top.clone();
+    assert_eq!(s.invoke(&align_left)?, CommandOutcome::Disabled);
     s.app.editor.select([start, finish], [])?;
     s.settle()?;
     // Alignment is one undoable command. Repeating it adds no undo step.
     let before = s.doc()?;
-    for (command, left) in [
-        (s.app.commands.align_left.clone(), true),
-        (s.app.commands.align_top.clone(), false),
-    ] {
+    for (command, left) in [(align_left, true), (align_top, false)] {
         for _ in 0..2 {
-            let context = s.ui.command_context(CommandSource::Programmatic);
-            assert_eq!(
-                s.ui.invoke_command(&command, context)?,
-                pert_ui::CommandOutcome::Invoked
-            );
+            assert_eq!(s.invoke(&command)?, CommandOutcome::Invoked);
             s.settle()?;
         }
         let doc = s.doc()?;
@@ -348,7 +350,7 @@ pub fn run(dir: PathBuf) -> Outcome {
             }
         }
         assert_eq!(doc.edges, before.edges);
-        s.shortcut('z', KeyCode::KeyZ, false)?;
+        s.undo()?;
         assert_eq!(s.doc()?, before);
     }
 
@@ -370,7 +372,7 @@ pub fn run(dir: PathBuf) -> Outcome {
     s.driver().key(KeyCode::Delete)?;
     assert!(s.doc()?.node(decide).is_none());
     assert_eq!(s.doc()?.edges.len(), 1);
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
     assert_eq!(s.doc()?.edges.len(), 3);
 
     // The inspector: a label draft is one step on Enter, and it survives a
@@ -404,7 +406,7 @@ pub fn run(dir: PathBuf) -> Outcome {
     assert_eq!(s.label(copy)?, "Finish line");
     s.driver().key(KeyCode::Enter)?;
     assert_eq!(s.label(copy)?, "Finish line", "no draft reached the copy");
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
     assert!(s.doc()?.node(copy).is_none());
 
     // The inspector counts a label's length as the file format does: 101
@@ -448,10 +450,7 @@ pub fn run(dir: PathBuf) -> Outcome {
     assert_eq!(s.labelled()?, every, "every node shows its label");
     s.ui.focus(&s.app.canvas)?;
     s.driver().key(KeyCode::F2)?;
-    let rename =
-        s.ui.find_descendant(&s.app.canvas, "rename")?
-            .ok_or("rename editor")?;
-    assert_eq!(s.ui.focused(), Some(rename));
+    assert_eq!(s.ui.focused(), Some(s.rename_editor()?));
     assert_eq!(
         s.labelled()?,
         except(finish),
@@ -477,12 +476,9 @@ pub fn run(dir: PathBuf) -> Outcome {
     assert_eq!(s.labelled()?, except(finish));
     let point = s.node_point(start)?;
     s.click(point)?;
-    s.pointer(point, PointerKind::Press(PointerButton::Primary))?;
-    s.pointer(point, PointerKind::Release(PointerButton::Primary))?;
-    assert_eq!(
-        s.ui.focused(),
-        s.ui.find_descendant(&s.app.canvas, "rename")?
-    );
+    s.press(point)?;
+    s.release(point)?;
+    assert_eq!(s.ui.focused(), Some(s.rename_editor()?));
     assert_eq!(
         s.labelled()?,
         except(start),
@@ -504,10 +500,7 @@ pub fn run(dir: PathBuf) -> Outcome {
     s.driver()
         .type_text(&"x".repeat(crate::model::MAX_LABEL + 1))?;
     s.driver().key(KeyCode::Enter)?;
-    assert_eq!(
-        s.ui.focused(),
-        s.ui.find_descendant(&s.app.canvas, "rename")?
-    );
+    assert_eq!(s.ui.focused(), Some(s.rename_editor()?));
     assert!(
         s.app
             .editor
@@ -530,9 +523,7 @@ pub fn run(dir: PathBuf) -> Outcome {
         every,
         "a rename ended by hiding restores the label"
     );
-    let rename =
-        s.ui.find_descendant(&s.app.canvas, "rename")?
-            .ok_or("rename")?;
+    let rename = s.rename_editor()?;
     assert_ne!(s.ui.focused(), Some(rename.clone()));
     // Replacing the document ends a rename: its draft never reaches the
     // new document's node of the same identity.
@@ -560,43 +551,27 @@ pub fn run(dir: PathBuf) -> Outcome {
     assert_ne!(picked, fill);
     assert_eq!(s.app.editor.inspector.fill.get()?, picked);
     s.driver().key(KeyCode::Escape)?;
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
     assert_eq!(s.doc()?.node(finish).ok_or("finish")?.fill, fill);
 
     // Space pans while the canvas has focus, and only then.
     s.ui.focus(&s.app.canvas)?;
     let view = s.app.editor.view.get()?;
-    s.send(
-        KeyCode::Space,
-        KeyAction::Press,
-        CommandKey::Named(KeyCode::Space),
-    )?;
+    s.send(KeyCode::Space, KeyAction::Press)?;
     let from = s.at(500.0, 500.0)?;
     s.drag(from, from.offset(30.0, 0.0)?)?;
-    s.send(
-        KeyCode::Space,
-        KeyAction::Release,
-        CommandKey::Named(KeyCode::Space),
-    )?;
+    s.send(KeyCode::Space, KeyAction::Release)?;
     let panned = s.app.editor.view.get()?;
     let moved = panned.offset().x() - view.offset().x();
     assert!((moved - 30.0).abs() < 0.01, "{moved}");
     let fit = s.find("fit")?;
     s.ui.focus(&fit)?;
-    s.send(
-        KeyCode::Space,
-        KeyAction::Press,
-        CommandKey::Named(KeyCode::Space),
-    )?;
+    s.send(KeyCode::Space, KeyAction::Press)?;
     assert!(
         !s.app.shared.space.get(),
         "Space stays with the focused button"
     );
-    s.send(
-        KeyCode::Space,
-        KeyAction::Release,
-        CommandKey::Named(KeyCode::Space),
-    )?;
+    s.send(KeyCode::Space, KeyAction::Release)?;
     s.settle()?;
 
     // Space pressed the focused Fit button instead.
@@ -607,10 +582,7 @@ pub fn run(dir: PathBuf) -> Outcome {
     s.pause()?;
     s.pointer(from, PointerKind::Press(PointerButton::Middle))?;
     s.pointer(from.offset(10.0, 0.0)?, PointerKind::Move)?;
-    s.pointer(
-        from.offset(10.0, 0.0)?,
-        PointerKind::Release(PointerButton::Primary),
-    )?;
+    s.release(from.offset(10.0, 0.0)?)?;
     s.pointer(from.offset(20.0, 0.0)?, PointerKind::Move)?;
     s.pointer(
         from.offset(20.0, 0.0)?,
@@ -625,23 +597,23 @@ pub fn run(dir: PathBuf) -> Outcome {
     // The modifier is held across other input, so it is pressed by hand and
     // reported with `native_modifiers`, as the native host does.
     let primary = KeyCode::primary();
-    s.send(primary, KeyAction::Press, CommandKey::Named(primary))?;
+    s.send(primary, KeyAction::Press)?;
     s.ui.native_modifiers(Modifiers::PRIMARY)?;
     s.pointer(point, PointerKind::Scroll(Point::new(0.0, -1.0)?))?;
-    s.send(primary, KeyAction::Release, CommandKey::Named(primary))?;
+    s.send(primary, KeyAction::Release)?;
     s.ui.native_modifiers(Modifiers::default())?;
     assert!(s.app.editor.view.get()?.scale().get() > scale);
     let after = s.node_point(start)?;
     assert!((after.x() - point.x()).abs() < 0.5 && (after.y() - point.y()).abs() < 0.5);
-    let context = s.ui.command_context(CommandSource::Programmatic);
-    s.ui.invoke_command(&s.app.commands.zoom_fit, context)?;
+    let zoom_fit = s.app.commands.zoom_fit.clone();
+    s.invoke(&zoom_fit)?;
     s.settle()?;
     assert_ne!(s.app.editor.view.get()?, ViewTransform::IDENTITY);
     s.assert_clean("after panning and zooming")?;
 
     // Save through the dialog's own button, then open the file again.
-    let context = s.ui.command_context(CommandSource::Programmatic);
-    s.ui.invoke_command(&s.app.commands.save_as, context)?;
+    let save_as = s.app.commands.save_as.clone();
+    s.invoke(&save_as)?;
     s.settle()?;
     s.app.files.save_name.set("probe.txt".to_owned())?;
     s.settle()?;
@@ -696,7 +668,7 @@ pub fn run(dir: PathBuf) -> Outcome {
             .is_ok_and(|status| status.starts_with("Did not open"))
     })?;
     assert_ne!(*s.doc()?, *saved);
-    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.undo()?;
 
     // Export renders the document by itself.
     {

@@ -46,7 +46,7 @@ file command failures and refused Edit menu actions.
 
 ## How it works
 
-- [main.rs](src/main.rs) builds the `MenuBar` (`File`, `Edit`, `View`) and
+- [lib.rs](src/lib.rs) builds the `MenuBar` (`File`, `Edit`, `View`) and
   binds `Document::edit` to a signal. A new file gets a fresh signal so it
   starts with empty undo history. Changing wrap or font style keeps the
   signal and widget key. The selection callback updates the status line even

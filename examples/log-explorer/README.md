@@ -19,7 +19,8 @@ catch up. Turn off **Follow** to stop the tail.
 
 ## How it works
 
-- [main.rs](src/main.rs) lists what the example shows and starts the window.
+- [lib.rs](src/lib.rs) mounts the explorer and starts the window or the
+  session without one.
 - [model.rs](src/model.rs) has the log entries, the line parser and the
   generator.
 - [app.rs](src/app.rs) builds two bounded tables and a tree over one

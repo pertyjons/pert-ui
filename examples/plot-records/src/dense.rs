@@ -1,8 +1,10 @@
 //! Hand-painted reference for horizontal navigation. The vertical scale
 //! stays fixed so the reduced and original extrema can be compared.
 use pert_ui::{Color, Gradient, Shadow, component::*, prelude::*};
-use pert_ui_extras::plot::{PlotAxis as Window, PlotScale as Scale};
-use pert_ui_extras::plot::{PlotSeries, PlotSeriesId};
+use pert_ui_extras::plot::{PlotAxis as Window, PlotScale as Scale, PlotSeries, PlotSeriesId};
+
+mod vertices;
+use vertices::vertices;
 
 struct Dense {
     series: PlotSeries,
@@ -33,16 +35,17 @@ impl Dense {
             current
                 .map(width)?
                 .navigate(self.limits, pan, factor, anchor.unwrap_or(width / 2.))?;
-        Ok(if self.view.set_changed(next)? {
+        self.show(next)
+    }
+
+    fn show(&self, window: Window) -> Result<InputOutcome, RuntimeError> {
+        Ok(if self.view.set_changed(window)? {
             InputOutcome::Handled
         } else {
             InputOutcome::Ignored
         })
     }
 }
-
-mod vertices;
-use vertices::vertices;
 
 impl Component for Dense {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -113,11 +116,7 @@ impl Component for Dense {
             return Ok(InputOutcome::Ignored);
         }
         match keys.control_key(event) {
-            KeyCode::Home => Ok(if self.view.set_changed(self.limits)? {
-                InputOutcome::Handled
-            } else {
-                InputOutcome::Ignored
-            }),
+            KeyCode::Home => self.show(self.limits),
             KeyCode::ArrowLeft => self.navigate(cx, -64., 1., None),
             KeyCode::ArrowRight => self.navigate(cx, 64., 1., None),
             KeyCode::Equal => self.navigate(cx, 0., 2., None),
@@ -233,73 +232,76 @@ fn mount(ui: &mut Runtime) -> Result<(WidgetId, Signal<Window>), RuntimeError> {
     Ok((root, view))
 }
 
+/// Navigates the plot without a window and checks the shown interval.
+fn session() -> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui::testing::*;
+    let mut ui = crate::noto_runtime()?;
+    ui.set_viewport(Viewport::new(920., 460., 1.25)?)?;
+    let (_, view) = mount(&mut ui)?;
+    Driver::new(&mut ui).settle()?;
+    let full = view.get()?;
+    assert!(!ui.paint()?.gradients().is_empty());
+    let at = Point::new(258., 230.)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.click_at(at)?;
+    driver.pointer(at, PointerKind::Pinch(Magnification::new(2.)?))?;
+    let zoom = view.get()?;
+    assert_ne!(zoom, full);
+    let anchor = full.map(808.)?.value(202.)?;
+    assert!((zoom.map(808.)?.pixel(anchor)? - 202.).abs() < 1e-8);
+    driver.pointer(at, PointerKind::Scroll(Point::new(32., 0.)?))?;
+    let moved = view.get()?;
+    assert_ne!(moved, zoom);
+    ui.paint()?;
+    ui.set_viewport(Viewport::new(700., 340., 2.)?)?;
+    Driver::new(&mut ui).settle()?;
+    ui.paint()?;
+    assert_eq!(view.get()?, moved);
+    Driver::new(&mut ui).key(KeyCode::Home)?;
+    assert_eq!(view.get()?, full);
+    let wheel = |by| Ok::<_, pert_ui::GeometryError>(PointerKind::Scroll(Point::new(0., by)?));
+    assert_eq!(
+        Driver::new(&mut ui).pointer(at, wheel(20.)?)?,
+        InputOutcome::Ignored
+    );
+    ui.native_modifiers(Modifiers::PRIMARY)?;
+    assert_eq!(
+        Driver::new(&mut ui).pointer(at, wheel(-200.)?)?,
+        InputOutcome::Handled
+    );
+    let closer = view.get()?;
+    assert_ne!(closer, full);
+    ui.native_modifiers(Modifiers::default())?;
+    let right = KeyChord::new(CommandKey::Named(KeyCode::ArrowRight), Modifiers::PRIMARY);
+    Driver::new(&mut ui).chord(right, KeyCode::ArrowRight)?;
+    assert_eq!(view.get()?, closer);
+    ui.native_modifiers(Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    })?;
+    Driver::new(&mut ui).pointer(at, wheel(32.)?)?;
+    let shifted = view.get()?;
+    assert_ne!(shifted, closer);
+    ui.native_modifiers(Modifiers::default())?;
+    let mut driver = Driver::new(&mut ui);
+    driver.key(KeyCode::ArrowLeft)?;
+    assert_ne!(view.get()?, shifted);
+    driver.key(KeyCode::Equal)?;
+    let more = view.get()?;
+    driver.key(KeyCode::Minus)?;
+    assert_ne!(view.get()?, more);
+    Ok(())
+}
+
 pub(super) fn run(headless: bool) -> Result<(), Box<dyn std::error::Error>> {
     if headless {
-        use pert_ui::testing::*;
-        let mut ui = crate::noto_runtime()?;
-        ui.set_viewport(Viewport::new(920., 460., 1.25)?)?;
-        let (_, view) = mount(&mut ui)?;
-        Driver::new(&mut ui).settle()?;
-        let full = view.get()?;
-        assert!(!ui.paint()?.gradients().is_empty());
-        let at = Point::new(258., 230.)?;
-        let mut driver = Driver::new(&mut ui);
-        driver.click_at(at)?;
-        driver.pointer(at, PointerKind::Pinch(Magnification::new(2.)?))?;
-        let zoom = view.get()?;
-        assert_ne!(zoom, full);
-        let anchor = full.map(808.)?.value(202.)?;
-        assert!((zoom.map(808.)?.pixel(anchor)? - 202.).abs() < 1e-8);
-        driver.pointer(at, PointerKind::Scroll(Point::new(32., 0.)?))?;
-        let moved = view.get()?;
-        assert_ne!(moved, zoom);
-        ui.paint()?;
-        ui.set_viewport(Viewport::new(700., 340., 2.)?)?;
-        Driver::new(&mut ui).settle()?;
-        ui.paint()?;
-        assert_eq!(view.get()?, moved);
-        Driver::new(&mut ui).key(KeyCode::Home)?;
-        assert_eq!(view.get()?, full);
-        let wheel = |by| Ok::<_, pert_ui::GeometryError>(PointerKind::Scroll(Point::new(0., by)?));
-        assert_eq!(
-            Driver::new(&mut ui).pointer(at, wheel(20.)?)?,
-            InputOutcome::Ignored
-        );
-        ui.native_modifiers(KeyChord::primary('z').modifiers())?;
-        assert_eq!(
-            Driver::new(&mut ui).pointer(at, wheel(-200.)?)?,
-            InputOutcome::Handled
-        );
-        let closer = view.get()?;
-        assert_ne!(closer, full);
-        ui.native_modifiers(Modifiers::default())?;
-        let right = KeyChord::new(
-            CommandKey::Named(KeyCode::ArrowRight),
-            KeyChord::primary('z').modifiers(),
-        );
-        Driver::new(&mut ui).chord(right, KeyCode::ArrowRight)?;
-        assert_eq!(view.get()?, closer);
-        ui.native_modifiers(Modifiers {
-            shift: true,
-            ..Modifiers::default()
-        })?;
-        Driver::new(&mut ui).pointer(at, wheel(32.)?)?;
-        let shifted = view.get()?;
-        assert_ne!(shifted, closer);
-        ui.native_modifiers(Modifiers::default())?;
-        let mut driver = Driver::new(&mut ui);
-        driver.key(KeyCode::ArrowLeft)?;
-        assert_ne!(view.get()?, shifted);
-        driver.key(KeyCode::Equal)?;
-        let more = view.get()?;
-        driver.key(KeyCode::Minus)?;
-        assert_ne!(view.get()?, more);
+        session()
     } else {
         App::new("Dense line reference", |ui| Ok(mount(ui)?))
             .size(Size::from([920, 460]))?
             .run()?;
+        Ok(())
     }
-    Ok(())
 }
 
 #[cfg(test)]

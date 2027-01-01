@@ -59,17 +59,17 @@ impl Node {
         Rect::new(self.x, self.y, self.width, self.height)
             .unwrap_or(Rect::from_size(pert_ui::Size::ZERO))
     }
-    pub fn center(&self) -> (f32, f32) {
-        let center = self.rect().center();
-        (center.x(), center.y())
+    pub fn center(&self) -> Point {
+        self.rect().center()
     }
     pub fn contains(&self, point: Point) -> bool {
         match self.shape {
             NodeShape::Box => self.rect().contains(point),
             NodeShape::Ellipse => {
-                let (cx, cy) = self.center();
+                let center = self.center();
                 let (rx, ry) = (self.width / 2.0, self.height / 2.0);
-                let (dx, dy) = ((point.x() - cx) / rx, (point.y() - cy) / ry);
+                let dx = (point.x() - center.x()) / rx;
+                let dy = (point.y() - center.y()) / ry;
                 dx * dx + dy * dy <= 1.0
             }
         }
@@ -110,7 +110,7 @@ impl Diagram {
     pub fn edge_at(&self, at: Point, tolerance: f32) -> Option<EdgeId> {
         self.edges.iter().rev().find_map(|edge| {
             let (a, b) = (self.node(edge.from)?, self.node(edge.to)?);
-            let (start, end) = (a.rect().center(), b.rect().center());
+            let (start, end) = (a.center(), b.center());
             (start != end && at.project_onto_segment(start, end).distance <= f64::from(tolerance))
                 .then_some(edge.id)
         })

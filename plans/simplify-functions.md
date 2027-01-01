@@ -39,7 +39,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 14. Files and navigation | `widgets` — `files/`, `navigation/` | open |
 | 15. Extras | `extras` | open |
 | 16. Applications | `apps/` | open |
-| 17. Examples | `examples/` | open |
+| 17. Examples | `examples/` | done |
 
 ## What each step found
 
@@ -97,3 +97,12 @@ of a text and the sweep for overlapping components are functions of their own, a
 a submitted token was checked twice in a row. Most of what is gone was repeated setup
 in tests. Both reviewers approved. Codex found that the test for bitmap fonts
 would pass if the wrong face was the one kept, and it checks the face now.
+
+**17.** The two editors mounted everything in one function and now have one for the
+menus, the outline and each dialog. The diagram editor's commands cloned the editor one
+by one. The inventory undid and redid through a flag; the log explorer asked whether a
+message was stale in each arm. Long paint functions are split by what they draw. Random
+input over each application gave the same pixels and inspection as before, except in
+the live mixer, whose meters run on a timer, and all twelve headless sessions pass. The
+reviewers found that the log explorer shortened the message for every column and
+not only its own, which is repaired, and that two READMEs described the wrong file.

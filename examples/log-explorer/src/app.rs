@@ -13,7 +13,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fmt,
     path::PathBuf,
-    rc::Rc,
+    rc::{Rc, Weak},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering as Atomic},
@@ -22,6 +22,8 @@ use std::{
 };
 
 pub type Shared = Rc<RefCell<Store>>;
+/// Each source's lines, in arrival order.
+type SourceLines = Rc<RefCell<BTreeMap<Rc<str>, Vec<LineId>>>>;
 
 /// The rows of one table: positions in the store, in display order.
 struct Rows {
@@ -65,34 +67,34 @@ impl TableItems for Rows {
     }
     fn cell(&self, index: usize, column: &str) -> Option<Element> {
         self.entry(index, |entry| {
-            let text = match column {
-                "line" => (entry.id.0 + 1).to_string(),
-                "time" => entry.time.clone(),
-                "level" => entry.level.name().to_owned(),
-                "source" => entry.source.to_string(),
-                _ => entry.preview().to_owned(),
-            };
-            Label::new(text)
+            Label::new(column_text(entry, column, Entry::preview))
                 .overflow(TextOverflow::Ellipsis)
                 .key("text")
         })
     }
     /// What the filter field matches: every column a reader sees.
     fn text(&self, index: usize, column: &str) -> Option<String> {
-        self.entry(index, |entry| match column {
-            "line" => (entry.id.0 + 1).to_string(),
-            "time" => entry.time.clone(),
-            "level" => entry.level.name().to_owned(),
-            "source" => entry.source.to_string(),
-            _ => entry.message.clone(),
+        self.entry(index, |entry| {
+            column_text(entry, column, |entry| &entry.message)
         })
+    }
+}
+
+/// An entry's text in `column`. `message` picks what the message column has.
+fn column_text(entry: &Entry, column: &str, message: impl Fn(&Entry) -> &str) -> String {
+    match column {
+        "line" => (entry.id.0 + 1).to_string(),
+        "time" => entry.time.clone(),
+        "level" => entry.level.name().to_owned(),
+        "source" => entry.source.to_string(),
+        _ => message(entry).to_owned(),
     }
 }
 
 /// Sources as roots, their lines as children.
 struct Sources {
     store: Shared,
-    lines: Rc<RefCell<BTreeMap<Rc<str>, Vec<LineId>>>>,
+    lines: SourceLines,
 }
 impl TreeItems for Sources {
     fn roots(&self) -> Vec<String> {
@@ -158,12 +160,12 @@ pub struct View {
     order: RefCell<Vec<u32>>,
 }
 impl View {
-    fn new(ui: &Runtime, store: &Shared, kind: Kind, mode: SelectionMode) -> Result<Self, Error> {
+    fn new(ui: &Runtime, store: &Shared, kind: Kind) -> Result<Self, Error> {
         Ok(Self {
             kind,
             controller: TableController::new(
                 ui,
-                ListSelection::new(ui, mode),
+                ListSelection::new(ui, SelectionMode::Multiple),
                 columns()?,
                 TableSource::new(Rows::new(store, Rc::from([]))),
             )?,
@@ -265,6 +267,18 @@ pub enum Message {
     },
 }
 
+impl Message {
+    /// The load whose data the message belongs to.
+    fn load(&self) -> u64 {
+        match self {
+            Self::Lines { load, .. }
+            | Self::Loaded { load, .. }
+            | Self::Failed { load, .. }
+            | Self::Tail { load, .. } => *load,
+        }
+    }
+}
+
 /// The example's errors: the library's, and its own failures as text.
 #[derive(Debug)]
 pub enum Error {
@@ -291,7 +305,7 @@ pub struct Explorer {
     pub all: View,
     pub errors: View,
     pub tree: TreeController,
-    source_lines: Rc<RefCell<BTreeMap<Rc<str>, Vec<LineId>>>>,
+    source_lines: SourceLines,
     pub levels: Signal<Vec<Level>>,
     pub source: Signal<Option<Rc<str>>>,
     pub query: Signal<String>,
@@ -330,7 +344,7 @@ pub struct Explorer {
 impl Explorer {
     pub fn new(ui: &Runtime) -> Result<Rc<Self>, Error> {
         let store: Shared = Rc::default();
-        let source_lines: Rc<RefCell<BTreeMap<Rc<str>, Vec<LineId>>>> = Rc::default();
+        let source_lines = SourceLines::default();
         let tree = TreeController::new(
             ui,
             ListSelection::new(ui, SelectionMode::Single),
@@ -341,24 +355,23 @@ impl Explorer {
         )?;
         // The handler needs the explorer, which needs the mailbox: they meet
         // through this slot, filled below.
-        let slot: Rc<RefCell<Option<std::rc::Weak<Explorer>>>> = Rc::default();
+        let slot: Rc<RefCell<Weak<Self>>> = Rc::default();
         let deliver = slot.clone();
         let mailbox = ui.mailbox(Capacity::new(8)?, move |_, message: Message| match deliver
             .borrow()
-            .as_ref()
-            .and_then(std::rc::Weak::upgrade)
+            .upgrade()
         {
             Some(explorer) => explorer.receive(message),
             None => Ok(()),
         })?;
-        let all = View::new(ui, &store, Kind::All, SelectionMode::Multiple)?;
+        let all = View::new(ui, &store, Kind::All)?;
         let shown = all
             .controller
             .filter_counts()
             .map(|counts| format!("{} of {} lines", counts.shown, counts.total))?;
         let explorer = Rc::new(Self {
             all,
-            errors: View::new(ui, &store, Kind::Errors, SelectionMode::Multiple)?,
+            errors: View::new(ui, &store, Kind::Errors)?,
             tree,
             source_lines,
             levels: ui.signal(Level::ALL.to_vec()),
@@ -385,7 +398,7 @@ impl Explorer {
             tail_elapsed: Cell::new(Duration::ZERO),
             store,
         });
-        *slot.borrow_mut() = Some(Rc::downgrade(&explorer));
+        *slot.borrow_mut() = Rc::downgrade(&explorer);
         Ok(explorer)
     }
 
@@ -397,16 +410,17 @@ impl Explorer {
     }
 
     fn receive(&self, message: Message) -> Result<(), RuntimeError> {
+        if message.load() != self.load.get() {
+            // The data it belongs to was replaced.
+            return Ok(());
+        }
         match message {
             Message::Lines {
-                load,
                 lines,
                 skipped,
                 progress,
+                ..
             } => {
-                if load != self.load.get() {
-                    return Ok(());
-                }
                 self.skipped.set(self.skipped.get() + skipped);
                 self.append(lines)?;
                 self.progress.set(
@@ -414,10 +428,7 @@ impl Explorer {
                         .map_or(ProgressStatus::Indeterminate, ProgressStatus::Determinate),
                 )?;
             }
-            Message::Loaded { load, lines } => {
-                if load != self.load.get() {
-                    return Ok(());
-                }
+            Message::Loaded { lines, .. } => {
                 self.next_id.fetch_max(lines, Atomic::AcqRel);
                 self.progress.set(ProgressStatus::Succeeded)?;
                 self.status.set(format!(
@@ -431,24 +442,15 @@ impl Explorer {
                     self.set_tail(true)?;
                 }
             }
-            Message::Failed { load, error } => {
-                if load != self.load.get() {
-                    return Ok(());
-                }
+            Message::Failed { error, .. } => {
                 // The bar keeps the fraction the load reached.
                 let reached = self.progress.get()?.fraction();
                 self.progress.set(ProgressStatus::Failed(reached))?;
                 self.status.set(format!("Loading stopped: {error}"))?;
             }
             Message::Tail {
-                load,
-                generation,
-                lines,
+                generation, lines, ..
             } => {
-                if load != self.load.get() {
-                    // The data it followed was replaced.
-                    return Ok(());
-                }
                 if generation != self.tail.load(Atomic::Acquire) {
                     // Queued before its worker was stopped: lost, not shown.
                     self.lost.fetch_add(lines.len() as u64, Atomic::AcqRel);
@@ -623,106 +625,38 @@ impl Explorer {
         self.progress.set(ProgressStatus::Indeterminate)?;
         self.status.set(format!("Loading {}", path.display()))?;
         #[cfg(target_arch = "wasm32")]
-        {
-            const WEB_LINES: u64 = 10_000;
-            let mut lines = Vec::with_capacity(WEB_LINES as usize);
-            let mut skipped = 0u64;
-            for index in 0..WEB_LINES {
-                let raw = if index % model::MALFORMED_EVERY == model::MALFORMED_EVERY - 1 {
-                    "    at continuation of the previous line".to_owned()
-                } else {
-                    model::sample_line(index)
-                };
-                match model::parse(LineId(index), &raw) {
-                    Some(parsed) => lines.push(parsed),
-                    None => skipped += 1,
-                }
-            }
-            let _ = self.sender.send(Message::Lines {
-                load,
-                lines,
-                skipped,
-                progress: 1.0,
-            });
-            let _ = self.sender.send(Message::Loaded {
-                load,
-                lines: WEB_LINES,
-            });
-            Ok(())
-        }
+        self.deliver_sample(load);
         #[cfg(not(target_arch = "wasm32"))]
         {
             let sender = self.sender.clone();
-            std::thread::spawn(move || {
-                // The loader waits for room rather than dropping lines: a load
-                // is complete or reports why not.
-                let send = |mut message: Message| -> bool {
-                    loop {
-                        match sender.send(message) {
-                            Ok(()) => return true,
-                            Err(SendError::Full(back)) => {
-                                message = back;
-                                std::thread::sleep(Duration::from_millis(2));
-                            }
-                            Err(SendError::Closed(_)) => return false,
-                        }
-                    }
-                };
-                let file = match std::fs::File::open(&path) {
-                    Ok(file) => file,
-                    Err(error) => {
-                        send(Message::Failed {
-                            load,
-                            error: LoadError::Open(path, error),
-                        });
-                        return;
-                    }
-                };
-                let total = file.metadata().map_or(1, |m| m.len()).max(1);
-                let (mut read, mut index, mut skipped) = (0u64, 0u64, 0u64);
-                let mut lines = Vec::new();
-                use std::io::BufRead;
-                for line in std::io::BufReader::new(file).lines() {
-                    let line = match line {
-                        Ok(line) => line,
-                        Err(error) => {
-                            send(Message::Failed {
-                                load,
-                                error: LoadError::Read { line: index, error },
-                            });
-                            return;
-                        }
-                    };
-                    read += line.len() as u64 + 1;
-                    match model::parse(LineId(index), &line) {
-                        Some(parsed) => lines.push(parsed),
-                        None => skipped += 1,
-                    }
-                    index += 1;
-                    if lines.len() == 5000 {
-                        let message = Message::Lines {
-                            load,
-                            lines: std::mem::take(&mut lines),
-                            skipped: std::mem::take(&mut skipped),
-                            progress: read as f32 / total as f32,
-                        };
-                        if !send(message) {
-                            return;
-                        }
-                    }
-                }
-                let last = Message::Lines {
-                    load,
-                    lines,
-                    skipped,
-                    progress: 1.0,
-                };
-                if send(last) {
-                    send(Message::Loaded { load, lines: index });
-                }
-            });
-            Ok(())
+            std::thread::spawn(move || read_file(path, load, &sender));
         }
+        Ok(())
+    }
+
+    /// Delivers the whole sample log at once: a browser has no file to read
+    /// and no worker to read it.
+    #[cfg(target_arch = "wasm32")]
+    fn deliver_sample(&self, load: u64) {
+        const WEB_LINES: u64 = 10_000;
+        let mut lines = Vec::with_capacity(WEB_LINES as usize);
+        let mut skipped = 0u64;
+        for index in 0..WEB_LINES {
+            match model::parse(LineId(index), &model::raw_line(index)) {
+                Some(parsed) => lines.push(parsed),
+                None => skipped += 1,
+            }
+        }
+        let _ = self.sender.send(Message::Lines {
+            load,
+            lines,
+            skipped,
+            progress: 1.0,
+        });
+        let _ = self.sender.send(Message::Loaded {
+            load,
+            lines: WEB_LINES,
+        });
     }
 
     /// Starts or stops appending generated lines, as a live tail does. A
@@ -749,10 +683,7 @@ impl Explorer {
             let interval = self.tail_interval.get();
             std::thread::spawn(move || {
                 while current.load(Atomic::Acquire) == generation {
-                    let first = next.fetch_add(5, Atomic::AcqRel);
-                    let lines: Vec<Parsed> = (first..first + 5)
-                        .filter_map(|index| model::parse(LineId(index), &model::sample_line(index)))
-                        .collect();
+                    let lines = tail_batch(&next);
                     let count = lines.len() as u64;
                     match sender.send(Message::Tail {
                         load,
@@ -799,10 +730,7 @@ impl Explorer {
         }
         self.tail_elapsed.set(Duration::ZERO);
         let generation = self.tail.load(Atomic::Acquire);
-        let first = self.next_id.fetch_add(5, Atomic::AcqRel);
-        let lines: Vec<Parsed> = (first..first + 5)
-            .filter_map(|index| model::parse(LineId(index), &model::sample_line(index)))
-            .collect();
+        let lines = tail_batch(&self.next_id);
         let count = lines.len() as u64;
         if let Err(SendError::Full(_)) = self.sender.send(Message::Tail {
             load: self.load.get(),
@@ -812,6 +740,85 @@ impl Explorer {
             self.lost.fetch_add(count, Atomic::AcqRel);
         }
     }
+}
+
+/// Reads and parses `path` for load `load`, in batches, on a worker thread.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_file(path: PathBuf, load: u64, sender: &UiSender<Message>) {
+    use std::io::BufRead;
+    // The loader waits for room rather than dropping lines: a load
+    // is complete or reports why not.
+    let send = |mut message: Message| -> bool {
+        loop {
+            match sender.send(message) {
+                Ok(()) => return true,
+                Err(SendError::Full(back)) => {
+                    message = back;
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(SendError::Closed(_)) => return false,
+            }
+        }
+    };
+    let file = match std::fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) => {
+            send(Message::Failed {
+                load,
+                error: LoadError::Open(path, error),
+            });
+            return;
+        }
+    };
+    let total = file.metadata().map_or(1, |m| m.len()).max(1);
+    let (mut read, mut index, mut skipped) = (0u64, 0u64, 0u64);
+    let mut lines = Vec::new();
+    for line in std::io::BufReader::new(file).lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(error) => {
+                send(Message::Failed {
+                    load,
+                    error: LoadError::Read { line: index, error },
+                });
+                return;
+            }
+        };
+        read += line.len() as u64 + 1;
+        match model::parse(LineId(index), &line) {
+            Some(parsed) => lines.push(parsed),
+            None => skipped += 1,
+        }
+        index += 1;
+        if lines.len() == 5000 {
+            let message = Message::Lines {
+                load,
+                lines: std::mem::take(&mut lines),
+                skipped: std::mem::take(&mut skipped),
+                progress: read as f32 / total as f32,
+            };
+            if !send(message) {
+                return;
+            }
+        }
+    }
+    let last = Message::Lines {
+        load,
+        lines,
+        skipped,
+        progress: 1.0,
+    };
+    if send(last) {
+        send(Message::Loaded { load, lines: index });
+    }
+}
+
+/// The next lines of the live tail, whose identities `next` allocates.
+fn tail_batch(next: &AtomicU64) -> Vec<Parsed> {
+    let first = next.fetch_add(5, Atomic::AcqRel);
+    (first..first + 5)
+        .filter_map(|index| model::parse(LineId(index), &model::sample_line(index)))
+        .collect()
 }
 
 struct Filter {

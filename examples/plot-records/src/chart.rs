@@ -2,8 +2,10 @@
 //! chronological view, so a series position addresses exactly one row.
 use super::{Model, Snapshot};
 use pert_ui::{Color, GeometryError, Gradient, Shadow, component::*};
-use pert_ui_extras::plot::{PlotAxis as Window, PlotMapping as Mapping, PlotScale as Scale};
-use pert_ui_extras::plot::{PlotData, PlotSeriesId};
+use pert_ui_extras::plot::{
+    PlotAxis as Window, PlotData, PlotMapping as Mapping, PlotScale as Scale, PlotSeries,
+    PlotSeriesId,
+};
 use std::{collections::BTreeSet, rc::Rc};
 
 pub(super) struct Axes {
@@ -123,6 +125,101 @@ impl Chart {
         }
         Ok(hit)
     }
+
+    /// Paints a series' legend entry, trace and markers, and fills `wash`
+    /// under the observed one.
+    fn paint_series(
+        &self,
+        p: &mut Painter,
+        axes: &Axes,
+        series: &PlotSeries,
+        wash: &Gradient,
+    ) -> Result<(), DrawError> {
+        let observed = series.id() == &self.model.ids.observed;
+        let (name, left, start, end) = if observed {
+            (
+                "Observed",
+                42.,
+                Color::from_srgb8(65, 226, 217, 255),
+                Color::from_srgb8(94, 159, 255, 255),
+            )
+        } else {
+            (
+                "Forecast",
+                166.,
+                Color::from_srgb8(255, 190, 103, 255),
+                Color::from_srgb8(250, 128, 169, 255),
+            )
+        };
+        let [x, y, w, h] = axes.rect.values();
+        let ink = Gradient::linear(
+            Point::new(x, y)?,
+            Point::new(x + w, y)?,
+            [(0., start), (1., end)],
+        )?;
+        let key = Rect::new(left, 16., 8., 8.)?;
+        if observed {
+            p.fill_ellipse(key, start)?;
+        } else {
+            p.fill_rect(key, start);
+        }
+        p.text(name, None, TextStyle::Body)?.paint(
+            p,
+            Point::new(left + 15., 10.)?,
+            p.color(ColorRole::OnSurface),
+        )?;
+        let samples = series
+            .runs()
+            .iter()
+            .flatten()
+            .enumerate()
+            .map(|(i, &sample)| {
+                let selected = self.selected(i);
+                if self.subset && !selected {
+                    Ok(None)
+                } else {
+                    Ok(Some((axes.at(sample)?, selected)))
+                }
+            })
+            .collect::<Result<Vec<_>, GeometryError>>()?;
+        // Filtering must break both the stroke and its fill at skipped hours.
+        for run in samples.split(Option::is_none) {
+            let points = run.iter().flatten().map(|(at, _)| *at);
+            let [Some((first, _)), .., Some((last, _))] = run else {
+                continue;
+            };
+            let path = Path::polyline(points.clone())?;
+            let stroke = StrokeStyle::new(Length::from(if observed { 3 } else { 2 }));
+            if observed {
+                let area = Path::polygon(
+                    points.chain([Point::new(last.x(), y + h)?, Point::new(first.x(), y + h)?]),
+                )?;
+                p.fill_path(&area, FillRule::NonZero, wash.clone())?;
+                p.shadow_path(
+                    &path,
+                    VectorStyle::Stroke(stroke),
+                    Shadow::new(Length::from(3)).with_offset(Point::new(0., 2.)?),
+                    Color::from_srgb8(4, 15, 37, 160),
+                )?;
+            }
+            p.stroke_path(&path, stroke, ink.clone())?;
+        }
+        for (at, selected) in samples.into_iter().flatten() {
+            if selected {
+                p.fill_ellipse(
+                    Rect::new(at.x() - 7., at.y() - 7., 14., 14.)?,
+                    p.color(ColorRole::OnSurface),
+                )?;
+            }
+            let marker = Rect::new(at.x() - 3., at.y() - 3., 6., 6.)?;
+            if observed {
+                p.fill_ellipse(marker, ink.clone())?;
+            } else {
+                p.fill_rect(marker, ink.clone());
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Component for Chart {
@@ -195,7 +292,7 @@ impl Component for Chart {
             return Ok(());
         };
         p.with_clip(bounds, |p| -> Result<(), DrawError> {
-            let [x, y, w, h] = axes.rect.values();
+            let [x, y, _, h] = axes.rect.values();
             let top = Point::new(x, y)?;
             let bottom = Point::new(x, y + h)?;
             super::decoration::backdrop(
@@ -221,86 +318,7 @@ impl Component for Chart {
                 ],
             )?;
             for series in self.shown.data.series() {
-                let observed = series.id() == &self.model.ids.observed;
-                let (name, left, start, end) = if observed {
-                    (
-                        "Observed",
-                        42.,
-                        Color::from_srgb8(65, 226, 217, 255),
-                        Color::from_srgb8(94, 159, 255, 255),
-                    )
-                } else {
-                    (
-                        "Forecast",
-                        166.,
-                        Color::from_srgb8(255, 190, 103, 255),
-                        Color::from_srgb8(250, 128, 169, 255),
-                    )
-                };
-                let ink = Gradient::linear(top, Point::new(x + w, y)?, [(0., start), (1., end)])?;
-                let key = Rect::new(left, 16., 8., 8.)?;
-                if observed {
-                    p.fill_ellipse(key, start)?;
-                } else {
-                    p.fill_rect(key, start);
-                }
-                p.text(name, None, TextStyle::Body)?.paint(
-                    p,
-                    Point::new(left + 15., 10.)?,
-                    p.color(ColorRole::OnSurface),
-                )?;
-                let samples = series
-                    .runs()
-                    .iter()
-                    .flatten()
-                    .enumerate()
-                    .map(|(i, &sample)| {
-                        let selected = self.selected(i);
-                        if self.subset && !selected {
-                            Ok(None)
-                        } else {
-                            Ok(Some((axes.at(sample)?, selected)))
-                        }
-                    })
-                    .collect::<Result<Vec<_>, GeometryError>>()?;
-                // Filtering must break both the stroke and its fill at skipped hours.
-                for run in samples.split(Option::is_none) {
-                    let points = run.iter().flatten().map(|(at, _)| *at);
-                    let [Some((first, _)), .., Some((last, _))] = run else {
-                        continue;
-                    };
-                    let path = Path::polyline(points.clone())?;
-                    let stroke = StrokeStyle::new(Length::from(if observed { 3 } else { 2 }));
-                    if observed {
-                        let area =
-                            Path::polygon(points.chain([
-                                Point::new(last.x(), y + h)?,
-                                Point::new(first.x(), y + h)?,
-                            ]))?;
-                        p.fill_path(&area, FillRule::NonZero, wash.clone())?;
-                        p.shadow_path(
-                            &path,
-                            VectorStyle::Stroke(stroke),
-                            Shadow::new(Length::from(3)).with_offset(Point::new(0., 2.)?),
-                            Color::from_srgb8(4, 15, 37, 160),
-                        )?;
-                    }
-                    p.stroke_path(&path, stroke, ink.clone())?;
-                }
-                for (at, selected) in samples.into_iter().flatten() {
-                    if selected {
-                        p.fill_ellipse(
-                            Rect::new(at.x() - 7., at.y() - 7., 14., 14.)?,
-                            p.color(ColorRole::OnSurface),
-                        )?;
-                    }
-                    let marker = Rect::new(at.x() - 3., at.y() - 3., 6., 6.)?;
-                    if observed {
-                        p.fill_ellipse(marker, ink.clone())?;
-                    } else {
-                        p.fill_rect(marker, ink.clone());
-                    }
-                }
+                self.paint_series(p, &axes, series, &wash)?;
             }
             Ok(())
         })

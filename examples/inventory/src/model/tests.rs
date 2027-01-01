@@ -27,8 +27,8 @@ fn an_identity_can_be_reinserted_after_removal_and_undone() {
     store
         .edit(vec![Op::Remove(vec![item.id]), Op::Insert(vec![(0, item)])])
         .unwrap();
-    assert!(store.step(false).unwrap());
+    assert!(store.undo().unwrap());
     assert_eq!(store.items[0].name, original);
-    assert!(store.step(true).unwrap());
+    assert!(store.redo().unwrap());
     assert_eq!(store.items[0].name, "Replacement");
 }

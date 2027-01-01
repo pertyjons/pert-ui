@@ -59,7 +59,8 @@ On macOS use Command in place of Ctrl.
 
 ## How it works
 
-- [main.rs](src/main.rs) lists what the example shows and starts the window.
+- [lib.rs](src/lib.rs) mounts the editor and starts the window, the
+  multi-selection properties or the headless session.
 - [canvas.rs](src/canvas.rs) is the canvas, a custom container written only
   against `pert_ui::component`.
 - [editor.rs](src/editor.rs) holds the application state, the undo history

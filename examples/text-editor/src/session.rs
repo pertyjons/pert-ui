@@ -6,7 +6,7 @@ use pert_ui::{
 };
 use std::{fs, path::Path, time::Duration};
 
-type Outcome = std::result::Result<(), Box<dyn std::error::Error>>;
+type Outcome<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(super) fn run() -> Outcome {
     let dir = std::env::temp_dir().join(format!("pert-ui-text-editor-{}", std::process::id()));
@@ -24,6 +24,12 @@ fn wait(ui: &mut Runtime, app: &Editor) -> Outcome {
         app.message.get()?
     );
     Ok(())
+}
+
+fn find(ui: &Runtime, app: &Editor, key: &str) -> Outcome<WidgetId> {
+    Ok(ui
+        .find_descendant(app.root.get().ok_or("Missing root")?, key)?
+        .ok_or_else(|| format!("Missing {key}"))?)
 }
 
 #[derive(Default)]
@@ -60,12 +66,7 @@ fn navigate(ui: &mut Runtime, app: &Editor, editor: &WidgetId) -> Outcome {
         assert_eq!(ui.focused().as_ref(), Some(&field));
     }
     // Whole words skip the matches inside "needle".
-    let find = |ui: &Runtime, key: &str| -> std::result::Result<_, Box<dyn std::error::Error>> {
-        Ok(ui
-            .find_descendant(app.root.get().ok_or("Missing root")?, key)?
-            .ok_or_else(|| format!("Missing {key}"))?)
-    };
-    let (next, whole_words) = (find(ui, "next")?, find(ui, "whole-words")?);
+    let (next, whole_words) = (find(ui, app, "next")?, find(ui, app, "whole-words")?);
     app.query.set("need".into())?;
     Driver::new(ui).click(&next)?;
     assert!(app.position.get()?.starts_with("Ln 502, Col 5 "));
@@ -79,7 +80,7 @@ fn navigate(ui: &mut Runtime, app: &Editor, editor: &WidgetId) -> Outcome {
     app.query.set("NEEDLE".into())?;
     Driver::new(ui).click(&next)?;
     assert_eq!(app.message.get()?, "No match for “NEEDLE”");
-    let case = find(ui, "match-case")?;
+    let case = find(ui, app, "match-case")?;
     Driver::new(ui).click(&case)?;
     Driver::new(ui).click(&next)?;
     assert!(app.position.get()?.starts_with("Ln 502, Col 7 "));
@@ -88,9 +89,7 @@ fn navigate(ui: &mut Runtime, app: &Editor, editor: &WidgetId) -> Outcome {
     // Edit > Cut reaches the focused search field, not the match.
     let document = app.text.borrow().get()?.revision();
     ui.text_command(&field, TextCommand::SelectAll)?;
-    let edit_menu = ui
-        .find_descendant(app.root.get().ok_or("Missing root")?, "title/edit")?
-        .ok_or("Missing Edit menu")?;
+    let edit_menu = find(ui, app, "title/edit")?;
     let mut d = Driver::new(ui);
     d.click(&edit_menu)?;
     d.key(KeyCode::Home)?;
@@ -128,15 +127,9 @@ fn exercise(dir: &Path) -> Outcome {
     let app = host.state().clone();
     let ui = host.runtime_mut();
     ui.set_clipboard(MemoryClipboard::default())?;
-    let find =
-        |ui: &Runtime, key: &str| -> std::result::Result<WidgetId, Box<dyn std::error::Error>> {
-            Ok(ui
-                .find_descendant(app.root.get().ok_or("Missing root")?, key)?
-                .ok_or_else(|| format!("Missing {key}"))?)
-        };
-    let view_menu = find(ui, "title/view")?;
-    let edit_menu = find(ui, "title/edit")?;
-    let editor = find(ui, "editor")?;
+    let view_menu = find(ui, &app, "title/view")?;
+    let edit_menu = find(ui, &app, "title/edit")?;
+    let editor = find(ui, &app, "editor")?;
     let mut d = Driver::new(ui);
     d.type_text("First line Fi")?;
     d.key(KeyCode::Enter)?;
@@ -259,7 +252,7 @@ fn exercise(dir: &Path) -> Outcome {
     fs::write(&path, "first\r\nsecond")?;
     d.chord(KeyChord::primary('o'), KeyCode::KeyO)?;
     assert_eq!(app.picker.status().get()?, FileDialogStatus::Open);
-    let entries = find(ui, "entries")?;
+    let entries = find(ui, &app, "entries")?;
     Driver::new(ui).wait_until(Duration::from_secs(10), |ui| {
         Ok(!ui.children(&entries)?.is_empty())
     })?;
@@ -269,10 +262,10 @@ fn exercise(dir: &Path) -> Outcome {
     Driver::new(ui).settle()?;
     wait(ui, &app)?;
     assert_eq!(app.confirm.status().get()?, DialogStatus::Open);
-    let discard = find(ui, "discard")?;
+    let discard = find(ui, &app, "discard")?;
     Driver::new(ui).click(&discard)?;
     assert_eq!(app.text.borrow().get()?.to_string(), "first\nsecond");
-    assert_eq!(find(ui, "editor")?, editor);
+    assert_eq!(find(ui, &app, "editor")?, editor);
     assert!(!app.dirty.get()?);
     ui.focus(&editor)?;
     Driver::new(ui).type_text("edited ")?;

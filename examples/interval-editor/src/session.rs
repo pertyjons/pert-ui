@@ -57,13 +57,14 @@ impl Session<'_> {
             View::Pitches => "pitches",
         })
     }
+    fn bounds(&self, id: &WidgetId) -> Outcome<Rect> {
+        let key = self.ui.key(id)?;
+        let bounds = self.ui.bounds(id)?;
+        Ok(bounds.ok_or_else(|| format!("{key} is not laid out"))?)
+    }
     /// The window point of a tick, `down` pixels below the top of a view.
     fn at(&self, view: View, tick: i64, down: f32) -> Outcome<Point> {
-        let [x, y, ..] = self
-            .ui
-            .bounds(&self.grid(view)?)?
-            .ok_or("not laid out")?
-            .values();
+        let [x, y, ..] = self.bounds(&self.grid(view)?)?.values();
         let axis = self.axis_of(view)?;
         let along = (tick as f64 - axis.start()) * axis.pixels_per_unit();
         Ok(Point::new(x + GUTTER + along as f32, y + down)?)
@@ -123,11 +124,7 @@ impl Session<'_> {
     /// Whether the ruler has a labelled mark at this window position.
     fn ruled(&mut self, x: f32) -> Outcome<bool> {
         self.driver().settle()?;
-        let [_, top, _, height] = self
-            .ui
-            .bounds(&self.find("ruler")?)?
-            .ok_or("ruler")?
-            .values();
+        let [_, top, _, height] = self.bounds(&self.find("ruler")?)?.values();
         Ok(self.ui.paint()?.commands().iter().any(|command| {
             matches!(command, DrawCommand::FillRect { rect, .. }
                 if rect.y() == top + height - 8.0
@@ -137,7 +134,7 @@ impl Session<'_> {
     }
     /// Where a view draws the playhead, in pixels right of the gutter.
     fn playhead(&mut self, view: View) -> Outcome<Option<f32>> {
-        let [x, y, ..] = self.ui.bounds(&self.grid(view)?)?.ok_or("bounds")?.values();
+        let [x, y, ..] = self.bounds(&self.grid(view)?)?.values();
         Ok(self
             .ui
             .paint()?
@@ -176,6 +173,12 @@ impl Session<'_> {
         self.ui.flush(next)?;
         Ok(())
     }
+    fn frames(&mut self, count: usize) -> Outcome {
+        for _ in 0..count {
+            self.frame()?;
+        }
+        Ok(())
+    }
     fn position(&self) -> Outcome<f64> {
         Ok(self.app.timeline.view(self.ui.now())?.position)
     }
@@ -212,11 +215,7 @@ impl Session<'_> {
     fn note_box(&mut self, note: &Interval) -> Outcome<Rect> {
         let left = self.at(View::Pitches, note.start, 0.0)?.x();
         let right = self.at(View::Pitches, note.end, 0.0)?.x();
-        let [_, top, _, height] = self
-            .ui
-            .bounds(&self.grid(View::Pitches)?)?
-            .ok_or("bounds")?
-            .values();
+        let [_, top, _, height] = self.bounds(&self.grid(View::Pitches)?)?.values();
         let scene = self.ui.paint()?;
         let mut boxes = scene.commands().iter().filter_map(|command| match command {
             DrawCommand::DrawShape {
@@ -290,7 +289,7 @@ fn lane_headers(s: &mut Session<'_>) -> Outcome {
     let grid = s.grid(View::Lanes)?;
     let first = s.find("lane-0")?;
     let button = s.ui.children(&first)?[0].clone();
-    let top = s.ui.bounds(&grid)?.ok_or("grid")?.y();
+    let top = s.bounds(&grid)?.y();
     let at = Point::new(68., top + 20.)?;
     s.click(at)?;
     let drums: BTreeSet<_> = s
@@ -308,7 +307,7 @@ fn lane_headers(s: &mut Session<'_>) -> Outcome {
     s.app.move_lane_down()?;
     s.driver().settle()?;
     assert_eq!(s.find("lane-0")?, first);
-    assert_eq!(s.ui.bounds(&first)?.ok_or("moved")?.y(), top + 44.);
+    assert_eq!(s.bounds(&first)?.y(), top + 44.);
     s.app.selected_lanes.set(BTreeSet::new())?;
     s.driver().key(KeyCode::Enter)?;
     assert_eq!(s.app.selected_lanes.get()?, drums);
@@ -318,7 +317,7 @@ fn lane_headers(s: &mut Session<'_>) -> Outcome {
     let scroll = |dy| Ok::<_, GeometryError>(PointerKind::Scroll(Point::new(0., dy)?));
     for (x, delta, expected) in [(20., 44., 44.), (180., -22., 22.)] {
         s.pointer(Point::new(x, at.y())?, scroll(delta)?)?;
-        let row = s.ui.bounds(&s.find("lane-1")?)?.ok_or("bass")?;
+        let row = s.bounds(&s.find("lane-1")?)?;
         assert_eq!(row.y(), top + 44. - expected);
         let left = Point::new(s.lane(1, 2 * BAR)?.x(), row.y() + 22.)?;
         assert!(s.painted(left, s.lane(1, 6 * BAR)?)?);
@@ -327,12 +326,9 @@ fn lane_headers(s: &mut Session<'_>) -> Outcome {
             if rect.height() == 42. && rect.y() == row.y() + 1.)));
     }
     s.resize(1000., 1200.)?;
-    assert_eq!(
-        s.ui.bounds(&first)?.ok_or("expanded")?.y(),
-        s.ui.bounds(&grid)?.ok_or("expanded grid")?.y()
-    );
+    assert_eq!(s.bounds(&first)?.y(), s.bounds(&grid)?.y());
     s.resize(1000., 720.)?;
-    assert_eq!(s.ui.bounds(&first)?.ok_or("restored")?.y(), top - 22.);
+    assert_eq!(s.bounds(&first)?.y(), top - 22.);
     s.pointer(at, scroll(-1000.)?)?;
     s.ui.focus(&grid)?;
     s.driver().settle()?;
@@ -438,7 +434,7 @@ fn two_tracks_and_pages(s: &mut Session<'_>) -> Outcome {
         // What the application draws is clipped to the area right of the
         // names, but not to the interval, which casts a shadow.
         let gutter = s.at(View::Lanes, 4 * BAR, 0.0)?.x();
-        let area = s.ui.bounds(&s.grid(View::Lanes)?)?.ok_or("bounds")?;
+        let area = s.bounds(&s.grid(View::Lanes)?)?;
         let content = Rect::new(
             gutter,
             area.y(),
@@ -464,7 +460,7 @@ fn two_tracks_and_pages(s: &mut Session<'_>) -> Outcome {
         let [x, y, w, _] = area.values();
         let divider = Point::new(x + w / 2.0, y + before + 4.0)?;
         s.drag(divider, Point::new(divider.x(), divider.y() + 10.0)?)?;
-        let after = s.ui.bounds(&s.grid(View::Lanes)?)?.ok_or("bounds")?;
+        let after = s.bounds(&s.grid(View::Lanes)?)?;
         assert_ne!(after.height(), before, "the divider moved");
     }
     // The open notes have an axis of their own. The third of "Arpeggio" is
@@ -782,7 +778,7 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
     for (view, scale, last) in views {
         s.show_in(view, AxisMapping::new(0.0, scale)?)?;
         s.driver().settle()?;
-        let [x, y, w, h] = s.ui.bounds(&s.grid(view)?)?.ok_or("bounds")?.values();
+        let [x, y, w, h] = s.bounds(&s.grid(view)?)?.values();
         let (left, right) = (x + GUTTER, x + w);
         // Both overview strips pan without seeking, and preserve the grab
         // offset inside the viewport. The time scale below still seeks.
@@ -791,7 +787,7 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
         } else {
             "pattern-ruler"
         };
-        let ruler = s.ui.bounds(&s.find(key)?)?.ok_or("ruler")?;
+        let ruler = s.bounds(&s.find(key)?)?;
         let map = |x| Point::new(x, ruler.y() + 10.);
         let position = s.position()?;
         s.pointer(map(left + 15.)?, PRESS)?;
@@ -865,10 +861,7 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
         s.driver().settle()?;
     }
     // A bar that goes away under the pointer lets go of it at once.
-    let [x, y, w, h] =
-        s.ui.bounds(&s.grid(View::Lanes)?)?
-            .ok_or("bounds")?
-            .values();
+    let [x, y, w, h] = s.bounds(&s.grid(View::Lanes)?)?.values();
     let thumb = Point::new(x + GUTTER + 20.0, y + h - 3.0)?;
     s.pointer(thumb, PRESS)?;
     assert!(!s.pitches_scroll()?, "held");
@@ -915,9 +908,7 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
     s.press_button("first")?;
 
     // A cancelled overview pan preserves automatic fitting.
-    let pattern =
-        s.ui.bounds(&s.find("pattern-ruler")?)?
-            .ok_or("pattern ruler")?;
+    let pattern = s.bounds(&s.find("pattern-ruler")?)?;
     let map = Point::new(pattern.x() + GUTTER + 12., pattern.y() + 10.)?;
     assert!(s.app.pattern.state.get()?.fitted);
     s.pull(map, map.offset(100., 0.)?)?;
@@ -927,7 +918,7 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
     assert!(s.app.pattern.state.get()?.fitted);
 
     // Escape ends a drag on the ruler, and only that.
-    let [x, y, _, h] = s.ui.bounds(&s.find("ruler")?)?.ok_or("ruler")?.values();
+    let [x, y, _, h] = s.bounds(&s.find("ruler")?)?.values();
     let at = |pixels: f32| Point::new(x + GUTTER + pixels, y + h - 16.0);
     s.app.selected_lanes.set(BTreeSet::from([IntervalId(1)]))?;
     s.pointer(at(300.0)?, PRESS)?;
@@ -967,7 +958,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     s.app.open(IntervalId(10))?;
     s.app.snap.set(Snap::Beat)?;
     let up = PointerKind::Scroll(Point::new(0.0, -1000.0)?);
-    let lanes = s.ui.bounds(&s.grid(View::Lanes)?)?.ok_or("lanes")?;
+    let lanes = s.bounds(&s.grid(View::Lanes)?)?;
     s.pointer(Point::new(lanes.x() + GUTTER * 0.5, lanes.y() + 12.)?, up)?;
     s.driver().settle()?;
     assert!(s.driver().quiet_for(Duration::from_secs(1))?.is_idle());
@@ -1068,9 +1059,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     assert_eq!(s.app.tempo.get()?, 121);
     let changed = s.position()?;
     assert!(changed >= before && changed - before < 400.0);
-    for _ in 0..50 {
-        s.frame()?;
-    }
+    s.frames(50)?;
     assert!((s.position()? - changed - 1936.0).abs() < 0.01);
 
     // Scrolling by hand lets go of the head, which plays on.
@@ -1083,9 +1072,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     assert!(s.position()? > position);
     // A step follows it again.
     s.press_button("step-back")?;
-    for _ in 0..100 {
-        s.frame()?;
-    }
+    s.frames(100)?;
     let head = s.playhead(View::Lanes)?.ok_or("no playhead")?;
     assert!((f64::from(head) - lead).abs() < 0.1, "{head}");
 
@@ -1097,9 +1084,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     let axis = s.axis()?;
     s.frame()?;
     assert_eq!(s.axis()?, axis);
-    for _ in 0..100 {
-        s.frame()?;
-    }
+    s.frames(100)?;
     let head = s.playhead(View::Lanes)?.ok_or("no playhead")?;
     assert!((f64::from(head) - lead).abs() < 0.1, "{head}");
     let (before, position) = (s.axis()?.start(), s.position()?);
@@ -1118,14 +1103,10 @@ fn playback(s: &mut Session<'_>) -> Outcome {
         .timeline
         .scroll_to(s.ui.now(), s.position()? - 1500.0 / scale)?;
     let axis = s.axis()?;
-    for _ in 0..50 {
-        s.frame()?;
-    }
+    s.frames(50)?;
     assert_eq!(s.axis()?, axis);
     s.press_button("step-back")?;
-    for _ in 0..100 {
-        s.frame()?;
-    }
+    s.frames(100)?;
 
     // An interval is dragged over content that rests.
     let sheet = s.app.lanes.get()?.sheet;
@@ -1141,15 +1122,11 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     // Until it moves, the press lets the content go on below it.
     s.app.snap.set(Snap::Off)?;
     s.pointer(from, PRESS)?;
-    for _ in 0..10 {
-        s.frame()?;
-    }
+    s.frames(10)?;
     s.pointer(from.offset(5.0, 0.0)?, PointerKind::Move)?;
     let axis = s.axis()?;
     let position = s.position()?;
-    for _ in 0..10 {
-        s.frame()?;
-    }
+    s.frames(10)?;
     assert_eq!(s.axis()?, axis);
     assert!(s.position()? > position);
     // Moved on while the playhead passes, by two bars exactly.
@@ -1169,9 +1146,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
 
     // A wider window while following: the head glides on from where it is.
     s.press_button("step-back")?;
-    for _ in 0..100 {
-        s.frame()?;
-    }
+    s.frames(100)?;
     let before = s.playhead(View::Lanes)?.ok_or("no playhead")?;
     s.ui.set_viewport(Viewport::new(1400.0, 720.0, 1.0)?)?;
     s.frame()?;
@@ -1183,9 +1158,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     s.press_button("first")?;
     s.frame()?;
     s.press_button("last")?;
-    for _ in 0..100 {
-        s.frame()?;
-    }
+    s.frames(100)?;
     assert!(!s.app.timeline.playing.get()?);
     assert_eq!(s.position()?, (24 * BAR) as f64);
     assert!(s.playhead(View::Lanes)?.is_some());
@@ -1211,9 +1184,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
         .timeline
         .locate(s.ui.now(), (24 * BAR - BEAT) as f64)?;
     s.driver().key(KeyCode::Space)?;
-    for _ in 0..40 {
-        s.frame()?;
-    }
+    s.frames(40)?;
     assert_eq!(s.position()?, (24 * BAR) as f64);
     assert!(!s.app.timeline.playing.get()?, "stopped at the end");
     s.driver().advance(Duration::from_millis(500))?;
@@ -1227,7 +1198,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
 
     // The ruler moves the head to the pointer.
     s.press_button("first")?;
-    let [x, y, _, h] = s.ui.bounds(&s.find("ruler")?)?.ok_or("ruler")?.values();
+    let [x, y, _, h] = s.bounds(&s.find("ruler")?)?.values();
     s.click(Point::new(x + GUTTER + 250.0, y + h - 16.0)?)?;
     assert_eq!(s.position()?, 2.5 * BAR as f64);
     s.check_valid("after playback")
@@ -1300,9 +1271,7 @@ fn light_and_depth(s: &mut Session<'_>) -> Outcome {
 
     // Paused and resumed half way: the light turns without a jump.
     s.app.timeline.pause(s.ui.now())?;
-    for _ in 0..8 {
-        s.frame()?;
-    }
+    s.frames(8)?;
     let half = lit(s, 1, 2)?.ok_or("still lit")?;
     assert!(half < 0.75 * now, "{half}");
     s.app.timeline.play(s.ui.now(), rate(120))?;
@@ -1483,7 +1452,7 @@ fn notes_at_hand(s: &mut Session<'_>) -> Outcome {
     // It stands beside the note, not beside the whole view.
     let grid = s.grid(View::Pitches)?;
     let panel = s.ui.find_descendant(&grid, "help")?.ok_or("help")?;
-    let [px, py, pw, ph] = s.ui.bounds(&panel)?.ok_or("help")?.values();
+    let [px, py, pw, ph] = s.bounds(&panel)?.values();
     let apart = |from: f32, long: f32, of: f32, tall: f32| (of - from - long).max(from - of - tall);
     let gap = apart(px, pw, boxed.x(), boxed.width()).max(apart(py, ph, boxed.y(), 14.0));
     assert!((0.0..20.0).contains(&gap), "{gap}");
@@ -1524,10 +1493,10 @@ fn notes_at_hand(s: &mut Session<'_>) -> Outcome {
     // move the panel must already be centered on the remaining portion.
     let lanes = s.grid(View::Lanes)?;
     let tip = s.ui.find_descendant(&lanes, "help")?.ok_or("lane help")?;
-    let width = s.ui.bounds(&lanes)?.ok_or("lane grid")?.width();
+    let width = s.bounds(&lanes)?.width();
     let right = s.lane(3, 10 * BAR)?.x() + 70.0;
     s.resize(right, 720.0)?;
-    let panel = s.ui.bounds(&tip)?.ok_or("resized help")?;
+    let panel = s.bounds(&tip)?;
     let center = (s.lane(3, 8 * BAR)?.x() + right) / 2.0;
     assert!((panel.x() + panel.width() / 2.0 - center).abs() < 0.5);
     s.resize(width, 720.0)?;
@@ -1538,7 +1507,7 @@ fn notes_at_hand(s: &mut Session<'_>) -> Outcome {
     let level = |s: &Session<'_>, index: usize| -> Outcome<u8> {
         Ok(s.app.pitches.get()?.sheet.intervals[index].level)
     };
-    let [x, y, _, h] = s.ui.bounds(&s.find("levels")?)?.ok_or("levels")?.values();
+    let [x, y, _, h] = s.bounds(&s.find("levels")?)?.values();
     let tall = h - 14.0;
     let head = Point::new(x + GUTTER + 2.0, y + 7.0 + tall * (1.0 - 112.0 / 127.0))?;
     let up = |by: f32| head.offset(0.0, -tall * by);
@@ -1682,9 +1651,7 @@ fn following(s: &mut Session<'_>) -> Outcome {
         Ok(view.struck(0).map_or(0.0, |(_, shown)| shown))
     };
     let whole = faded(s)?;
-    for _ in 0..8 {
-        s.frame()?;
-    }
+    s.frames(8)?;
     assert!((0.1..0.7).contains(&(faded(s)? / whole)));
     s.press_button("play")?;
 
@@ -1752,7 +1719,7 @@ fn following(s: &mut Session<'_>) -> Outcome {
     // Its ruler moves the playhead of both.
     s.press_button("pause")?;
     let ruler = s.find("pattern-ruler")?;
-    let [_, y, _, h] = s.ui.bounds(&ruler)?.ok_or("ruler")?.values();
+    let [_, y, _, h] = s.bounds(&ruler)?.values();
     let at = s.at(View::Pitches, BAR, 0.0)?;
     s.click(Point::new(at.x(), y + h - 16.0)?)?;
     assert!((s.position()? - (7 * BAR) as f64).abs() < 1.0);
@@ -1795,10 +1762,7 @@ fn following(s: &mut Session<'_>) -> Outcome {
     s.frame()?;
     assert_eq!(s.app.open.get()?, IntervalId(5), "and then it goes on");
     // Nor is one on its ruler, or dragging the view or a bar of it.
-    let [x, y, w, h] =
-        s.ui.bounds(&s.grid(View::Pitches)?)?
-            .ok_or("bounds")?
-            .values();
+    let [x, y, w, h] = s.bounds(&s.grid(View::Pitches)?)?.values();
     let middle = PointerButton::Middle;
     let drags = [
         (Point::new(x + 400.0, y + 40.0)?, middle),

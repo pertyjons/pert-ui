@@ -13,7 +13,7 @@ and restored.
 
 ## How it works
 
-Everything is in [main.rs](src/main.rs). Commands reach the engine through a
+Everything is in [lib.rs](src/lib.rs). Commands reach the engine through a
 bounded queue that never blocks the UI, levels come back through a
 `series_bridge`, and a full or stopped engine faults the parameter, which
 keeps its outcome. The engine is an ordinary thread and makes no real-time

@@ -387,7 +387,7 @@ impl Editor {
         Ok(Container::new(row.key("row")).background_role(ColorRole::Surface))
     }
 
-    fn pattern_view(self: &Rc<Self>, _ui: &Runtime) -> Result<Column> {
+    fn pattern_view(self: &Rc<Self>) -> Result<Column> {
         Ok(Column::new([
             self.pattern_bar()?.key("pattern-bar"),
             Ruler::new(self.pattern.clone(), &self.pitches, &self.selected_pitches)?
@@ -536,7 +536,7 @@ impl Editor {
         let views = SplitPane::new(
             SplitAxis::TopBottom,
             self.lane_panel(ui)?,
-            self.pattern_view(ui)?.key("pattern"),
+            self.pattern_view()?.key("pattern"),
         )
         .sizing(SplitSizing::ratio(0.4)?);
         let workspace = Column::new([
@@ -719,8 +719,8 @@ impl std::fmt::Debug for MountedIntervalEditor {
 /// Mounts the interval editor into `ui`.
 ///
 /// # Errors
-/// Returns a [`RuntimeError`] if registering icons, constructing signals or
-/// mounting the widget tree fails.
+/// Returns a [`RuntimeError`] if constructing signals or mounting the widget
+/// tree fails.
 pub fn mount(ui: &mut Runtime) -> Result<MountedIntervalEditor> {
     Ok(MountedIntervalEditor {
         _editor: build(ui)?,

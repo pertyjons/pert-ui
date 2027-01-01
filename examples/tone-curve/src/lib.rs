@@ -38,6 +38,21 @@ struct ToneCurve {
 }
 
 impl ToneCurve {
+    /// The closest point within reach of `local`, and where it is drawn.
+    fn point_near(&self, r: Rect, local: Point) -> Result<Option<(usize, Point)>, GeometryError> {
+        let mut hit = None;
+        let mut radius = 10.;
+        for (index, &point) in self.points.iter().enumerate() {
+            let at = screen(r, point)?;
+            let d = local.distance(at);
+            if d <= radius {
+                radius = d;
+                hit = Some((index, at));
+            }
+        }
+        Ok(hit)
+    }
+
     fn cancel(&mut self, cx: &EventContext) {
         if self.grab.take().is_some() {
             cx.release_pointer();
@@ -111,17 +126,7 @@ impl Component for ToneCurve {
         };
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) if self.grab.is_none() => {
-                let mut hit = None;
-                let mut radius = 10.;
-                for (index, &point) in self.points.iter().enumerate() {
-                    let at = screen(r, point)?;
-                    let d = local.distance(at);
-                    if d <= radius {
-                        radius = d;
-                        hit = Some((index, at, point));
-                    }
-                }
-                let Some((index, at, preview)) = hit else {
+                let Some((index, at)) = self.point_near(r, local)? else {
                     return Ok(InputOutcome::Ignored);
                 };
                 cx.request_focus();
@@ -130,7 +135,7 @@ impl Component for ToneCurve {
                     index,
                     tracker: DragTracker::new(event.position()),
                     offset: Point::new(at.x() - local.x(), at.y() - local.y())?,
-                    preview,
+                    preview: self.points[index],
                 });
                 cx.invalidate(Invalidation::Paint);
             }
@@ -282,6 +287,56 @@ pub fn mount(ui: &mut Runtime) -> Result<MountedToneCurve, RuntimeError> {
     })
 }
 
+/// Drags points without a window and checks the curve after each gesture.
+#[cfg(feature = "native")]
+fn session() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
+    ui.set_viewport(Viewport::new(496., 496., 1.)?)?;
+    let model = mount_inner(&mut ui)?;
+    ui.flush(Duration::ZERO)?;
+    let original = model.get()?;
+    let grab = Point::from_i16(252, 248);
+    let mut driver = Driver::new(&mut ui);
+    driver.click_at(grab)?;
+    assert_eq!(model.get()?, original);
+    let mut interrupted = driver.begin_drag(grab)?;
+    interrupted.move_to(Point::from_i16(302, 208))?;
+    let mut replacement = original;
+    replacement[1] = Point::new(0.25, 0.2)?;
+    model.set(replacement)?;
+    let runtime = interrupted.runtime_mut();
+    runtime.flush(runtime.now())?;
+    interrupted.release()?;
+    assert_eq!(model.get()?, replacement);
+    model.set(original)?;
+    driver.settle()?;
+    let mut cancelled = driver.begin_drag(grab)?;
+    cancelled.move_to(Point::from_i16(302, 208))?;
+    cancelled.cancel()?;
+    assert_eq!(model.get()?, original);
+    let mut drag = driver.begin_drag(grab)?;
+    drag.move_to(Point::from_i16(302, 208))?;
+    assert_eq!(model.get()?, original);
+    assert!(!drag.runtime_mut().paint()?.commands().is_empty());
+    drag.release()?;
+    let edited = model.get()?;
+    assert!(edited[2].distance(Point::new(0.625, 0.6)?) < 1e-6);
+    driver.drag(Point::from_i16(298, 208), Point::from_i16(450, 208))?;
+    assert!((0.739..0.741).contains(&model.get()?[2].x()));
+    driver.drag(Point::from_i16(344, 208), Point::from_i16(246, 250))?;
+    assert_eq!(model.get()?[2], original[2]);
+    driver.drag(Point::from_i16(48, 448), Point::from_i16(120, 400))?;
+    assert_eq!(model.get()?[0].x(), 0.);
+    assert!((model.get()?[0].y() - 0.12).abs() < 1e-6);
+    driver.drag(Point::from_i16(148, 384), Point::from_i16(0, 350))?;
+    assert!((0.009..0.011).contains(&model.get()?[1].x()));
+    println!("Tone curve session passed");
+    Ok(())
+}
+
 /// Runs the native CLI entry point (`--headless` or desktop window).
 ///
 /// # Errors
@@ -293,54 +348,11 @@ pub fn mount(ui: &mut Runtime) -> Result<MountedToneCurve, RuntimeError> {
 #[cfg(feature = "native")]
 pub fn run_cli() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--headless") {
-        let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
-            pert_ui::FontData::from_static(pert_ui_noto::SANS),
-            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(496., 496., 1.)?)?;
-        let model = mount_inner(&mut ui)?;
-        ui.flush(Duration::ZERO)?;
-        let original = model.get()?;
-        let grab = Point::from_i16(252, 248);
-        let mut driver = Driver::new(&mut ui);
-        driver.click_at(grab)?;
-        assert_eq!(model.get()?, original);
-        let mut interrupted = driver.begin_drag(grab)?;
-        interrupted.move_to(Point::from_i16(302, 208))?;
-        let mut replacement = original;
-        replacement[1] = Point::new(0.25, 0.2)?;
-        model.set(replacement)?;
-        let runtime = interrupted.runtime_mut();
-        runtime.flush(runtime.now())?;
-        interrupted.release()?;
-        assert_eq!(model.get()?, replacement);
-        model.set(original)?;
-        driver.settle()?;
-        let mut cancelled = driver.begin_drag(grab)?;
-        cancelled.move_to(Point::from_i16(302, 208))?;
-        cancelled.cancel()?;
-        assert_eq!(model.get()?, original);
-        let mut drag = driver.begin_drag(grab)?;
-        drag.move_to(Point::from_i16(302, 208))?;
-        assert_eq!(model.get()?, original);
-        assert!(!drag.runtime_mut().paint()?.commands().is_empty());
-        drag.release()?;
-        let edited = model.get()?;
-        assert!(edited[2].distance(Point::new(0.625, 0.6)?) < 1e-6);
-        driver.drag(Point::from_i16(298, 208), Point::from_i16(450, 208))?;
-        assert!((0.739..0.741).contains(&model.get()?[2].x()));
-        driver.drag(Point::from_i16(344, 208), Point::from_i16(246, 250))?;
-        assert_eq!(model.get()?[2], original[2]);
-        driver.drag(Point::from_i16(48, 448), Point::from_i16(120, 400))?;
-        assert_eq!(model.get()?[0].x(), 0.);
-        assert!((model.get()?[0].y() - 0.12).abs() < 1e-6);
-        driver.drag(Point::from_i16(148, 384), Point::from_i16(0, 350))?;
-        assert!((0.009..0.011).contains(&model.get()?[1].x()));
-        println!("Tone curve session passed");
+        session()
     } else {
         App::new("Tone curve", |ui| Ok(mount_inner(ui)?))
             .size(Size::from([640, 520]))?
             .run()?;
+        Ok(())
     }
-    Ok(())
 }

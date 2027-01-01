@@ -260,18 +260,24 @@ pub fn sample_line(index: u64) -> String {
 /// have continuation lines and garbage.
 pub const MALFORMED_EVERY: u64 = 997;
 
-/// Writes `lines` sample lines to `path`, every [`MALFORMED_EVERY`]th of them
-/// malformed.
+/// Line `index` of the sample log: a [`sample_line`], or a malformed one every
+/// [`MALFORMED_EVERY`] lines.
+#[cfg(any(feature = "native", target_arch = "wasm32"))]
+pub fn raw_line(index: u64) -> String {
+    if index % MALFORMED_EVERY == MALFORMED_EVERY - 1 {
+        "    at continuation of the previous line".to_owned()
+    } else {
+        sample_line(index)
+    }
+}
+
+/// Writes the first `lines` lines of the sample log to `path`.
 #[cfg(feature = "native")]
 pub fn generate(path: &std::path::Path, lines: u64) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
     for index in 0..lines {
-        if index % MALFORMED_EVERY == MALFORMED_EVERY - 1 {
-            writeln!(file, "    at continuation of the previous line")?;
-        } else {
-            writeln!(file, "{}", sample_line(index))?;
-        }
+        writeln!(file, "{}", raw_line(index))?;
     }
     file.flush()
 }

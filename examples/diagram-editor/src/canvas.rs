@@ -140,6 +140,15 @@ impl Canvas {
         Ok(Rect::new(origin.x(), origin.y(), w * scale, h * scale)?)
     }
 
+    /// What a new selection starts from: the current one when `additive`.
+    fn base_selection(&self, additive: bool) -> (BTreeSet<NodeId>, BTreeSet<EdgeId>) {
+        if additive {
+            (self.selected.clone(), self.edges.clone())
+        } else {
+            Default::default()
+        }
+    }
+
     fn select(&self, nodes: BTreeSet<NodeId>, edges: BTreeSet<EdgeId>) -> Result<(), RuntimeError> {
         self.editor.select(nodes, edges)
     }
@@ -297,21 +306,12 @@ impl Canvas {
             }
             Gesture::Band { from, to, additive } => {
                 let band = Rect::from_corners(from, to)?;
-                let mut nodes = if additive {
-                    self.selected.clone()
-                } else {
-                    BTreeSet::new()
-                };
+                let (mut nodes, edges) = self.base_selection(additive);
                 for node in &self.doc.nodes {
                     if band.contains_rect(node.rect()) {
                         nodes.insert(node.id);
                     }
                 }
-                let edges = if additive {
-                    self.edges.clone()
-                } else {
-                    BTreeSet::new()
-                };
                 self.select(nodes, edges)?;
                 cx.invalidate(Invalidation::Paint);
             }
@@ -323,14 +323,7 @@ impl Canvas {
                 }
                 cx.invalidate(Invalidation::Paint);
             }
-            Gesture::Pressed { at, node: None, .. }
-                if matches!(self.tool, Tool::Box | Tool::Ellipse) =>
-            {
-                let shape = if self.tool == Tool::Box {
-                    NodeShape::Box
-                } else {
-                    NodeShape::Ellipse
-                };
+            Gesture::Pressed { at, node: None, .. } if let Some(shape) = self.tool.shape() => {
                 let mut created = None;
                 self.editor.commit("Add node", |doc| {
                     let label = format!("Node {}", doc.nodes.len() + 1);
@@ -406,17 +399,8 @@ impl Canvas {
                 return Ok(InputOutcome::Handled);
             }
             if !self.selected.contains(&id) {
-                let mut nodes = if additive {
-                    self.selected.clone()
-                } else {
-                    BTreeSet::new()
-                };
+                let (mut nodes, edges) = self.base_selection(additive);
                 nodes.insert(id);
-                let edges = if additive {
-                    self.edges.clone()
-                } else {
-                    BTreeSet::new()
-                };
                 self.select(nodes, edges)?;
             } else if additive {
                 let mut nodes = self.selected.clone();
@@ -424,17 +408,8 @@ impl Canvas {
                 self.select(nodes, self.edges.clone())?;
             }
         } else if let Some(edge) = self.doc.edge_at(at, 5.0 / self.view.scale().get()) {
-            let mut edges = if additive {
-                self.edges.clone()
-            } else {
-                BTreeSet::new()
-            };
+            let (nodes, mut edges) = self.base_selection(additive);
             edges.insert(edge);
-            let nodes = if additive {
-                self.selected.clone()
-            } else {
-                BTreeSet::new()
-            };
             self.select(nodes, edges)?;
             return Ok(InputOutcome::Handled);
         }
@@ -491,7 +466,7 @@ impl Canvas {
                 if cx.modifiers().alt
                     && let Some(node) = self.single_node()
                 {
-                    let center = node.rect().center().offset(next.0, next.1)?;
+                    let center = node.center().offset(next.0, next.1)?;
                     let tolerance = Length::new(5.0 / self.view.scale().get())?;
                     guides = SnapGuides::nearest(
                         center,
@@ -499,7 +474,7 @@ impl Canvas {
                             .nodes
                             .iter()
                             .filter(|n| n.id != node.id)
-                            .map(|n| n.rect().center()),
+                            .map(Node::center),
                         tolerance,
                     );
                     let snapped = guides.apply(center);
@@ -617,6 +592,95 @@ impl Canvas {
         self.editor
             .commit("Nudge", |doc| doc.move_by(&ids, dx, dy))?;
         Ok(InputOutcome::Handled)
+    }
+
+    /// A dot grid every 20 diagram units, at least 8 pixels apart.
+    fn paint_grid(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let size = painter.size();
+        let mut spacing = 20.0 * self.view.scale().get();
+        while spacing < 8.0 {
+            spacing *= 2.0;
+        }
+        let dot = painter.color(ColorRole::Outline);
+        let offset = self.view.offset();
+        let mut x = offset.x().rem_euclid(spacing);
+        while x < size.width() {
+            let mut y = offset.y().rem_euclid(spacing);
+            while y < size.height() {
+                painter.fill_rect(Rect::new(x, y, 1.0, 1.0)?, dot);
+                y += spacing;
+            }
+            x += spacing;
+        }
+        Ok(())
+    }
+
+    /// The edges under the nodes, with an arrowhead at the target.
+    fn paint_edges(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let line = painter.color(ColorRole::OnSurface);
+        let selected = painter.color(ColorRole::Primary);
+        for edge in &self.doc.edges {
+            let (Some(a), Some(b)) = (self.doc.node(edge.from), self.doc.node(edge.to)) else {
+                continue;
+            };
+            let (ra, rb) = (
+                self.view_rect(self.shown_rect(a))?,
+                self.view_rect(self.shown_rect(b))?,
+            );
+            let start = boundary(a, ra, rb.center());
+            let end = boundary(b, rb, ra.center());
+            let chosen = self.edges.contains(&edge.id);
+            let color = if chosen { selected } else { line };
+            painter.stroke_polyline(
+                &[Point::new(start.0, start.1)?, Point::new(end.0, end.1)?],
+                StrokeStyle::new(Length::new(if chosen { 3.0 } else { 1.5 })?),
+                color,
+            )?;
+            let (dx, dy) = (end.0 - start.0, end.1 - start.1);
+            let length = dx.hypot(dy);
+            if length > 1.0 {
+                let (ux, uy) = (dx / length, dy / length);
+                let (bx, by) = (end.0 - ux * 10.0, end.1 - uy * 10.0);
+                painter.fill_triangle(
+                    [
+                        Point::new(end.0, end.1)?,
+                        Point::new(bx - uy * 5.0, by + ux * 5.0)?,
+                        Point::new(bx + uy * 5.0, by - ux * 5.0)?,
+                    ],
+                    color,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The position and size of the node being moved or resized, beside it.
+    fn paint_measurements(&self, painter: &mut Painter, node: &Node) -> Result<(), DrawError> {
+        let size = painter.size();
+        let primary = painter.color(ColorRole::Primary);
+        let r = self.shown_rect(node);
+        let label = format!(
+            "X {:.0}   Y {:.0}    {:.0} × {:.0}",
+            r.x(),
+            r.y(),
+            r.width(),
+            r.height()
+        );
+        let text = painter.text(&label, None, TextStyle::Body)?;
+        let w = text.size().width() + 16.;
+        let h = text.size().height() + 8.;
+        let at = self.view_rect(r)?;
+        let x = at.x().clamp(0., (size.width() - w).max(0.));
+        let y = if at.y() >= h + 10. {
+            at.y() - h - 10.
+        } else {
+            at.y() + at.height() + 10.
+        };
+        let y = y.clamp(0., (size.height() - h).max(0.));
+        painter.fill_rect(Rect::new(x, y, w, h)?, primary);
+        let ink = painter.color(ColorRole::OnPrimary);
+        text.paint(painter, Point::new(x + 8., y + 4.)?, ink)?;
+        Ok(())
     }
 
     fn describe(&self) -> Vec<Element> {
@@ -1008,58 +1072,8 @@ impl Component for Canvas {
         let size = painter.size();
         let background = painter.color(ColorRole::Background);
         painter.fill_rect(Rect::from_size(size), background);
-        // A dot grid every 20 diagram units, at least 8 pixels apart.
-        let mut spacing = 20.0 * self.view.scale().get();
-        while spacing < 8.0 {
-            spacing *= 2.0;
-        }
-        let dot = painter.color(ColorRole::Outline);
-        let offset = self.view.offset();
-        let mut x = offset.x().rem_euclid(spacing);
-        while x < size.width() {
-            let mut y = offset.y().rem_euclid(spacing);
-            while y < size.height() {
-                painter.fill_rect(Rect::new(x, y, 1.0, 1.0)?, dot);
-                y += spacing;
-            }
-            x += spacing;
-        }
-        // Edges under the nodes, with an arrowhead at the target.
-        let line = painter.color(ColorRole::OnSurface);
-        let selected = painter.color(ColorRole::Primary);
-        for edge in &self.doc.edges {
-            let (Some(a), Some(b)) = (self.doc.node(edge.from), self.doc.node(edge.to)) else {
-                continue;
-            };
-            let (ra, rb) = (
-                self.view_rect(self.shown_rect(a))?,
-                self.view_rect(self.shown_rect(b))?,
-            );
-            let start = boundary(a, ra, rb.center());
-            let end = boundary(b, rb, ra.center());
-            let chosen = self.edges.contains(&edge.id);
-            let color = if chosen { selected } else { line };
-            painter.stroke_polyline(
-                &[Point::new(start.0, start.1)?, Point::new(end.0, end.1)?],
-                StrokeStyle::new(Length::new(if chosen { 3.0 } else { 1.5 })?),
-                color,
-            )?;
-            let (dx, dy) = (end.0 - start.0, end.1 - start.1);
-            let length = dx.hypot(dy);
-            if length > 1.0 {
-                let (ux, uy) = (dx / length, dy / length);
-                let (bx, by) = (end.0 - ux * 10.0, end.1 - uy * 10.0);
-                painter.fill_triangle(
-                    [
-                        Point::new(end.0, end.1)?,
-                        Point::new(bx - uy * 5.0, by + ux * 5.0)?,
-                        Point::new(bx + uy * 5.0, by - ux * 5.0)?,
-                    ],
-                    color,
-                )?;
-            }
-        }
-        Ok(())
+        self.paint_grid(painter)?;
+        self.paint_edges(painter)
     }
 
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
@@ -1097,28 +1111,7 @@ impl Component for Canvas {
             Gesture::Moving { .. } | Gesture::Resize { .. }
         ) && let Some(node) = self.single_node()
         {
-            let r = self.shown_rect(node);
-            let label = format!(
-                "X {:.0}   Y {:.0}    {:.0} × {:.0}",
-                r.x(),
-                r.y(),
-                r.width(),
-                r.height()
-            );
-            let text = painter.text(&label, None, TextStyle::Body)?;
-            let w = text.size().width() + 16.;
-            let h = text.size().height() + 8.;
-            let at = self.view_rect(r)?;
-            let x = at.x().clamp(0., (size.width() - w).max(0.));
-            let y = if at.y() >= h + 10. {
-                at.y() - h - 10.
-            } else {
-                at.y() + at.height() + 10.
-            };
-            let y = y.clamp(0., (size.height() - h).max(0.));
-            painter.fill_rect(Rect::new(x, y, w, h)?, primary);
-            let ink = painter.color(ColorRole::OnPrimary);
-            text.paint(painter, Point::new(x + 8., y + 4.)?, ink)?;
+            self.paint_measurements(painter, node)?;
         }
         match self.gesture {
             Gesture::Band { from, to, .. } => {
@@ -1128,9 +1121,8 @@ impl Component for Canvas {
             }
             Gesture::Connecting { from, to } => {
                 if let Some(node) = self.doc.node(from) {
-                    let (x, y) = node.center();
                     let path = PathBuilder::new()
-                        .move_to(self.view.apply(Point::new(x, y)?)?)
+                        .move_to(self.view.apply(node.center())?)
                         .line_to(self.view.apply(to)?)
                         .build()?;
                     painter.stroke_path(&path, StrokeStyle::new(Length::new(2.0)?), primary)?;

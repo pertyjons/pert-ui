@@ -112,7 +112,7 @@ editor can reuse the grid, geometry and timeline modules.
   refused, and names the revision it was made against.
 - [timebase.rs](src/timebase.rs) decides what a position means: bars, beats,
   snapping and the allowed steps for `AxisMapping::ticks_from`.
-- [main.rs](src/main.rs) connects them with menus, commands and a status line.
+- [lib.rs](src/lib.rs) connects them with menus, commands and a status line.
 - [session.rs](src/session.rs) drives the application without a window. Run
   `cargo run --locked -p pert-ui-example-interval-editor -- --headless`.
 

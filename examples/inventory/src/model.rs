@@ -346,8 +346,15 @@ impl Store {
         }
         Ok(())
     }
-    /// Undoes (or redoes) the last step; `false` when there is none.
-    pub fn step(&mut self, redo: bool) -> Result<bool, EditError> {
+    /// Undoes the last step; `false` when there is none.
+    pub fn undo(&mut self) -> Result<bool, EditError> {
+        self.step(false)
+    }
+    /// Redoes the last undone step; `false` when there is none.
+    pub fn redo(&mut self) -> Result<bool, EditError> {
+        self.step(true)
+    }
+    fn step(&mut self, redo: bool) -> Result<bool, EditError> {
         let stack = if redo { &mut self.redo } else { &mut self.undo };
         let Some(ops) = stack.pop() else {
             return Ok(false);

@@ -423,10 +423,7 @@ impl IntervalGrid {
         if self.bar_at(at)?.is_some() {
             return Ok(None);
         }
-        Ok(match self.geometry()?.hit(self.sheet(), at)? {
-            Hit::Interval { id, .. } => Some(id),
-            _ => None,
-        })
+        Ok(self.geometry()?.hit(self.sheet(), at)?.interval())
     }
     /// The part of an interval that help must not cover.
     fn help_anchor(&self, id: IntervalId) -> Result<Option<Rect>, RuntimeError> {
@@ -590,10 +587,7 @@ impl IntervalGrid {
         }
         let geometry = self.geometry()?;
         let hit = geometry.hit(self.sheet(), at)?;
-        let on = match hit {
-            Hit::Interval { id, .. } => Some(id),
-            _ => None,
-        };
+        let on = hit.interval();
         // Shift toggles with every press, so those never add up.
         if std::mem::replace(&mut self.clicked, on) != on || cx.modifiers().shift {
             self.clicks.reset();
@@ -628,17 +622,14 @@ impl IntervalGrid {
         }
         if let Hit::Interval { id, zone } = hit {
             let additive = cx.modifiers().shift;
-            let was_selected = selection.contains(&id);
-            let mut collapse = false;
+            // The press may start a group drag; decided at the release.
+            let collapse = !additive && selection.contains(&id);
             if additive {
                 if !selection.remove(&id) {
                     selection.insert(id);
                 }
-            } else if !was_selected {
+            } else if !collapse {
                 selection = Selection::from([id]);
-            } else {
-                // The press may start a group drag; decided at the release.
-                collapse = true;
             }
             if selection.contains(&id)
                 && let Some(pressed) = self.sheet().interval(id)
@@ -1023,37 +1014,31 @@ impl IntervalGrid {
                 Ok::<(), DrawError>(())
             })?;
         }
-        // The strip, the point where it is strongest and where it has gone.
+        // What is hidden, the left side of the strip, and where its color is
+        // strongest and where it has gone.
         let edges = [
+            (axis.start() * scale, x, x, x + EDGE),
             (
-                base,
-                axis.start() * scale,
-                (x, y, EDGE, height),
-                (x, y),
-                (x + EDGE, y),
-            ),
-            (
-                base,
                 (self.view.extent - axis.start()) * scale - f64::from(width),
-                (right - EDGE, y, EDGE, height),
-                (right, y),
-                (right - EDGE, y),
+                right - EDGE,
+                right,
+                right - EDGE,
             ),
         ];
-        for (color, hidden, (x, y, width, height), from, to) in edges {
+        for (hidden, left, from, to) in edges {
             let strength = (hidden / f64::from(EDGE)).clamp(0.0, 1.0) as f32;
             if strength == 0.0 {
                 continue;
             }
             let fade = Gradient::linear(
-                Point::new(from.0, from.1)?,
-                Point::new(to.0, to.1)?,
+                Point::new(from, y)?,
+                Point::new(to, y)?,
                 [
-                    (0.0, color.scale_alpha(0.8 * strength)?),
-                    (1.0, color.with_alpha(0.0)?),
+                    (0.0, base.scale_alpha(0.8 * strength)?),
+                    (1.0, base.with_alpha(0.0)?),
                 ],
             )?;
-            painter.fill_rect(Rect::new(x, y, width, height)?, fade);
+            painter.fill_rect(Rect::new(left, y, EDGE, height)?, fade);
         }
         Ok(())
     }

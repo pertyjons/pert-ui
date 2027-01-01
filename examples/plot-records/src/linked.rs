@@ -88,11 +88,28 @@ fn comparison(ui: &Runtime) -> Result<(Element, PlotLink), RuntimeError> {
     )
     .map_err(failure)?;
     let degrees = PlotAxis::linear(0., 12.)?;
-    let content=Column::new([
-        Label::new("Temperature (°C) by minute   ·   Click to compare, drag to pan, pinch or Ctrl/Cmd + wheel to zoom, Home to reset").key("instructions"),
-        framed("north","North",Plot::new(&time,degrees,[north.clone()]).map_err(failure)?.legend(true)),
-        framed("south","South",Plot::new(&time,PlotAxis::linear(-2.,10.)?,[south.clone()]).map_err(failure)?.legend(true)),
-        framed("both","Both sensors",Plot::new(&time,degrees,[north,south]).map_err(failure)?),
+    let instructions = "Temperature (°C) by minute   ·   Click to compare, drag to pan, pinch or Ctrl/Cmd + wheel to zoom, Home to reset";
+    let content = Column::new([
+        Label::new(instructions).key("instructions"),
+        framed(
+            "north",
+            "North",
+            Plot::new(&time, degrees, [north.clone()])
+                .map_err(failure)?
+                .legend(true),
+        ),
+        framed(
+            "south",
+            "South",
+            Plot::new(&time, PlotAxis::linear(-2., 10.)?, [south.clone()])
+                .map_err(failure)?
+                .legend(true),
+        ),
+        framed(
+            "both",
+            "Both sensors",
+            Plot::new(&time, degrees, [north, south]).map_err(failure)?,
+        ),
     ]);
     Ok((content.key("comparison"), time))
 }
@@ -211,10 +228,13 @@ fn frequency(ui: &Runtime) -> Result<(Element, PlotLink), RuntimeError> {
             .style(PlotStyle::default().role(ColorRole::Warning)),
     ];
     let plot = Plot::new(&link, PlotAxis::linear(-60., 10.)?, layers).map_err(failure)?;
-    Ok((Column::new([
-        Label::new("Frequency (Hz)   ·   Level (dB)   ·   Click a legend entry to hide or show its layer").key("help"),
+    let help =
+        "Frequency (Hz)   ·   Level (dB)   ·   Click a legend entry to hide or show its layer";
+    let content = Column::new([
+        Label::new(help).key("help"),
         framed("spectrum", "Frequency response", plot),
-    ]).key("frequency"),link))
+    ]);
+    Ok((content.key("frequency"), link))
 }
 
 #[derive(Clone, Copy)]
@@ -235,35 +255,42 @@ fn mount(ui: &mut Runtime, view: View) -> Result<(WidgetId, PlotLink), RuntimeEr
     )?;
     Ok((root, link))
 }
+
+/// Clicks, zooms and resets the plot `key` without a window.
+fn session(view: View, key: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui::testing::*;
+    let mut ui = crate::noto_runtime()?;
+    ui.set_viewport(Viewport::new(960., 820., 1.25)?)?;
+    let (root, link) = mount(&mut ui, view)?;
+    Driver::new(&mut ui).settle()?;
+
+    let chart = ui.find_descendant(&root, key)?.ok_or("Missing plot")?;
+    let bounds = ui.bounds(&chart)?.ok_or("Missing bounds")?;
+    assert!(bounds.height() > 160.);
+    let at = bounds.center();
+    assert!(!ui.paint()?.gradients().is_empty());
+    let mut driver = Driver::new(&mut ui);
+    driver.click_at(at)?;
+    assert!(link.cursor().get()?.is_some());
+    driver.pointer(at, PointerKind::Pinch(Magnification::new(2.)?))?;
+    assert_ne!(link.window().get()?, link.limits());
+    ui.paint()?;
+    Driver::new(&mut ui).key(KeyCode::Home)?;
+    assert_eq!(link.window().get()?, link.limits());
+    Ok(())
+}
+
 pub(super) fn run(view: View, headless: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (title, key) = match view {
         View::Comparison => ("Linked measurements", "north"),
         View::Frequency => ("Frequency response", "spectrum"),
     };
     if headless {
-        use pert_ui::testing::*;
-        let mut ui = crate::noto_runtime()?;
-        ui.set_viewport(Viewport::new(960., 820., 1.25)?)?;
-        let (root, link) = mount(&mut ui, view)?;
-        Driver::new(&mut ui).settle()?;
-
-        let chart = ui.find_descendant(&root, key)?.ok_or("Missing plot")?;
-        let bounds = ui.bounds(&chart)?.ok_or("Missing bounds")?;
-        assert!(bounds.height() > 160.);
-        let at = bounds.center();
-        assert!(!ui.paint()?.gradients().is_empty());
-        let mut driver = Driver::new(&mut ui);
-        driver.click_at(at)?;
-        assert!(link.cursor().get()?.is_some());
-        driver.pointer(at, PointerKind::Pinch(Magnification::new(2.)?))?;
-        assert_ne!(link.window().get()?, link.limits());
-        ui.paint()?;
-        Driver::new(&mut ui).key(KeyCode::Home)?;
-        assert_eq!(link.window().get()?, link.limits());
+        session(view, key)
     } else {
         App::new(title, move |ui| Ok(mount(ui, view)?))
             .size(Size::from([960, 820]))?
             .run()?;
+        Ok(())
     }
-    Ok(())
 }

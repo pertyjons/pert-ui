@@ -6,12 +6,15 @@
 //!
 //! A timeline can be linked to a stretch of another one. It then has its own
 //! axis, counted from the start of that stretch, and the other's playhead.
-use crate::geometry::GUTTER;
+use crate::{
+    geometry::GUTTER,
+    model::{IntervalId, Snapshot, Target},
+};
 use pert_ui::{
     AxisMapping, GeometryError, MotionPreference, Orientation, ScrollbarGeometry, ScrollbarMetrics,
     Transition, component::*,
 };
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, collections::BTreeSet, rc::Rc, time::Duration};
 
 /// Where the playhead stays while the content scrolls below it, as a part of
 /// the view's width.
@@ -25,6 +28,7 @@ const FADE: Duration = Duration::from_millis(350);
 const NEAR_END: f64 = 0.9;
 /// The space after a fitted stretch, in pixels.
 const FITTED: f64 = 8.0;
+
 /// A vertical line, with a label on the ruler when it has one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -643,7 +647,7 @@ impl Timeline {
 /// Recompute on snapshot or selection changes, never per playback frame.
 #[derive(PartialEq)]
 struct Summary {
-    target: crate::model::Target,
+    target: Target,
     revision: u64,
     rows: usize,
     spans: Vec<(usize, i64, i64, bool)>,
@@ -763,8 +767,8 @@ impl Ruler {
 
     pub fn new(
         timeline: Timeline,
-        source: &Signal<crate::model::Snapshot>,
-        selected: &Signal<std::collections::BTreeSet<crate::model::IntervalId>>,
+        source: &Signal<Snapshot>,
+        selected: &Signal<BTreeSet<IntervalId>>,
     ) -> Result<Self, RuntimeError> {
         let summary = ReadSignal::combine((source, selected), |(doc, selection)| {
             let sheet = &doc.sheet;
@@ -824,6 +828,56 @@ impl Ruler {
             })?;
         }
         Ok(())
+    }
+    /// Grabs the part of the overview the views show, or brings it under the
+    /// pointer first.
+    fn press_overview(
+        &mut self,
+        cx: &mut EventContext,
+        at: Point,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let Some(view) = self.view else {
+            return Ok(InputOutcome::Ignored);
+        };
+        let Some(map) = Overview::new(view, self.width.get())? else {
+            return Ok(InputOutcome::Ignored);
+        };
+        if map.span >= view.extent {
+            return Ok(InputOutcome::Handled);
+        }
+        let tick = map.axis.value(f64::from(at.x() - GUTTER));
+        let inside = (map.start..=map.start + map.span).contains(&tick);
+        let grab = if inside {
+            tick - map.start
+        } else {
+            map.span / 2.
+        };
+        let state = self.timeline.state.get()?;
+        let anchor = view.anchor.unwrap_or(Anchor {
+            run: state.run,
+            seek: state.seek,
+        });
+        cx.request_focus();
+        cx.capture_pointer()?;
+        let hold = self.timeline.held.hold();
+        let result = if inside {
+            self.timeline.hold(cx.now(), view.axis)
+        } else {
+            self.timeline.scroll_to(cx.now(), tick - grab)
+        };
+        if let Err(error) = result {
+            cx.release_pointer();
+            return Err(error);
+        }
+        self.drag = Some(Drag::Overview {
+            grab,
+            before: view.axis,
+            fitted: state.fitted,
+            follow: anchor.run.map(|run| run.follow),
+            seek: anchor.seek,
+        });
+        self.hold = Some(hold);
+        Ok(InputOutcome::Handled)
     }
     fn locate(&self, cx: &EventContext, x: f32) -> Result<(), RuntimeError> {
         // Against the marks that are shown.
@@ -895,47 +949,7 @@ impl Component for Ruler {
             (PointerKind::Press(PointerButton::Primary), None)
                 if at.x() >= GUTTER && at.y() < MAP_HEIGHT =>
             {
-                let Some(view) = self.view else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                let Some(map) = Overview::new(view, self.width.get())? else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                if map.span >= view.extent {
-                    return Ok(InputOutcome::Handled);
-                }
-                let tick = map.axis.value(f64::from(at.x() - GUTTER));
-                let inside = (map.start..=map.start + map.span).contains(&tick);
-                let grab = if inside {
-                    tick - map.start
-                } else {
-                    map.span / 2.
-                };
-                let state = self.timeline.state.get()?;
-                let anchor = view.anchor.unwrap_or(Anchor {
-                    run: state.run,
-                    seek: state.seek,
-                });
-                cx.request_focus();
-                cx.capture_pointer()?;
-                let hold = self.timeline.held.hold();
-                let result = if inside {
-                    self.timeline.hold(cx.now(), view.axis)
-                } else {
-                    self.timeline.scroll_to(cx.now(), tick - grab)
-                };
-                if let Err(error) = result {
-                    cx.release_pointer();
-                    return Err(error);
-                }
-                self.drag = Some(Drag::Overview {
-                    grab,
-                    before: view.axis,
-                    fitted: state.fitted,
-                    follow: anchor.run.map(|run| run.follow),
-                    seek: anchor.seek,
-                });
-                self.hold = Some(hold);
+                return self.press_overview(cx, at);
             }
             (PointerKind::Move, Some(Drag::Overview { grab, .. })) if !event.is_refresh() => {
                 if let Some(view) = self.view

@@ -10,7 +10,7 @@ mod properties;
 mod session;
 
 use pert_ui::{ApplicationError, FontSource, Runtime, RuntimeError};
-use std::{path::PathBuf, rc::Rc};
+use std::{io, path::PathBuf, rc::Rc};
 
 /// Mounted diagram editor state kept alive for the lifetime of a host runtime.
 pub struct MountedDiagramEditor {
@@ -40,11 +40,21 @@ pub fn mount(
     let dir = if cfg!(target_arch = "wasm32") {
         PathBuf::from("/workspace")
     } else {
-        std::env::temp_dir().join("pert-ui-diagram-editor")
+        default_folder()
     };
-    let mounted = app::build_with_fonts(ui, dir, export_fonts)
-        .map_err(|error| ApplicationError::new(std::io::Error::other(error.to_string())))?;
+    let mounted = app::build_with_fonts(ui, dir, export_fonts).map_err(build_failed)?;
     Ok(MountedDiagramEditor { _app: mounted })
+}
+
+/// Where diagrams are kept unless `--dir` names another folder.
+fn default_folder() -> PathBuf {
+    std::env::temp_dir().join("pert-ui-diagram-editor")
+}
+
+/// A build failure as the runtime reports it: the boxed error is not `Send`,
+/// so only its message is carried.
+fn build_failed(error: Box<dyn std::error::Error>) -> ApplicationError {
+    ApplicationError::new(io::Error::other(error.to_string()))
 }
 
 #[cfg(feature = "native")]
@@ -52,10 +62,7 @@ fn folder() -> PathBuf {
     std::env::args()
         .skip_while(|argument| argument != "--dir")
         .nth(1)
-        .map_or_else(
-            || std::env::temp_dir().join("pert-ui-diagram-editor"),
-            PathBuf::from,
-        )
+        .map_or_else(default_folder, PathBuf::from)
 }
 
 #[cfg(feature = "native")]
@@ -65,9 +72,7 @@ fn application(
     use pert_ui::prelude::*;
     std::fs::create_dir_all(&dir)?;
     Ok(App::new("Diagram editor", move |ui| {
-        Ok(app::build(ui, dir.clone()).map_err(|error| {
-            pert_ui::ApplicationError::new(std::io::Error::other(error.to_string()))
-        })?)
+        Ok(app::build(ui, dir.clone()).map_err(build_failed)?)
     })
     .size(Size::from([1200, 800]))?
     .on_error(|_, diagram, error| {

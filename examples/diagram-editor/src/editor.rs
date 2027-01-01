@@ -23,6 +23,17 @@ pub enum Tool {
     Connect,
 }
 
+impl Tool {
+    /// The shape this tool adds where the empty canvas is clicked.
+    pub fn shape(self) -> Option<NodeShape> {
+        match self {
+            Self::Box => Some(NodeShape::Box),
+            Self::Ellipse => Some(NodeShape::Ellipse),
+            Self::Select | Self::Connect => None,
+        }
+    }
+}
+
 /// What the inspector shows. Its structure depends only on this: another
 /// node is a new description under another key, so a draft typed for one
 /// node can never be saved to another, while a change of values never
@@ -130,7 +141,7 @@ impl Editor {
             form.field("width")?,
             form.field("height")?,
         );
-        let editor = Rc::new(Self {
+        Ok(Rc::new(Self {
             doc: ui.signal(doc.clone()),
             nodes: ListSelection::new(ui, SelectionMode::Multiple),
             edges: ui.signal(BTreeSet::new()),
@@ -157,8 +168,7 @@ impl Editor {
             history: RefCell::default(),
             saved: RefCell::new(doc),
             incarnation: ui.signal(0),
-        });
-        Ok(editor)
+        }))
     }
 
     pub fn diagram(&self) -> Result<Rc<Diagram>, RuntimeError> {
@@ -182,17 +192,17 @@ impl Editor {
     }
 
     /// Applies one undoable change. A change that changes nothing records
-    /// nothing; returns whether it changed the document.
+    /// nothing.
     pub fn commit(
         &self,
         label: &str,
         change: impl FnOnce(&mut Diagram),
-    ) -> Result<bool, RuntimeError> {
+    ) -> Result<(), RuntimeError> {
         let before = self.doc.get()?;
         let mut after = (*before).clone();
         change(&mut after);
         if after == *before {
-            return Ok(false);
+            return Ok(());
         }
         {
             let mut history = self.history.borrow_mut();
@@ -203,8 +213,7 @@ impl Editor {
             history.redo.clear();
         }
         self.install(Rc::new(after))?;
-        self.status.set(label.to_owned())?;
-        Ok(true)
+        self.status.set(label.to_owned())
     }
 
     fn install(&self, doc: Rc<Diagram>) -> Result<(), RuntimeError> {
@@ -288,8 +297,7 @@ impl Editor {
             if let Some(node) = doc.node_mut(id) {
                 change(node);
             }
-        })?;
-        Ok(())
+        })
     }
 
     pub fn undo(&self) -> Result<(), RuntimeError> {
@@ -351,8 +359,7 @@ impl Editor {
         if nodes.is_empty() && edges.is_empty() {
             return Ok(());
         }
-        self.commit("Delete", |doc| doc.remove(&nodes, &edges))?;
-        Ok(())
+        self.commit("Delete", |doc| doc.remove(&nodes, &edges))
     }
 
     pub fn select_all(&self) -> Result<(), RuntimeError> {
@@ -365,19 +372,20 @@ impl Editor {
         let mut created = Vec::new();
         self.commit("Duplicate", |doc| {
             for id in &selected {
-                if let Some(node) = doc.node(*id).cloned() {
-                    let Some(copy) =
-                        doc.add_node(node.shape, node.x + 20.0, node.y + 20.0, &node.label)
-                    else {
-                        break;
-                    };
-                    if let Some(new) = doc.node_mut(copy) {
-                        new.width = node.width;
-                        new.height = node.height;
-                        new.fill = node.fill;
-                    }
-                    created.push(copy);
+                let Some(node) = doc.node(*id).cloned() else {
+                    continue;
+                };
+                let Some(copy) =
+                    doc.add_node(node.shape, node.x + 20.0, node.y + 20.0, &node.label)
+                else {
+                    break;
+                };
+                if let Some(new) = doc.node_mut(copy) {
+                    new.width = node.width;
+                    new.height = node.height;
+                    new.fill = node.fill;
                 }
+                created.push(copy);
             }
         })?;
         self.select(created, [])
@@ -412,14 +420,12 @@ impl Editor {
                     LeadingEdge::Top => node.y = anchor,
                 }
             }
-        })?;
-        Ok(())
+        })
     }
 
     pub fn bring_to_front(&self) -> Result<(), RuntimeError> {
         let selected = self.selected_nodes()?;
-        self.commit("Bring to front", |doc| doc.bring_to_front(&selected))?;
-        Ok(())
+        self.commit("Bring to front", |doc| doc.bring_to_front(&selected))
     }
 
     /// Zooms by `factor` around a point in the canvas's local pixels.

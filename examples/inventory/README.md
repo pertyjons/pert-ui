@@ -25,7 +25,8 @@ On macOS use Command in place of Ctrl.
 
 ## How it works
 
-- [main.rs](src/main.rs) lists what the example shows and starts the window.
+- [lib.rs](src/lib.rs) mounts the table and starts the window or the
+  session without one.
 - [model.rs](src/model.rs) is the application-owned store, which checks a
   group of edits before any of it applies, with undo and redo.
 - [app.rs](src/app.rs) builds the table with one editor per column, the

@@ -78,11 +78,11 @@ impl Levels {
     }
     /// A note's level with a drag in progress.
     fn presented(&self, note: &Interval) -> u8 {
-        let drag = self.drag.iter();
-        let mut changes = drag.flat_map(|drag| drag.members.iter().map(|member| (member, drag.by)));
-        changes
-            .find(|((id, _), _)| *id == note.id)
-            .map_or(note.level, |((_, from), by)| moved(*from, by))
+        let Some(drag) = &self.drag else {
+            return note.level;
+        };
+        let member = drag.members.iter().find(|(id, _)| *id == note.id);
+        member.map_or(note.level, |(_, from)| moved(*from, drag.by))
     }
     /// The nearest stem; of several on one place a selected one, and then the
     /// one whose head is nearest.
@@ -111,11 +111,11 @@ impl Levels {
         };
         cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
-        let levels = drag.members.iter();
-        let levels: Vec<_> = levels
-            .filter(|(_, from)| moved(*from, drag.by) != *from)
-            .map(|(id, from)| (*id, moved(*from, drag.by)))
-            .collect();
+        let changed = |&(id, from)| {
+            let to = moved(from, drag.by);
+            (to != from).then_some((id, to))
+        };
+        let levels: Vec<_> = drag.members.iter().filter_map(changed).collect();
         if levels.is_empty() || drag.revision != self.shown.revision {
             return Ok(());
         }
