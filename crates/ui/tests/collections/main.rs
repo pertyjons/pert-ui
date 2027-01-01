@@ -17,6 +17,7 @@ mod controlled_rows;
 mod display_rows;
 mod file_browser;
 mod filter_hidden_active;
+mod find_by_typing;
 mod gesture_permissions;
 mod history_navigator;
 mod inline_text_rows;

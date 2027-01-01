@@ -72,6 +72,13 @@ controls, and the dividers of a split, a tool window and a property grid,
 which move 8 logical pixels by an arrow, 1 with Shift and 32 by PageUp or
 PageDown.
 
+A list or tree with `find_by_typing` moves to the next row whose text starts with
+what is typed while it has focus. A character within a second of the one before
+extends the search, and Space belongs to it while it runs. The list handles that
+Space, so it neither selects nor reaches a command. Letters are only text to the
+list: a command bound to one without modifiers gets its key first, and that key
+then types nothing.
+
 ## Commands and modal admission
 
 Commands have application, window or view scopes. Physical key identities and

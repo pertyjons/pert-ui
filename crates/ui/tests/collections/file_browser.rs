@@ -2426,3 +2426,43 @@ fn a_browser_shows_hidden_entries_until_the_application_leaves_them_out() {
     assert_eq!(expanded(&stage), Some(false));
     assert_eq!(stage.folders(), ["/r", "/r/.git", "/r/src"]);
 }
+
+#[test]
+fn typing_finds_an_entry_and_a_folder_by_the_start_of_its_name() {
+    let mut stage = stage(SelectionMode::Single);
+    let entries = widget(&stage.ui, &stage.browser, "entries");
+    stage.ui.focus(&entries).unwrap();
+    stage.ui.text_input("l").unwrap();
+    let active = |stage: &Stage| stage.controller.selection().active().get().unwrap();
+    assert_eq!(active(&stage), None, "the loading row is no entry");
+    stage.answer(
+        "/r",
+        vec![dir("/r/New folder"), dir("/r/src"), file("/r/README.md")],
+    );
+    let path = |stage: &Stage| stage.controller.selected_paths().unwrap();
+    for character in ["r", "e"] {
+        stage.ui.text_input(character).unwrap();
+    }
+    assert_eq!(path(&stage), [PathBuf::from("/r/README.md")]);
+    stage
+        .ui
+        .flush(stage.ui.now() + Duration::from_secs(2))
+        .unwrap();
+    for character in ["n", "e", "w"] {
+        stage.ui.text_input(character).unwrap();
+    }
+    press(&mut stage.ui, KeyCode::Space);
+    stage.ui.text_input("f").unwrap();
+    assert_eq!(path(&stage), [PathBuf::from("/r/New folder")]);
+    // The tree finds the folders it shows.
+    let folders = widget(&stage.ui, &stage.browser, "folders");
+    stage.ui.focus(&folders).unwrap();
+    press(&mut stage.ui, KeyCode::ArrowRight);
+    stage.ui.text_input("s").unwrap();
+    press(&mut stage.ui, KeyCode::Enter);
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.controller.current().get().unwrap(),
+        PathBuf::from("/r/src")
+    );
+}

@@ -423,6 +423,7 @@ impl VirtualList {
         position: Point,
         point: Point,
     ) -> Result<InputOutcome, RuntimeError> {
+        self.find.end();
         let item = self.item_at(point);
         let key = item
             .filter(|_| self.is_reorderable())
@@ -707,6 +708,7 @@ impl Component for VirtualList {
             || self.reorder.is_some() != next.reorder.is_some();
         self.row_press = next.row_press;
         self.on_text = next.on_text;
+        self.find.offered = next.find.offered;
         self.reorder = next.reorder;
         self.placer = next.placer;
         self.drag_operations = next.drag_operations;
@@ -758,6 +760,10 @@ impl Component for VirtualList {
             self.controller = Some(controller);
         }
         self.read_selection(cx, &items, replaced, follows)?;
+        // A source that still has the active row is the same rows, updated.
+        if !self.focused || (replaced && self.active_index.is_none()) {
+            self.find.end();
+        }
         self.read_reveal(cx, &items)?;
         // Resolve navigation against the prior viewport before following.
         // Compute the range here because navigation can invalidate the window
@@ -988,7 +994,7 @@ impl Component for VirtualList {
     fn text_input(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
         match &mut self.on_text {
             Some(handler) => handler(cx, text),
-            None => Ok(()),
+            None => self.find_typed(cx, text),
         }
     }
 
@@ -1011,7 +1017,23 @@ impl Component for VirtualList {
             return Ok(InputOutcome::Handled);
         }
         if self.selection.is_some() {
-            return self.selection_key(cx, event, keys, control);
+            if control == KeyCode::Space
+                && self.on_text.is_none()
+                && self.find.is_running(cx.now())
+                && plain_or_shift(keys.chord_modifiers(event))
+            {
+                // A handled key delivers no text, and one left to the
+                // application's commands might.
+                if event.transition == KeyTransition::Pressed {
+                    self.find_typed(cx, " ")?;
+                }
+                return Ok(InputOutcome::Handled);
+            }
+            let outcome = self.selection_key(cx, event, keys, control)?;
+            if outcome == InputOutcome::Handled {
+                self.find.end();
+            }
+            return Ok(outcome);
         }
         // Modified scrolling chords are left to command bindings.
         if cx.modifiers() != crate::Modifiers::default() {

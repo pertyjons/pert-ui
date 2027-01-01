@@ -88,7 +88,9 @@ by an accepted session only if it changed there, and holds for every context.
   case, and wraps around. More text within one second extends the search. The
   same letter repeated steps through the rows that start with it.
 - It moves as an arrow key does, with the same selection and scrolling. Another
-  navigation key, a new source or lost focus ends the search.
+  navigation key, a pressed row, lost focus or a new source without the active
+  row ends the search. A source that still has that row does not, or a list that
+  updates often could not be searched.
 - Space toggles the active row today, and a handled key delivers no text. While
   a search is running, Space must belong to it, so that `New folder` can be found.
 - Backspace still opens the parent folder.
@@ -135,7 +137,7 @@ before merging.
    works.
 2. **Hidden files.** Done in 0.4.7. The flag, `list_directory`, the controller, tree, dialog
    request and memory version 3.
-3. **Find by typing.** `VirtualList` and `Tree`, then the browser.
+3. **Find by typing.** Done in 0.4.8. `VirtualList` and `Tree`, then the browser.
 4. **Type a path.** First the request and answer rules in the controller, tested
    without a field. Then the field and its suggestions. Reuse `option_list` or
    the quick pick's list; if neither fits without a focus of its own, stop and

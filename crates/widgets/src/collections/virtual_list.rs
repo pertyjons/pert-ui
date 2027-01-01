@@ -3,6 +3,7 @@
 mod behavior;
 mod controller;
 mod drop;
+mod find;
 mod row_height;
 
 use crate::{
@@ -24,6 +25,7 @@ use behavior::{Revealing, Unserved};
 pub use controller::{ListController, ListFollow, ListScroll};
 use controller::{Notice, ScrollState};
 pub use drop::{ListDropMark, ListDropPlacement, ListDropPoint};
+use find::Find;
 pub use row_height::RowHeight;
 use std::{
     cell::{Cell, Ref, RefCell},
@@ -224,6 +226,7 @@ impl Search {
 /// [`report_items`](Self::report_items) follow
 /// the new description, including their removal:
 /// [`on_row_press`](Self::on_row_press), [`on_activate`](Self::on_activate), [`on_text_input`](Self::on_text_input),
+/// [`find_by_typing`](Self::find_by_typing),
 /// [`on_selection_change`](Self::on_selection_change),
 /// [`reorderable`](Self::reorderable), [`placement`](Self::placement),
 /// [`reorder_permission`](Self::reorder_permission) and
@@ -276,6 +279,7 @@ pub struct VirtualList {
     /// The key of an item kept mounted outside the range ([`Self::keep_mounted`]).
     keep: Option<ReadSignal<Option<String>>>,
     on_text: Option<OnText>,
+    find: Find,
     snapshot: Option<ListSource>,
     /// Whether row construction completed for the retained source snapshot.
     rows_current: bool,
@@ -504,6 +508,7 @@ impl VirtualList {
             item_stops: true,
             keep: None,
             on_text: None,
+            find: Find::default(),
             snapshot: None,
             rows_current: false,
             report: None,
@@ -751,6 +756,63 @@ impl VirtualList {
         handler: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
         self.on_text = Some(Box::new(handler));
+        self
+    }
+
+    /// Whether typing finds a row: text typed while the list itself has focus
+    /// makes the next row whose [`ListItems::text`](crate::ListItems::text)
+    /// starts with it active, ignoring case, as an arrow key would. Off by
+    /// default; the last call wins, and describing the list again replaces it.
+    ///
+    /// The search goes on from the active row and continues from the first row
+    /// past the last. A character within a second of the one before extends
+    /// what is searched for, and the same character again and again steps
+    /// through the rows it starts. Another navigation key, a press on a row, lost
+    /// focus and a new source without the active row end the search. When no
+    /// row starts with the text, the active one stays.
+    ///
+    /// Space selects as usual until a search is running and is then part of it,
+    /// so that `new f` finds `New folder`. A command bound to a character without
+    /// modifiers still gets its key, which then types nothing.
+    ///
+    /// It needs a [`Self::selection`], and rows with text: a row whose source
+    /// offers none is never found. Each character asks the source for texts
+    /// until one matches, at worst every row's. An [`Self::on_text_input`]
+    /// handler takes the text instead.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// use pert_ui::Viewport;
+    /// use std::time::Duration;
+    /// struct Fruit;
+    /// impl ListItems for Fruit {
+    ///     fn len(&self) -> usize { 3 }
+    ///     fn key(&self, index: usize) -> Option<String> { self.text(index) }
+    ///     fn text(&self, index: usize) -> Option<String> {
+    ///         ["Apple", "Pear", "Plum"].get(index).map(|name| (*name).to_owned())
+    ///     }
+    ///     fn build(&self, index: usize) -> Option<RowItem> {
+    ///         Some(Label::new(self.text(index)?).into())
+    ///     }
+    /// }
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
+    /// ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
+    /// let selection = ListSelection::new(&ui, SelectionMode::Single);
+    /// let list = VirtualList::new(&ui.signal(ListSource::new(Fruit)), 24.0)?
+    ///     .selection(selection.clone())
+    ///     .find_by_typing(true);
+    /// let id = ui.mount_tree(list.key("fruit"))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// ui.focus(&id)?;
+    /// ui.text_input("p")?;
+    /// assert_eq!(selection.active().get()?.as_deref(), Some("Pear"));
+    /// ui.text_input("l")?;
+    /// assert_eq!(selection.active().get()?.as_deref(), Some("Plum"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn find_by_typing(mut self, find: bool) -> Self {
+        self.find.offered = find;
         self
     }
 

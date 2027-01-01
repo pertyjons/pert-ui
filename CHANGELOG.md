@@ -6,6 +6,13 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.8 (2027-01-01): Find a row by typing
+
+- `VirtualList::find_by_typing` and `Tree::find_by_typing` let the user type the
+  start of a row's text to move to it. Off by default.
+- `FileBrowser` and `FileDialog` use it for their entries and folders. Space
+  selects as before, except within a second of a typed character.
+
 ## 0.4.7 (2027-01-01): Hidden files in the file dialog
 
 - **Changed:** `FileDialog` leaves out the hidden files and folders that

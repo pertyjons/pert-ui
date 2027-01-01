@@ -80,8 +80,9 @@ use std::rc::Rc;
 ///
 /// The tree and the titles with the list (key `files`) sit in a
 /// [`SplitPane`] (key `panes`), which the user can resize and the workspace
-/// remembers. Backspace in the tree or the list
-/// opens the parent folder; the filter field keeps Backspace for editing. Rows are keyed by path through the controller, so the
+/// remembers. Typing in the tree or the list
+/// [finds a row](crate::VirtualList::find_by_typing) by the start of its name,
+/// and Backspace there opens the parent folder; the filter field keeps Backspace for editing. Rows are keyed by path through the controller, so the
 /// tree keeps expansion and selection, and the list its selection, when a
 /// listing changes. Inspection reports the browser as a
 /// [`SemanticRole::Group`] named "File browser", or by its element's label
@@ -232,6 +233,7 @@ impl FileBrowser {
         let activate = controller.hooks();
         let list = VirtualList::new(controller.entries(), row_height)?
             .selection(controller.selection())
+            .find_by_typing(true)
             .on_activate(move |cx, key| activate.activate(cx, key));
         let path = Element::new("path", PathBar::new(controller));
         let mut bar = vec![match &self.actions {
@@ -277,6 +279,7 @@ impl FileBrowser {
         let controller = &self.controller;
         let hooks = controller.hooks();
         let tree = Tree::new(controller.tree(), self.row_height)?
+            .find_by_typing(true)
             .on_activate(move |_, key| hooks.open_key(key));
         let name = controller.text(StringRole::FileBrowserFolders);
         let Some(offered) = &self.folder_filter else {

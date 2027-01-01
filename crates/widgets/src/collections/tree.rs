@@ -1167,6 +1167,14 @@ impl Tree {
         self.list = self.list.on_activate(activate);
         self
     }
+    /// Whether typing finds a shown node by the start of its
+    /// [`TreeItems::text`], as [`VirtualList::find_by_typing`] does for a
+    /// list's rows. Nodes under a collapsed one are not searched. Off by
+    /// default; the last call wins, and describing the tree again replaces it.
+    pub fn find_by_typing(mut self, find: bool) -> Self {
+        self.list = self.list.find_by_typing(find);
+        self
+    }
     // Left and Right on the active node, as `true` when the key had an effect.
     fn cross(&self, right: bool) -> Result<bool, RuntimeError> {
         let flat = self.state.flat();
@@ -1483,6 +1491,9 @@ impl Component for Tree {
                 return Ok(InputOutcome::Ignored);
             }
             let crossed = self.state.as_user(|_| self.cross(right))?;
+            if crossed {
+                self.list.end_find();
+            }
             return Ok(if crossed {
                 InputOutcome::Handled
             } else {
