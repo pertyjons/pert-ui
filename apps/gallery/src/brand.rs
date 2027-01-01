@@ -140,7 +140,7 @@ impl Component for BrandMark {
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
-        let rect = Rect::new(0.0, 0.0, size.width(), size.height())?;
+        let rect = Rect::from_size(size);
         let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
         if self.pressed || self.hovered {
             painter.fill_shape(rect, shape, painter.color(ColorRole::SurfaceHover))?;

@@ -4,31 +4,39 @@ fn parse(arguments: &[&str]) -> Result<Mode, String> {
     mode(arguments.iter().map(OsString::from))
 }
 
+fn gallery(page: Option<&str>, software: bool, fonts: FontChoice) -> NativeGallery {
+    NativeGallery {
+        page: page.map(str::to_owned),
+        software,
+        fonts,
+    }
+}
+
 #[test]
 fn each_mode_parses_and_none_opens_the_gallery() {
-    assert_eq!(parse(&[]), Ok(Mode::Gallery(FontChoice::System)));
+    let opens = |page, software, fonts| Ok(Mode::Gallery(gallery(page, software, fonts)));
+    assert_eq!(parse(&[]), opens(None, false, FontChoice::System));
     assert_eq!(
         parse(&["--fonts", "noto"]),
-        Ok(Mode::Gallery(FontChoice::Noto))
+        opens(None, false, FontChoice::Noto)
     );
     assert_eq!(
         parse(&["--cpu", "--fonts", "noto"]),
-        Ok(Mode::SoftwareGallery(FontChoice::Noto))
+        opens(None, true, FontChoice::Noto)
     );
     assert_eq!(
         parse(&["--page", "fonts-and-icons", "--fonts", "system"]),
-        Ok(Mode::Page(
-            "fonts-and-icons".to_owned(),
-            false,
-            FontChoice::System
-        ))
+        opens(Some("fonts-and-icons"), false, FontChoice::System)
     );
     assert_eq!(parse(&["--headless"]), Ok(Mode::Headless));
     assert_eq!(parse(&["--multi-window"]), Ok(Mode::MultiWindow));
     assert_eq!(parse(&["--live-benchmark"]), Ok(Mode::LiveBenchmark));
     assert_eq!(parse(&["--live-smoke"]), Ok(Mode::LiveSmoke));
     assert_eq!(parse(&["--zoom-benchmark"]), Ok(Mode::ZoomBenchmark));
-    assert_eq!(parse(&["--interaction-check"]), Ok(Mode::InteractionCheck));
+    assert_eq!(
+        parse(&["--interaction-check"]),
+        Ok(Mode::InteractionCheck { software: false })
+    );
     assert_eq!(
         parse(&["--workspace-check-save", "a.txt"]),
         Ok(Mode::WorkspaceSave("a.txt".into()))
@@ -44,13 +52,7 @@ fn each_mode_parses_and_none_opens_the_gallery() {
 #[cfg(feature = "mcp")]
 #[test]
 fn a_native_gallery_can_be_served_to_a_client() {
-    let served = |page: Option<&str>, software| {
-        Ok(Mode::Mcp {
-            page: page.map(str::to_owned),
-            software,
-            fonts: FontChoice::System,
-        })
-    };
+    let served = |page, software| Ok(Mode::Mcp(gallery(page, software, FontChoice::System)));
     assert_eq!(parse(&["--mcp"]), served(None, false));
     assert_eq!(
         parse(&["--page", "plot", "--mcp", "--cpu"]),
@@ -94,15 +96,15 @@ fn unknown_conflicting_and_incomplete_arguments_are_usage_errors() {
 fn cpu_selects_software_rendering_for_the_native_windows() {
     assert_eq!(
         parse(&["--cpu"]),
-        Ok(Mode::SoftwareGallery(FontChoice::System))
+        Ok(Mode::Gallery(gallery(None, true, FontChoice::System)))
     );
     assert_eq!(
         parse(&["--interaction-check", "--cpu"]),
-        Ok(Mode::SoftwareInteractionCheck)
+        Ok(Mode::InteractionCheck { software: true })
     );
     assert_eq!(
         parse(&["--cpu", "--interaction-check"]),
-        Ok(Mode::SoftwareInteractionCheck)
+        Ok(Mode::InteractionCheck { software: true })
     );
 }
 

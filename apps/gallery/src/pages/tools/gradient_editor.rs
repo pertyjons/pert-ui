@@ -4,7 +4,8 @@ use super::desk::{Edit, Follow, ThemeDesk, cell, groups};
 use super::paint_model::{
     FAMILIES, Place, Recipe, STATES, Shape, Target, color_of, quick_starts, solid_color,
 };
-use super::paint_widgets::{ColorBar, Face, PaintCanvas, Tile, ToneSlider};
+use super::paint_widgets::{ColorBar, PaintCanvas, ToneSlider};
+use super::tile::{Face, Tile};
 use crate::GalleryError;
 use crate::card::Beside;
 use crate::gallery::{label, panel};
@@ -135,8 +136,7 @@ impl Number {
     }
     fn write(self, shape: Shape, value: i64) -> Shape {
         let fraction = value as f32 / 100.;
-        let moved = |place: Place, axis: usize| {
-            let mut place = place;
+        let moved = |mut place: Place, axis: usize| {
             place.fraction[axis] = fraction;
             place
         };
@@ -153,32 +153,22 @@ impl Number {
                 _ => shape,
             };
         }
-        match (shape, self) {
-            (Shape::Linear { from, to }, Self::StartX) => Shape::Linear {
-                from: moved(from, 0),
-                to,
-            },
-            (Shape::Linear { from, to }, Self::StartY) => Shape::Linear {
-                from: moved(from, 1),
-                to,
-            },
-            (Shape::Linear { from, to }, Self::EndX) => Shape::Linear {
-                from,
-                to: moved(to, 0),
-            },
-            (Shape::Linear { from, to }, Self::EndY) => Shape::Linear {
-                from,
-                to: moved(to, 1),
-            },
-            (
-                Shape::Radial {
-                    center,
-                    radii,
-                    inner,
-                },
-                _,
-            ) => {
-                let (mut center, mut radii, mut inner) = (center, radii, inner);
+        match shape {
+            Shape::Linear { mut from, mut to } => {
+                match self {
+                    Self::StartX => from = moved(from, 0),
+                    Self::StartY => from = moved(from, 1),
+                    Self::EndX => to = moved(to, 0),
+                    Self::EndY => to = moved(to, 1),
+                    _ => {}
+                }
+                Shape::Linear { from, to }
+            }
+            Shape::Radial {
+                mut center,
+                mut radii,
+                mut inner,
+            } => {
                 match self {
                     Self::CenterX => center = moved(center, 0),
                     Self::CenterY => center = moved(center, 1),
@@ -193,7 +183,7 @@ impl Number {
                     inner,
                 }
             }
-            _ => shape,
+            Shape::Solid => shape,
         }
     }
 }
@@ -865,13 +855,22 @@ fn samples(ui: &Runtime) -> Result<Element, GalleryError> {
 }
 
 /// A number field of its own for each identity, or why there is none.
-fn made(
-    field: Result<InlineInteger, impl std::fmt::Display>,
-    identity: impl std::fmt::Debug,
+fn number_field(
+    value: &Signal<i64>,
+    (low, high): (i64, i64),
+    title: &str,
+    unit: &str,
+    identity: u64,
+    save: impl FnMut(&mut EventContext, i64) -> Result<(), RuntimeError> + 'static,
 ) -> Element {
-    let key = format!("field-{identity:?}");
-    match field {
-        Ok(field) => field.key(key),
+    let key = format!("field-{identity}");
+    match InlineInteger::new(value).range(low, high) {
+        Ok(field) => field
+            .label(title)
+            .unit(unit)
+            .stepper(true)
+            .on_save(save)
+            .key(key),
         Err(error) => label(&key, error.to_string()),
     }
 }
@@ -903,18 +902,11 @@ fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
         let (editor, value) = (editor.clone(), fields.tone_percent.clone());
         Dynamic::new(editor.0.chosen.clone(), move |_, chosen| {
             let editor = editor.clone();
-            let field = InlineInteger::new(&value).range(-100, 100);
-            let field = field.map(|field| {
-                field
-                    .label("Lightness")
-                    .unit("%")
-                    .stepper(true)
-                    .on_save(move |cx, value| {
-                        let step = editor.step("tone-number");
-                        editor.set_tone(cx, step, value as f32 / 100.)
-                    })
-            });
-            made(field, *chosen)
+            let save = move |cx: &mut EventContext, value| {
+                let step = editor.step("tone-number");
+                editor.set_tone(cx, step, value as f32 / 100.)
+            };
+            number_field(&value, (-100, 100), "Lightness", "%", *chosen, save)
         })
     };
     let role = {
@@ -947,18 +939,11 @@ fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
         let (editor, value) = (editor.clone(), fields.position.clone());
         Dynamic::new(editor.0.chosen.clone(), move |_, chosen| {
             let editor = editor.clone();
-            let field = InlineInteger::new(&value).range(0, 100);
-            let field = field.map(|field| {
-                field
-                    .label("Position")
-                    .unit("%")
-                    .stepper(true)
-                    .on_save(move |cx, value| {
-                        let step = editor.step("position");
-                        editor.move_stop(cx, step, value as f32 / 100.)
-                    })
-            });
-            made(field, *chosen)
+            let save = move |cx: &mut EventContext, value| {
+                let step = editor.step("position");
+                editor.move_stop(cx, step, value as f32 / 100.)
+            };
+            number_field(&value, (0, 100), "Position", "%", *chosen, save)
         })
     };
     let removable = editor.0.recipe.map(|recipe| recipe.stops.len() > 2)?;
@@ -1032,20 +1017,13 @@ fn fine_tuning(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
         let (edited, signal) = (editor.clone(), signal.clone());
         let field = Dynamic::new(&editor.0.ramp, move |_, ramp| {
             let edited = edited.clone();
-            let field = InlineInteger::new(&signal).range(low, high);
-            let field = field.map(|field| {
-                field
-                    .label(title)
-                    .unit(unit)
-                    .stepper(true)
-                    .on_save(move |cx, value| {
-                        let step = edited.step(key);
-                        edited.change(cx, step, |recipe| {
-                            recipe.shape = number.write(recipe.shape, value);
-                        })
-                    })
-            });
-            made(field, ramp)
+            let save = move |cx: &mut EventContext, value| {
+                let step = edited.step(key);
+                edited.change(cx, step, |recipe| {
+                    recipe.shape = number.write(recipe.shape, value);
+                })
+            };
+            number_field(&signal, (low, high), title, unit, *ramp, save)
         });
         numbers.push(when(
             &format!("{key}-field"),

@@ -27,7 +27,7 @@ struct Inner {
     /// Page keys registered since the last category, in order.
     pending: RefCell<Vec<String>>,
     /// Each category's first page, in category order.
-    first: RefCell<Vec<(String, String)>>,
+    first: RefCell<Vec<Place>>,
     /// The category shown.
     category: RefCell<String>,
     /// The page each category shows.
@@ -181,13 +181,11 @@ impl GalleryHistory {
         };
         let page = self.0.shown.borrow().get(&category).cloned();
         self.0.category.borrow_mut().clone_from(&category);
-        match page {
-            Some(page) => {
-                self.0.list.follow(&category, &page)?;
-                self.shown_hook(cx)
-            }
-            None => Ok(()),
-        }
+        let Some(page) = page else {
+            return Ok(());
+        };
+        self.0.list.follow(&category, &page)?;
+        self.shown_hook(cx)
     }
 
     /// Opens `entry`'s page in a window of its own, or brings it back from it.
@@ -346,7 +344,8 @@ impl GalleryHistory {
     ) -> Result<(), RuntimeError> {
         let (category, entry) = crate::catalogue::destination(page)
             .ok_or_else(|| ApplicationError::from("Unregistered gallery page".to_owned()))?;
-        self.show(ui, &(category.key.to_owned(), entry.key.to_owned()))?;
+        let place = (category.key.to_owned(), entry.key.to_owned());
+        self.show(ui, &place)?;
         if let Some(key) = part {
             let owner = self.page_view(ui, entry)?;
             let target = ui
@@ -359,7 +358,7 @@ impl GalleryHistory {
                 );
             }
         }
-        self.record(&(category.key.to_owned(), entry.key.to_owned()))
+        self.record(&place)
     }
 
     /// Opens a "Go to" destination and records it as a visit.

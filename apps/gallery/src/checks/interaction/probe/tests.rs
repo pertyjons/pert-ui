@@ -2,22 +2,14 @@ use super::*;
 
 #[test]
 fn hiding_the_window_reports_interruption_before_any_more_steps() {
-    let progress = Rc::new(RefCell::new(Progress {
-        steps: Vec::new(),
-        next: 0,
-        acted: None,
-        scene: None,
-        passed: Vec::new(),
-        failure: None,
-        suspect: None,
-    }));
+    let progress = Rc::new(RefCell::new(Progress::new(Vec::new())));
     let id = Rc::new(RefCell::new(None));
     let probe = Probe {
         progress: progress.clone(),
         painted: Rc::new(Cell::new(0)),
         beat: None,
         id: id.clone(),
-        notifier: Rc::new(RefCell::new(None)),
+        notifier: None,
         started: false,
         waiting_until: None,
     };

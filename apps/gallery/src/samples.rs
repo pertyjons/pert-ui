@@ -2,48 +2,6 @@
 use pert_ui::{Gradient, TextSource, component::*};
 use std::{cell::RefCell, time::Duration};
 
-/// Status text in body typography, drawn by the components below.
-#[derive(Default)]
-struct Text {
-    value: String,
-    prepared: RefCell<Option<TextLayout>>,
-}
-impl Text {
-    fn style(&self) -> TextStyle {
-        TextStyle::Body
-    }
-    fn measure(
-        &self,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-    ) -> Result<Size, RuntimeError> {
-        Ok(cx
-            .text(&self.value, available.width(), self.style())?
-            .size())
-    }
-    fn arrange(&self, cx: &ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        *self.prepared.borrow_mut() = Some(cx.measurement().text(
-            &self.value,
-            Some(size.width()),
-            self.style(),
-        )?);
-        Ok(())
-    }
-    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        if let Some(text) = self.prepared.borrow().as_ref() {
-            text.paint(painter, Point::ZERO, painter.color(ColorRole::OnSurface))?;
-        }
-        Ok(())
-    }
-    fn details(&self) -> ComponentDetails {
-        let mut details = ComponentDetails::default();
-        details
-            .properties
-            .insert("text".into(), InspectValue::Text(self.value.clone()));
-        details
-    }
-}
-
 pub(super) struct Pulse {
     running: ReadSignal<bool>,
     active: bool,
@@ -192,24 +150,28 @@ impl KeyPad {
         } else {
             0.
         };
-        let base = p.color(if down {
-            ColorRole::PrimaryContainer
+        let (shift, roles) = if down {
+            (
+                2.,
+                [
+                    ColorRole::PrimaryContainer,
+                    ColorRole::OnPrimaryContainer,
+                    ColorRole::Primary,
+                ],
+            )
         } else {
-            ColorRole::Surface
-        });
-        let ink = p.color(if down {
-            ColorRole::OnPrimaryContainer
-        } else {
-            ColorRole::OnSurface
-        });
+            (
+                0.,
+                [
+                    ColorRole::Surface,
+                    ColorRole::OnSurface,
+                    ColorRole::PanelBorder,
+                ],
+            )
+        };
+        let [base, ink, edge] = roles.map(|role| p.color(role));
         let shape = Shape::rounded(Length::from(5));
-        let shift = if down { 2. } else { 0. };
         let top = Rect::new(rect.x(), rect.y() + shift, rect.width(), rect.height() - 3.)?;
-        let edge = p.color(if down {
-            ColorRole::Primary
-        } else {
-            ColorRole::PanelBorder
-        });
         p.fill_shape(rect, shape, edge)?;
         let wash = Gradient::linear(
             Point::new(0., top.y())?,
@@ -458,7 +420,8 @@ pub(super) struct ReceiptReadout<R, S> {
     status: fn(&R) -> ReadSignal<S>,
     format: fn(&S) -> String,
     idle: TextSource,
-    text: Text,
+    text: String,
+    prepared: RefCell<Option<TextLayout>>,
 }
 impl<R, S> ReceiptReadout<R, S> {
     /// Shows `idle` until `source` holds a receipt, then its `status` binding
@@ -474,29 +437,41 @@ impl<R, S> ReceiptReadout<R, S> {
             status,
             format,
             idle: idle.into(),
-            text: Text::default(),
+            text: String::new(),
+            prepared: RefCell::default(),
         }
     }
 }
 impl<R: Clone + 'static, S: Clone + 'static> Component for ReceiptReadout<R, S> {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.text.value = match cx.read(&self.source)? {
+        self.text = match cx.read(&self.source)? {
             Some(receipt) => (self.format)(&cx.read(&(self.status)(&receipt))?),
             None => self.idle.read(cx)?.plain_text(),
         };
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        self.text.measure(cx, a)
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(cx.text(&self.text, space.width(), TextStyle::Body)?.size())
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        self.text.arrange(cx, s)
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let prepared = cx
+            .measurement()
+            .text(&self.text, Some(size.width()), TextStyle::Body)?;
+        *self.prepared.borrow_mut() = Some(prepared);
+        Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        self.text.paint(p)
+        if let Some(text) = self.prepared.borrow().as_ref() {
+            text.paint(p, Point::ZERO, p.color(ColorRole::OnSurface))?;
+        }
+        Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
-        self.text.details()
+        let mut details = ComponentDetails::default();
+        details
+            .properties
+            .insert("text".into(), InspectValue::Text(self.text.clone()));
+        details
     }
 }
 

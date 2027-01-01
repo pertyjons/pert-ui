@@ -887,7 +887,7 @@ pub(crate) fn fonts_and_icons(
             ),
         ));
     }
-    let inline_font = alternate.clone();
+    let saved_count = with_alt(TextSpan::new("24").color_role(ColorRole::Warning));
     let font_manager = fonts.clone();
     let reset_fonts = fonts.clone();
     let icon_manager = ui.icons();
@@ -1004,13 +1004,7 @@ pub(crate) fn fonts_and_icons(
                             .tinted_icon(Icon::Settings, TextColor::Role(ColorRole::Primary))
                             .gap()
                             .text("contains ")
-                            .span({
-                                let span = TextSpan::new("24").color_role(ColorRole::Warning);
-                                match inline_font {
-                                    Some(font) => span.font(font),
-                                    None => span,
-                                }
-                            })
+                            .span(saved_count)
                             .text(" saved items")
                             .gap()
                             .tinted_icon(Icon::Save, TextColor::Role(ColorRole::Success))

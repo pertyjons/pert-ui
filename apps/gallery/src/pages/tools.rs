@@ -5,6 +5,7 @@ pub(crate) mod gradient_editor;
 mod paint_model;
 mod paint_widgets;
 pub(crate) mod theme_studio;
+mod tile;
 
 use crate::gallery::{frame, intro, label, page, panel, section, setting_segments, stage};
 use desk::{Edit, Follow, Seeds, ThemeDesk};
@@ -242,6 +243,36 @@ fn capture_layout(
     }
 }
 
+/// Applies the document, unless it asks for windows that this host lacks.
+fn restore_layout(
+    ui: &mut Runtime,
+    editor: &Signal<TextDocument>,
+    status: &Signal<String>,
+    can_detach: bool,
+) -> Result<(), RuntimeError> {
+    let workspace = match crate::workspace::decode(&editor.get()?.to_string()) {
+        Ok((workspace, _)) => workspace,
+        Err(error) => return status.set(format!("Document rejected: {error}")),
+    };
+    if !can_detach && crate::workspace::needs_separate_windows(&workspace) {
+        return status.set(
+            "Document rejected: this layout needs separate windows. \
+             Open it in the desktop app."
+                .to_owned(),
+        );
+    }
+    match ui.restore_workspace(&workspace) {
+        Err(error) => status.set(format!("Restore failed: {error}")),
+        Ok(report) => status.set(format!(
+            "Applied {}, pending {}, ignored {}, rejected {}.",
+            report.applied().count(),
+            report.pending().count(),
+            report.ignored().count(),
+            report.rejected().count(),
+        )),
+    }
+}
+
 /// Capture after the gallery has mounted. Revisits preserve edits, including
 /// an intentionally empty document. Only Capture replaces the editor again.
 pub(crate) fn workspace_page(
@@ -249,7 +280,7 @@ pub(crate) fn workspace_page(
     places: &crate::history::GalleryHistory,
     can_detach: bool,
 ) -> Result<Element, crate::GalleryError> {
-    let editor = ui.signal(TextDocument::new("").map_err(pert_ui::ApplicationError::new)?);
+    let editor = ui.signal(TextDocument::new("").map_err(ApplicationError::new)?);
     let status = ui.signal(String::new());
     {
         let (editor, status) = (editor.clone(), status.clone());
@@ -276,27 +307,8 @@ pub(crate) fn workspace_page(
             "restore",
             Button::new("Restore", move |cx| {
                 let (editor, status) = (editor.clone(), status.clone());
-                cx.defer(move |ui| {
-                    let text = editor.get()?.to_string();
-                    match crate::workspace::decode(&text) {
-                        Err(error) => status.set(format!("Document rejected: {error}"))?,
-                        Ok((workspace, _)) if !can_detach && crate::workspace::needs_separate_windows(&workspace) => {
-                            status.set("Document rejected: this layout needs separate windows. Open it in the desktop app.".to_owned())?;
-                        }
-                        Ok((workspace, _)) => match ui.restore_workspace(&workspace) {
-                            Err(error) => status.set(format!("Restore failed: {error}"))?,
-                            Ok(report) => status.set(format!(
-                                "Applied {}, pending {}, ignored {}, rejected {}.",
-                                report.applied().count(),
-                                report.pending().count(),
-                                report.ignored().count(),
-                                report.rejected().count(),
-                            ))?,
-                        },
-                    };
-                    Ok(())
-                })
-                .map(|_| ())
+                cx.defer(move |ui| restore_layout(ui, &editor, &status, can_detach))
+                    .map(|_| ())
             }),
         )
     };
@@ -381,11 +393,11 @@ pub(crate) fn palette_seeds(
     .map(
         |(key, name, seed)| -> Result<Element, crate::GalleryError> {
             let desk = desk.clone();
+            let seed = seed
+                .map(|[red, green, blue]| Color::from_linear(red, green, blue, 1.0))
+                .transpose()?;
             // The tile shows the seed itself, so the choice is seen before it is made.
-            let shown = match seed {
-                Some([red, green, blue]) => Color::from_linear(red, green, blue, 1.0)?,
-                None => start.primary,
-            };
+            let shown = seed.unwrap_or(start.primary);
             let tile = SizeLimits::new(
                 Size::new(64.0, 36.0)?,
                 Constraints::new(Some(64.0), Some(36.0))?,
@@ -393,15 +405,10 @@ pub(crate) fn palette_seeds(
             let swatch = Element::new(
                 key,
                 ColorSwatch::new(shown).name(name).on_activate(move |cx| {
-                    let seed = seed
-                        .map(|[red, green, blue]| Color::from_linear(red, green, blue, 1.0))
-                        .transpose()
-                        .map_err(ApplicationError::new)?;
                     let seeds = desk.seeds().clone();
                     desk.edit(cx.now(), Edit::Once, |theme| {
-                        let built_in = Seeds::built_in();
                         seeds.set_changed(Seeds {
-                            primary: seed.unwrap_or(built_in.primary),
+                            primary: shown,
                             secondary: seeds.get()?.secondary,
                             use_secondary: false,
                         })?;
@@ -516,12 +523,12 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
         ("Info", ColorRole::Info, ColorRole::OnInfo),
         ("Success", ColorRole::Success, ColorRole::OnSuccess),
     ];
+    let surface = (
+        "Surface container",
+        ColorRole::SurfaceContainer,
+        ColorRole::OnSurfaceContainer,
+    );
     let containers = [
-        (
-            "Surface container",
-            ColorRole::SurfaceContainer,
-            ColorRole::OnSurfaceContainer,
-        ),
         (
             "Primary container",
             ColorRole::PrimaryContainer,
@@ -571,14 +578,9 @@ pub(crate) fn themes() -> Result<Element, RuntimeError> {
                         Length::from(96),
                         roles
                             .into_iter()
-                            .chain(containers.into_iter().skip(1))
+                            .chain(containers)
                             .map(swatch)
-                            .chain(
-                                containers
-                                    .into_iter()
-                                    .take(1)
-                                    .map(|surface| swatch(surface).with_column_span(SIX)),
-                            ),
+                            .chain([swatch(surface).with_column_span(SIX)]),
                     )?,
                 ),
             ],

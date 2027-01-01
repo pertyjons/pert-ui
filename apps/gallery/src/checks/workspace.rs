@@ -11,7 +11,7 @@ use pert_ui::prelude::*;
 use pert_ui::{Density, ThemeMode, UiZoom, Workspace, WorkspaceReport, WorkspaceSettings};
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Write},
     path::Path,
     rc::Rc,
@@ -42,33 +42,26 @@ struct Finish {
 }
 impl Component for Finish {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if self.notifier.is_none() {
-            self.notifier = Some(cx.notifier());
-        }
+        let notifier = self.notifier.get_or_insert_with(|| cx.notifier());
         if self.interrupted.get() {
-            self.notifier
-                .as_ref()
-                .ok_or(RuntimeError::Unmounted)?
-                .request();
-        } else if let Some(until) = self.until {
-            if cx.now() < until {
-                // A due deadline repaints, so this paints a frame at every
-                // presentation interval: the frames that stop arriving are
-                // how an unreported minimize shows.
-                cx.animate()?;
-                cx.wake_after(until - cx.now())?;
-            } else {
-                self.notifier
-                    .as_ref()
-                    .ok_or(RuntimeError::Unmounted)?
-                    .request();
-            }
-        } else {
-            self.until = Some(cx.now().checked_add(WAIT).ok_or(RuntimeError::Exhausted)?);
-            cx.animate()?;
-            cx.wake_after(WAIT)?;
+            notifier.request();
+            return Ok(());
         }
-        Ok(())
+        let now = cx.now();
+        let until = match self.until {
+            Some(until) => until,
+            None => now.checked_add(WAIT).ok_or(RuntimeError::Exhausted)?,
+        };
+        self.until = Some(until);
+        if now >= until {
+            notifier.request();
+            return Ok(());
+        }
+        // A due deadline repaints, so this paints a frame at every
+        // presentation interval: the frames that stop arriving are
+        // how an unreported minimize shows.
+        cx.animate()?;
+        cx.wake_after(until - now)
     }
     fn paint(&self, _: &mut Painter) -> Result<(), DrawError> {
         self.painted.set(true);
@@ -268,7 +261,7 @@ pub(crate) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Err
     if let Some((expected, migrated)) = expected {
         // A restored legacy file has no entries for newly introduced pages.
         let actual = if migrated {
-            let paths: std::collections::BTreeSet<_> = expected.entries().map(|(p, _)| p).collect();
+            let paths: BTreeSet<_> = expected.entries().map(|(p, _)| p).collect();
             Workspace::new(
                 *actual.settings(),
                 actual

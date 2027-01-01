@@ -107,6 +107,22 @@ fn a_listing_is_the_same_whichever_line_endings_the_checkout_has() {
 }
 
 #[test]
+fn the_canvas_listing_has_the_function_that_fits_its_sheet() {
+    // A listing follows helpers two calls deep, and `view` is the last one.
+    let (_, source) = FILES
+        .iter()
+        .find(|(end, _)| end.ends_with("composition.rs"))
+        .unwrap();
+    let source = newlines(source);
+    let call = "Ok(section(";
+    let line = source.lines().position(|text| text.contains(call)).unwrap();
+    let column = source.lines().nth(line).unwrap().find("section(").unwrap();
+    let (line, column) = (line as u32 + 1, column as u32 + 1);
+    let shown = listing_at(&source, line, column).unwrap();
+    assert!(shown.contains("fn view("), "{shown}");
+}
+
+#[test]
 fn a_listing_keeps_the_statements_that_connect_its_values() {
     let source = "fn card(ui: &Ui) -> Element {
     let slot = Slot::default();

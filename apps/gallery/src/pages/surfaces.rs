@@ -1,5 +1,6 @@
 //! Dialogs, notifications, floating windows and menu examples.
-use crate::gallery::{frame, intro, label, page, section, stage};
+use crate::card::Sheet;
+use crate::gallery::{frame, help, intro, label, page, section, stage};
 use crate::pages::tools::desk::ThemeDesk;
 use crate::samples::Canvas;
 use pert_ui::commands::*;
@@ -9,7 +10,10 @@ use pert_ui::component::{
 };
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
-use pert_ui::{FillRule, Gradient, Path};
+use pert_ui::{
+    FillRule, Gradient, PaintGroup, PaintRole, Path, ThemePaint, ThemePoint, ThemeSource,
+};
+use std::cell::Cell;
 
 // Menu callbacks run before dispatch. Watch every queued invocation until
 // completion and only write the status line during event delivery.
@@ -60,9 +64,6 @@ impl Component for CommandStatusLine {
         self.receipts.set(pending)
     }
 }
-
-#[cfg(test)]
-mod tests;
 
 /// A radio row's `on_change`: reports the user's choice on the status line.
 fn chose(
@@ -257,14 +258,12 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, crate::GalleryError>
                 ],
             ),
             MenuItem::new("about", "About", move |_| {
-                about_status
-                    .set("pert-ui menu bar: a title can also run an action.".to_owned())
-                    .map(|_| ())
+                about_status.set("pert-ui menu bar: a title can also run an action.".to_owned())
             }),
         ],
     )?
     .trailing(Element::new("menu-bar-sync-tip", sync));
-    let document = crate::card::Sheet::new([
+    let document = Sheet::new([
         Sketch {
             grid: grid.read_only(),
             zoom: zoom.read_only(),
@@ -288,7 +287,7 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, crate::GalleryError>
         "menu-bar-example",
         "A menu bar above its document",
         [
-            crate::gallery::help(
+            help(
                 "menu-bar-help",
                 "Keyboard navigation and the trailing action",
                 "The Settings and Help menus at the top of the gallery use this component too. Titles open on press; while one is open, moving the pointer to another switches. A stationary pointer leaves keyboard navigation in control. F10 moves focus to the titles, Left/Right move between them and Down opens. Inside a menu, Left/Right at the edge move to the neighboring menu. Escape closes one level; choosing a command returns focus to the document. Shortcuts are the commands' own chords and also work with the menus closed. The synchronize button at the right of the bar sits in its trailing slot: an ordinary Tab stop that F10 and the title arrows skip.",
@@ -507,9 +506,7 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
                             "actions",
                             "Actions",
                             vec![MenuItem::new("inspect", "Inspect", move |_| {
-                                context_status
-                                    .set("Context action selected.".into())
-                                    .map(|_| ())
+                                context_status.set("Context action selected.".into())
                             })],
                         )],
                     )?;
@@ -591,7 +588,7 @@ const RESTORED_MESSAGE: &str = "Restored minimized windows. Closed windows stay 
 /// The title and action share a layout so the paint can end at the icon center.
 struct OutputTitle {
     children: Vec<Element>,
-    icon_center: std::cell::Cell<f32>,
+    icon_center: Cell<f32>,
 }
 
 impl Component for OutputTitle {
@@ -639,7 +636,7 @@ impl Component for OutputTitle {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let end = self.icon_center.get();
         if end > 0. {
-            let gradient = pert_ui::Gradient::linear(
+            let gradient = Gradient::linear(
                 Point::default(),
                 Point::new(end, 0.)?,
                 [(0., Color::ACCENT), (1., Color::SURFACE)],
@@ -655,18 +652,18 @@ impl Component for OutputTitle {
     }
 }
 
-pub(crate) fn floating_windows(
+/// The output window: numeric controls under a title of its own, resizable
+/// while the page allows it.
+fn output_window(
     ui: &Runtime,
-    desk: &ThemeDesk,
-    can_detach: bool,
-) -> Result<Element, crate::GalleryError> {
-    let message = ui.signal("Drag a title bar; resize at the bottom-right corner.".to_owned());
-    let value = ui.signal(1.0_f64);
-    let enabled = ui.signal(true);
-    let lock = ui.signal(true);
+    message: &Signal<String>,
+    value: &Signal<f64>,
+    enabled: &Signal<bool>,
+    resizable: ReadSignal<bool>,
+) -> Result<FloatingWindow, crate::GalleryError> {
     let info = message.clone();
     let menu_message = message.clone();
-    let output = FloatingWindow::new(
+    Ok(FloatingWindow::new(
         ui,
         "output-window",
         "Out-1",
@@ -713,7 +710,7 @@ pub(crate) fn floating_windows(
     .initial_size(Size::from([340, 240]))?
     .size_limits(SizeLimits::at_least(Size::from([280, 180])))
     .minimizable(true)
-    .resizable(lock.read_only())
+    .resizable(resizable)
     .drag_area(Element::new(
         "output-title",
         OutputTitle {
@@ -740,7 +737,7 @@ pub(crate) fn floating_windows(
                     ),
                 ),
             ],
-            icon_center: Default::default(),
+            icon_center: Cell::default(),
         },
     ))
     .title_action(Element::new(
@@ -750,18 +747,25 @@ pub(crate) fn floating_windows(
             Icon::MoreHorizontal,
             "More actions",
             vec![MenuItem::new("inspect", "Inspect", move |_| {
-                menu_message
-                    .set("Window actions use ordinary menus.".into())
-                    .map(|_| ())
+                menu_message.set("Window actions use ordinary menus.".into())
             })],
         )?,
-    ));
-    let first_state = output.controller();
+    )))
+}
+
+/// The properties window: tabs, a dialog of the window's own and a split. Its
+/// form edits the output window's level and switch.
+fn properties_window(
+    ui: &Runtime,
+    value: Signal<f64>,
+    enabled: Signal<bool>,
+    can_detach: bool,
+) -> Result<FloatingWindow, crate::GalleryError> {
     let dialog = DialogController::new(ui);
     let open_dialog = dialog.clone();
     let cancel = dialog.clone();
     let notes = ui.signal(WINDOW_NOTES_TEXT.to_owned());
-    let properties = FloatingWindow::new(
+    Ok(FloatingWindow::new(
         ui,
         "properties-window",
         "Properties",
@@ -845,9 +849,12 @@ pub(crate) fn floating_windows(
     .position(Point::new(320.0, 140.0)?)?
     .initial_size(Size::from([400, 300]))?
     .size_limits(SizeLimits::at_least(Size::from([300, 220])))
-    .minimizable(true);
-    let properties_state = properties.controller();
-    let palette = FloatingWindow::new(
+    .minimizable(true))
+}
+
+/// An undecorated palette of a fixed size, dragged by its caption.
+fn palette_window(ui: &Runtime) -> Result<FloatingWindow, crate::GalleryError> {
+    Ok(FloatingWindow::new(
         ui,
         "palette-window",
         "Quick controls",
@@ -872,16 +879,29 @@ pub(crate) fn floating_windows(
         "palette-drag",
         Label::new("Quick controls — drag here"),
     ))
-    .fixed_size(Size::from([280, 110]))?;
+    .fixed_size(Size::from([280, 110]))?)
+}
+
+pub(crate) fn floating_windows(
+    ui: &Runtime,
+    desk: &ThemeDesk,
+    can_detach: bool,
+) -> Result<Element, crate::GalleryError> {
+    let message = ui.signal("Drag a title bar; resize at the bottom-right corner.".to_owned());
+    let value = ui.signal(1.0_f64);
+    let enabled = ui.signal(true);
+    let lock = ui.signal(true);
+    let output = output_window(ui, &message, &value, &enabled, lock.read_only())?;
+    let output_state = output.controller();
+    let properties = properties_window(ui, value, enabled, can_detach)?;
+    let properties_state = properties.controller();
+    let palette = palette_window(ui)?;
     // The theme editor's handle, so that its undo and display cover these too.
     let (header_desk, hover_desk) = (desk.clone(), desk.clone());
-    let header_recipe = pert_ui::ThemePaint::linear(
-        pert_ui::ThemePoint::fraction(0., 0.)?,
-        pert_ui::ThemePoint::fraction(1., 0.)?,
-        [
-            (0., pert_ui::ThemeSource::base_tone(0.12)?),
-            (1., pert_ui::ThemeSource::BASE),
-        ],
+    let header_recipe = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.)?,
+        ThemePoint::fraction(1., 0.)?,
+        [(0., ThemeSource::base_tone(0.12)?), (1., ThemeSource::BASE)],
     )?;
     let restore_message = message.clone();
     Ok(Element::new(
@@ -908,7 +928,7 @@ pub(crate) fn floating_windows(
                                             Checkbox::new(lock, "Allow Out-1 resizing"),
                                         ),
                                         Button::new("Toggle title gradient", move |cx| {
-                                            let group = pert_ui::PaintGroup::HeaderSurface;
+                                            let group = PaintGroup::HeaderSurface;
                                             header_desk.replace(cx.now(), |theme| {
                                                 let mode = theme.mode()?;
                                                 if theme
@@ -925,14 +945,13 @@ pub(crate) fn floating_windows(
                                         })
                                         .key("toggle-header-gradient"),
                                         Button::new("Toggle flat title hover", move |cx| {
-                                            let role = pert_ui::PaintRole::FloatingTitleHover;
+                                            let role = PaintRole::FloatingTitleHover;
                                             hover_desk.replace(cx.now(), |theme| {
                                                 let mode = theme.mode()?;
                                                 if theme.paint_override(mode, role)?.is_some() {
                                                     theme.reset_paint(mode, role)?;
                                                 } else {
-                                                    let flat = pert_ui::ThemeSource::BASE;
-                                                    let flat = pert_ui::ThemePaint::solid(flat);
+                                                    let flat = ThemePaint::solid(ThemeSource::BASE);
                                                     theme.set_paint(mode, role, flat)?;
                                                 }
                                                 Ok(())
@@ -942,7 +961,7 @@ pub(crate) fn floating_windows(
                                         Element::new(
                                             "restore-windows",
                                             Button::new("Restore minimized", move |_| {
-                                                for state in [&first_state, &properties_state] {
+                                                for state in [&output_state, &properties_state] {
                                                     if state.status().get()?
                                                         == WindowStatus::Minimized
                                                     {
@@ -984,3 +1003,6 @@ fn dialog_state(name: &str, status: &DialogStatus) -> String {
     };
     format!("{name}: {state}")
 }
+
+#[cfg(test)]
+mod tests;

@@ -229,6 +229,8 @@ impl ListItems for Swatches {
 struct Folders;
 impl Folders {
     const DEPTH: usize = 6;
+    /// How many levels a filter searches.
+    const FILTERED: usize = 3;
     fn is_folder(key: &str) -> bool {
         key.rsplit('/')
             .next()
@@ -264,10 +266,6 @@ impl TreeItems for Folders {
     fn known_children(&self, key: &str) -> Option<Vec<String>> {
         (key.split('/').count() < Self::FILTERED).then(|| self.children(key))
     }
-}
-impl Folders {
-    /// How many levels a filter searches.
-    const FILTERED: usize = 3;
 }
 
 /// Notes of one to five sentences, so their wrapped heights differ.
@@ -460,6 +458,13 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
         TreeSource::new(Folders),
     )?;
     let written = WrittenNotes::default();
+    // The samples in one order, with every note written so far.
+    let shown_notes = written.clone();
+    let samples = move |descending| Measurements {
+        count: ROWS,
+        descending,
+        notes: shown_notes.clone(),
+    };
     let table_state = TableController::new(
         ui,
         ListSelection::new(ui, SelectionMode::Single),
@@ -491,11 +496,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                 .width(Length::new(160.0)?)
                 .resizable(true),
         ],
-        TableSource::new(Measurements {
-            count: ROWS,
-            descending: false,
-            notes: written.clone(),
-        }),
+        TableSource::new(samples(false)),
     )?;
     table_state.set_row_markers([
         ("sample-2".into(), ColorRole::Primary),
@@ -504,9 +505,8 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     ])?;
     let sorted = table_state.clone();
     // The order the gallery shows, which a saved note keeps.
-    let descending = Rc::new(std::cell::Cell::new(false));
-    let (order, sorted_notes) = (descending.clone(), written.clone());
-    let (editing, saved_order) = (written.clone(), descending.clone());
+    let saved_order = Rc::new(Cell::new(false));
+    let (order, sorted_samples) = (saved_order.clone(), samples.clone());
     let republish = table_state.clone();
     let cell = ui.signal("Press Enter on a cell.".to_owned());
     let opened = cell.clone();
@@ -659,11 +659,9 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                                     .on_selection_change(report_table)
                                     .on_sort(move |_, sort| {
                                         order.set(sort.direction == SortDirection::Descending);
-                                        sorted.set_source(TableSource::new(Measurements {
-                                            count: ROWS,
-                                            descending: order.get(),
-                                            notes: sorted_notes.clone(),
-                                        }))
+                                        sorted.set_source(TableSource::new(sorted_samples(
+                                            order.get(),
+                                        )))
                                     })
                                     // The Note column is edited in place; the
                                     // gallery keeps what the user wrote.
@@ -673,13 +671,8 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                                             .strip_prefix("sample-")
                                             .and_then(|number| number.parse().ok())
                                             .unwrap_or(0);
-                                        let written = editing.clone();
-                                        let current = Measurements {
-                                            count: ROWS,
-                                            descending: saved_order.get(),
-                                            notes: written.clone(),
-                                        }
-                                        .note(number);
+                                        let current = samples(saved_order.get()).note(number);
+                                        let (written, samples) = (written.clone(), samples.clone());
                                         let (republish, order) =
                                             (republish.clone(), saved_order.clone());
                                         Ok(Element::new(
@@ -690,13 +683,9 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                                                     written
                                                         .borrow_mut()
                                                         .insert(number, note.to_owned());
-                                                    republish.set_source(TableSource::new(
-                                                        Measurements {
-                                                            count: ROWS,
-                                                            descending: order.get(),
-                                                            notes: written.clone(),
-                                                        },
-                                                    ))
+                                                    republish.set_source(TableSource::new(samples(
+                                                        order.get(),
+                                                    )))
                                                 })
                                                 .session(edit.session()),
                                         ))
@@ -942,28 +931,12 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, crate::GalleryError> {
         let (target, status) = (target.clone(), status.clone());
         let received = received.clone();
         status.set("Decoding…".to_owned())?;
-        #[cfg(not(target_arch = "wasm32"))]
-        cx.spawn(
-            || images::decode(BADGE),
-            move |result| {
-                received.update(|count| *count += 1)?;
-                if generation != current.get() {
-                    return Ok(());
-                }
-                match result {
-                    Ok(image) => {
-                        target.set(Some(image))?;
-                        status.set(format!(
-                            "Decoded on a worker thread (request {generation})."
-                        ))
-                    }
-                    Err(error) => status.set(format!("Decoding failed: {error}")),
-                }
-            },
-        )?;
-        #[cfg(target_arch = "wasm32")]
-        cx.defer(move |_| {
-            let result = images::decode(BADGE);
+        let worker = if cfg!(target_arch = "wasm32") {
+            "the browser UI thread"
+        } else {
+            "a worker thread"
+        };
+        let deliver = move |result: Result<RasterImage, _>| {
             received.update(|count| *count += 1)?;
             if generation != current.get() {
                 return Ok(());
@@ -971,13 +944,15 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, crate::GalleryError> {
             match result {
                 Ok(image) => {
                     target.set(Some(image))?;
-                    status.set(format!(
-                        "Decoded on the browser UI thread (request {generation})."
-                    ))
+                    status.set(format!("Decoded on {worker} (request {generation})."))
                 }
                 Err(error) => status.set(format!("Decoding failed: {error}")),
             }
-        })?;
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        cx.spawn(|| images::decode(BADGE), deliver)?;
+        #[cfg(target_arch = "wasm32")]
+        cx.defer(move |_| deliver(images::decode(BADGE)))?;
         Ok(())
     });
     // SVG: one monochrome mark rasterized at three sizes and tinted by the

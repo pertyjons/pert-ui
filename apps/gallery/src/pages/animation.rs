@@ -271,6 +271,39 @@ impl Screen {
             self.shift(),
         );
     }
+    /// The row of keys below the picture, the held ones lit, as far as it fits.
+    fn paint_keys(&self, p: &mut Painter, w: f32, h: f32) -> Result<(), DrawError> {
+        use KeyCode::*;
+        let mut x = 8.;
+        for (code, caption) in [
+            (ArrowLeft, "←"),
+            (ArrowUp, "↑"),
+            (ArrowDown, "↓"),
+            (ArrowRight, "→"),
+            (ShiftLeft, "Shift"),
+            (Space, "Space"),
+        ] {
+            let text = p.text(caption, None, TextStyle::Caption)?;
+            let width = text.size().width() + 14.;
+            if x + width > w {
+                break;
+            }
+            let active = self.down(code) || (code == ShiftLeft && self.shift());
+            let ink = if active {
+                Color::from_srgb8(255, 60, 142, 255)
+            } else {
+                Color::from_srgb8(40, 39, 76, 255)
+            };
+            p.fill_rect(Rect::new(x, h + 4., width, 23.)?, ink);
+            text.paint(
+                p,
+                Point::new(x + 7., h + 15. - text.size().height() / 2.)?,
+                Color::WHITE,
+            )?;
+            x += width + 4.;
+        }
+        Ok(())
+    }
 }
 
 impl Component for Screen {
@@ -336,45 +369,45 @@ impl Component for Screen {
             if self.held.remove(&event.code).is_none() {
                 return Ok(InputOutcome::Ignored);
             }
-        } else if self.held.contains_key(&event.code) {
+            cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
-        } else if event.transition != KeyTransition::Pressed
-            || mods.control
-            || mods.alt
-            || mods.super_key
+        }
+        if self.held.contains_key(&event.code) {
+            return Ok(InputOutcome::Handled);
+        }
+        if event.transition != KeyTransition::Pressed || mods.control || mods.alt || mods.super_key
         {
             return Ok(InputOutcome::Ignored);
-        } else {
-            let code = keyboard.control_key(event);
-            match code {
-                Digit1 => self.playback.update(|s| s.effect = self.first)?,
-                Digit2 => self.playback.update(|s| s.effect = self.second)?,
-                Digit3 if self.first == Effect::Wireframe => {
-                    self.playback.update(|s| s.effect = Effect::Wave)?
-                }
-                KeyP => self.playback.update(|s| s.paused = !s.paused)?,
-                KeyR => self
-                    .playback
-                    .update(|s| s.reset = s.reset.wrapping_add(1))?,
-                KeyF => self.playback.update(|s| s.enlarged = !s.enlarged)?,
-                Escape if self.current.enlarged => self.playback.update(|s| s.enlarged = false)?,
-                Space => match self.current.effect {
-                    Effect::Stars | Effect::Tunnel => (),
-                    Effect::Landscape => self.scene.ripple = self.scene.time,
-                    _ => self.scene.variant = (self.scene.variant + 1) % 3,
-                },
-                ArrowLeft | ArrowRight | ArrowUp | ArrowDown => {
-                    // A tap steps only its own direction, even when paused.
-                    // Another physical key holding it adds no second step.
-                    if !self.down(code) {
-                        self.steer(0.05, Some(code));
-                    }
-                }
-                ShiftLeft | ShiftRight => (),
-                _ => return Ok(InputOutcome::Ignored),
-            }
-            self.held.insert(event.code, code);
         }
+        let code = keyboard.control_key(event);
+        match code {
+            Digit1 => self.playback.update(|s| s.effect = self.first)?,
+            Digit2 => self.playback.update(|s| s.effect = self.second)?,
+            Digit3 if self.first == Effect::Wireframe => {
+                self.playback.update(|s| s.effect = Effect::Wave)?
+            }
+            KeyP => self.playback.update(|s| s.paused = !s.paused)?,
+            KeyR => self
+                .playback
+                .update(|s| s.reset = s.reset.wrapping_add(1))?,
+            KeyF => self.playback.update(|s| s.enlarged = !s.enlarged)?,
+            Escape if self.current.enlarged => self.playback.update(|s| s.enlarged = false)?,
+            Space => match self.current.effect {
+                Effect::Stars | Effect::Tunnel => (),
+                Effect::Landscape => self.scene.ripple = self.scene.time,
+                _ => self.scene.variant = (self.scene.variant + 1) % 3,
+            },
+            ArrowLeft | ArrowRight | ArrowUp | ArrowDown => {
+                // A tap steps only its own direction, even when paused.
+                // Another physical key holding it adds no second step.
+                if !self.down(code) {
+                    self.steer(0.05, Some(code));
+                }
+            }
+            ShiftLeft | ShiftRight => (),
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        self.held.insert(event.code, code);
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
     }
@@ -450,35 +483,7 @@ impl Component for Screen {
                 ImageSampling::Nearest,
             );
         }
-        let mut x = 8.;
-        use KeyCode::*;
-        for (code, caption) in [
-            (ArrowLeft, "←"),
-            (ArrowUp, "↑"),
-            (ArrowDown, "↓"),
-            (ArrowRight, "→"),
-            (ShiftLeft, "Shift"),
-            (Space, "Space"),
-        ] {
-            let text = p.text(caption, None, TextStyle::Caption)?;
-            let width = text.size().width() + 14.;
-            if x + width > w {
-                break;
-            }
-            let active = self.down(code) || (code == ShiftLeft && self.shift());
-            let ink = if active {
-                Color::from_srgb8(255, 60, 142, 255)
-            } else {
-                Color::from_srgb8(40, 39, 76, 255)
-            };
-            p.fill_rect(Rect::new(x, h + 4., width, 23.)?, ink);
-            text.paint(
-                p,
-                Point::new(x + 7., h + 15. - text.size().height() / 2.)?,
-                Color::WHITE,
-            )?;
-            x += width + 4.;
-        }
+        self.paint_keys(p, w, h)?;
         if self.focused {
             p.focus_ring(rect, Shape::rounded(Length::from(2)))?;
         }
@@ -595,98 +600,106 @@ impl Scene {
 
     fn raster(&self, effect: Effect, message: &[[u8; 5]], shift: bool, warp: bool) -> Vec<u8> {
         let mut frame = Frame::new();
-        let t = self.travel;
         match effect {
-            Effect::Plasma | Effect::Tunnel => {
-                let palette: [Rgb; 256] =
-                    std::array::from_fn(|i| spectrum(i as f32 / 256. + self.variant as f32 / 3.));
-                let freq = 0.052 + self.x * 0.032;
-                let center = (
-                    160. + 85. * self.x + 24. * (t * 0.7).sin(),
-                    128. + 24. * t.cos(),
-                );
-                for y in 0..256 {
-                    for x in 0..320 {
-                        let dx = x as f32 - center.0;
-                        let dy = y as f32 - center.1;
-                        let r = (dx * dx + dy * dy).sqrt();
-                        let rgb = if effect == Effect::Plasma {
-                            let wave = (dx * freq + t).sin()
-                                + (dy * 0.057 - t * 1.7).cos()
-                                + ((dx + dy) * 0.036 + t * 1.3).sin()
-                                + (r * 0.082 - t * 2.).cos();
-                            palette[((wave * (40. + 25. * self.y) + t * 55.) as i32 & 255) as usize]
-                        } else {
-                            let depth = 200. / r.max(1.);
-                            let u = dy.atan2(dx) * 16. / TAU + t * 0.65 + depth * 0.17;
-                            let v = depth - t * 2.4;
-                            let grid = u.rem_euclid(1.).min(v.rem_euclid(1.));
-                            let light = if grid < 0.042 {
-                                1.
-                            } else if (u.floor() + v.floor()).rem_euclid(2.) < 1. {
-                                0.59
-                            } else {
-                                0.29
-                            };
-                            let c =
-                                palette[(((depth * 22. + t * 40. + u * 4.) as i32) & 255) as usize];
-                            shade(c, light * (r / 75.).min(1.))
-                        };
-                        frame.dot(x, y, rgb);
-                    }
-                }
-            }
+            Effect::Plasma | Effect::Tunnel => self.field(&mut frame, effect),
             Effect::Sine | Effect::Spiral => {
                 self.scroll(&mut frame, message, effect == Effect::Spiral)
             }
-            Effect::Stars => {
-                for i in 0..1500 {
-                    let seed = i as f32;
-                    let z = (seed * 0.618034 - t * 0.24).rem_euclid(1.) + 0.015;
-                    let x = ((seed * 0.41421357).fract() - 0.5) * 230. / z;
-                    let y = ((seed * 0.7320508).fract() - 0.5) * 190. / z;
-                    let glow = shade(
-                        spectrum(seed * 0.023).map(|c| c.saturating_add(95)),
-                        1.45 - z,
-                    );
-                    let len = if warp { 28 } else { 2 };
-                    for j in (0..len).rev() {
-                        let f = j as f32 / len as f32;
-                        frame.dot(
-                            (160. + self.x * 135. + x * (1. - f * len as f32 * 0.005)) as i32,
-                            (128. - self.y * 110. + y * (1. - f * len as f32 * 0.005)) as i32,
-                            shade(glow, 1. - f),
-                        );
-                    }
-                }
-            }
-            Effect::Landscape => {
-                let (s, c) = (self.x * 2. + t * 0.18).sin_cos();
-                for row in 0..72 {
-                    for col in 0..72 {
-                        let (x, z) = (col as f32 - 36., row as f32 - 36.);
-                        let r = (x * x + z * z).sqrt();
-                        let d = r - (t - self.ripple) * 26.;
-                        let wave = (x * 0.22 + t * 2.).sin() + (z * 0.28 + t).cos();
-                        let y = wave * if shift { 7. } else { 3. } - 12. * (-d * d / 8.).exp();
-                        let (x, z) = (c * x - s * z, s * x + c * z);
-                        let scale = 220. / (76. + z);
-                        let px = (160. + x * scale) as i32;
-                        let py = (80. + (y - z * (0.35 + self.y * 0.32) + 14.) * scale) as i32;
-                        let color = spectrum(0.45 + wave * 0.14 + z * 0.006);
-                        frame.dot(px, py, color);
-                        if scale > 3. {
-                            frame.dot(px + 1, py, color);
-                            frame.dot(px, py + 1, color);
-                        }
-                    }
-                }
-            }
+            Effect::Stars => self.stars(&mut frame, warp),
+            Effect::Landscape => self.landscape(&mut frame, shift),
             Effect::Wave | Effect::Wireframe | Effect::Rubber => {
                 unreachable!("vectors go directly to Painter")
             }
         }
         frame.0
+    }
+
+    /// Plasma and tunnel: a color for every pixel around a drifting center.
+    fn field(&self, frame: &mut Frame, effect: Effect) {
+        let t = self.travel;
+        let palette: [Rgb; 256] =
+            std::array::from_fn(|i| spectrum(i as f32 / 256. + self.variant as f32 / 3.));
+        let freq = 0.052 + self.x * 0.032;
+        let center = (
+            160. + 85. * self.x + 24. * (t * 0.7).sin(),
+            128. + 24. * t.cos(),
+        );
+        for y in 0..256 {
+            for x in 0..320 {
+                let dx = x as f32 - center.0;
+                let dy = y as f32 - center.1;
+                let r = (dx * dx + dy * dy).sqrt();
+                let rgb = if effect == Effect::Plasma {
+                    let wave = (dx * freq + t).sin()
+                        + (dy * 0.057 - t * 1.7).cos()
+                        + ((dx + dy) * 0.036 + t * 1.3).sin()
+                        + (r * 0.082 - t * 2.).cos();
+                    palette[((wave * (40. + 25. * self.y) + t * 55.) as i32 & 255) as usize]
+                } else {
+                    let depth = 200. / r.max(1.);
+                    let u = dy.atan2(dx) * 16. / TAU + t * 0.65 + depth * 0.17;
+                    let v = depth - t * 2.4;
+                    let grid = u.rem_euclid(1.).min(v.rem_euclid(1.));
+                    let light = if grid < 0.042 {
+                        1.
+                    } else if (u.floor() + v.floor()).rem_euclid(2.) < 1. {
+                        0.59
+                    } else {
+                        0.29
+                    };
+                    let c = palette[(((depth * 22. + t * 40. + u * 4.) as i32) & 255) as usize];
+                    shade(c, light * (r / 75.).min(1.))
+                };
+                frame.dot(x, y, rgb);
+            }
+        }
+    }
+
+    fn stars(&self, frame: &mut Frame, warp: bool) {
+        let t = self.travel;
+        for i in 0..1500 {
+            let seed = i as f32;
+            let z = (seed * 0.618034 - t * 0.24).rem_euclid(1.) + 0.015;
+            let x = ((seed * 0.41421357).fract() - 0.5) * 230. / z;
+            let y = ((seed * 0.7320508).fract() - 0.5) * 190. / z;
+            let glow = shade(
+                spectrum(seed * 0.023).map(|c| c.saturating_add(95)),
+                1.45 - z,
+            );
+            let len = if warp { 28 } else { 2 };
+            for j in (0..len).rev() {
+                let f = j as f32 / len as f32;
+                frame.dot(
+                    (160. + self.x * 135. + x * (1. - f * len as f32 * 0.005)) as i32,
+                    (128. - self.y * 110. + y * (1. - f * len as f32 * 0.005)) as i32,
+                    shade(glow, 1. - f),
+                );
+            }
+        }
+    }
+
+    fn landscape(&self, frame: &mut Frame, shift: bool) {
+        let t = self.travel;
+        let (s, c) = (self.x * 2. + t * 0.18).sin_cos();
+        for row in 0..72 {
+            for col in 0..72 {
+                let (x, z) = (col as f32 - 36., row as f32 - 36.);
+                let r = (x * x + z * z).sqrt();
+                let d = r - (t - self.ripple) * 26.;
+                let wave = (x * 0.22 + t * 2.).sin() + (z * 0.28 + t).cos();
+                let y = wave * if shift { 7. } else { 3. } - 12. * (-d * d / 8.).exp();
+                let (x, z) = (c * x - s * z, s * x + c * z);
+                let scale = 220. / (76. + z);
+                let px = (160. + x * scale) as i32;
+                let py = (80. + (y - z * (0.35 + self.y * 0.32) + 14.) * scale) as i32;
+                let color = spectrum(0.45 + wave * 0.14 + z * 0.006);
+                frame.dot(px, py, color);
+                if scale > 3. {
+                    frame.dot(px + 1, py, color);
+                    frame.dot(px, py + 1, color);
+                }
+            }
+        }
     }
 }
 
@@ -750,8 +763,7 @@ impl Scene {
                 frame.dot(cx as i32 + col, cy as i32 + row, shade(tile, light));
             }
         }
-        let letters = message;
-        if letters.is_empty() {
+        if message.is_empty() {
             return;
         }
         let scale = (5. * self.zoom).round() as i32;
@@ -762,7 +774,7 @@ impl Scene {
         let frequency = 1. + 0.65 * self.roll.sin();
         for index in -2..(360 / pitch + 3) {
             let columns =
-                letters[(first + i64::from(index)).rem_euclid(letters.len() as i64) as usize];
+                message[(first + i64::from(index)).rem_euclid(message.len() as i64) as usize];
             let origin = (index * pitch) as f32 - advance.rem_euclid(pitch as f32);
             let phase = origin * frequency * 0.019 + t * 2.;
             let (sin, cos) = (phase.cos() * 0.72 * amplitude).sin_cos();

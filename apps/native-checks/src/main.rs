@@ -80,7 +80,7 @@ const CLIPBOARD: &str = "clipboard";
 const WORKSPACE_RESTART: &str = "pert-ui-gallery::workspace_restart";
 /// Name under which the gallery's interaction check is listed. The gallery
 /// drives named targets on its pages with injected input in a native window;
-/// see `apps/gallery/src/checks/interaction.rs` for exactly what it covers.
+/// see `apps/gallery/src/checks/interaction/steps.rs` for exactly what it covers.
 const INTERACTIONS: &str = "pert-ui-gallery::interaction_check";
 /// Name under which the same interaction check with software rendering
 /// (`--interaction-check --cpu`) is listed.
@@ -159,6 +159,13 @@ impl Check {
             Self::SoftwareInteractions => SOFTWARE_INTERACTIONS.into(),
         }
     }
+    /// Whether the check runs the gallery program.
+    fn needs_gallery(&self) -> bool {
+        match self {
+            Self::Test { .. } => false,
+            Self::WorkspaceRestart | Self::GalleryInteractions | Self::SoftwareInteractions => true,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -168,6 +175,22 @@ enum Outcome {
     TimedOut(Duration),
     /// The platform cannot run this check; not a failure, not a pass.
     Unsupported(String),
+}
+impl Outcome {
+    fn is_failure(&self) -> bool {
+        matches!(self, Self::Failed(_) | Self::TimedOut(_))
+    }
+    /// The summary's line for the check called `label`.
+    fn line(&self, label: &str) -> String {
+        match self {
+            Self::Passed(elapsed) => {
+                format!("passed      {label} ({:.1} s)", elapsed.as_secs_f64())
+            }
+            Self::Failed(reason) => format!("FAILED      {label}: {reason}"),
+            Self::TimedOut(limit) => format!("TIMED OUT   {label} after {} s", limit.as_secs()),
+            Self::Unsupported(reason) => format!("UNSUPPORTED {label}: {reason}"),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -220,13 +243,17 @@ fn cargo() -> Command {
     Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 }
 
+/// The resolved versions of each of the [`RECORDED_DEPENDENCIES`] that was
+/// compiled, by name.
+type Versions = BTreeMap<String, BTreeSet<String>>;
+
 /// What one `cargo … --message-format=json` build produced.
 #[derive(Debug, Default, PartialEq)]
 struct Build {
     /// Built test binaries, or the requested executables of a plain build.
     executables: Vec<TestBinary>,
     /// Resolved versions of the [`RECORDED_DEPENDENCIES`] that were compiled.
-    versions: BTreeMap<String, BTreeSet<String>>,
+    versions: Versions,
 }
 
 impl Build {
@@ -467,24 +494,16 @@ fn test_outcome(execution: &Execution, macos: bool) -> Outcome {
         Finish::Interrupted(ref reason) => return Outcome::Failed(reason.clone()),
         Finish::Exited(status) => status,
     };
-    if macos
-        && !status.success()
-        && execution
-            .output
-            .iter()
-            .any(|line| line.contains(MAIN_THREAD_REQUIRED))
-    {
+    let failed_with = |marker: &str| {
+        !status.success() && execution.output.iter().any(|line| line.contains(marker))
+    };
+    if macos && failed_with(MAIN_THREAD_REQUIRED) {
         return Outcome::Unsupported(
             "a macOS event loop needs the process main thread, which libtest does not provide"
                 .into(),
         );
     }
-    if !status.success()
-        && execution
-            .output
-            .iter()
-            .any(|line| line.contains(TIMESTAMPS_REQUIRED))
-    {
+    if failed_with(TIMESTAMPS_REQUIRED) {
         return Outcome::Unsupported(
             "the GPU adapter has no timestamp queries, which this measurement needs".into(),
         );
@@ -641,7 +660,7 @@ fn session() -> String {
     format!("{kind} ({wayland}), desktop {desktop}; record the compositor version by hand")
 }
 
-fn describe_versions(versions: &BTreeMap<String, BTreeSet<String>>) -> String {
+fn describe_versions(versions: &Versions) -> String {
     RECORDED_DEPENDENCIES
         .iter()
         .map(|name| {
@@ -695,119 +714,127 @@ fn main() -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    let mut checks = Vec::new();
-    let mut versions = BTreeMap::<String, BTreeSet<String>>::new();
-    for (package, features) in PACKAGES {
-        let mut arguments = vec!["test", "--no-run", "-p", package, "--tests"];
-        if !features.is_empty() {
-            arguments.extend(["--features", features]);
-        }
-        let built = match build(&arguments) {
-            Ok(built) => built,
-            Err(message) => {
-                eprintln!("pert-ui-native-checks: {message}");
-                return ExitCode::FAILURE;
-            }
-        };
-        for (name, found) in built.versions {
-            versions.entry(name).or_default().extend(found);
-        }
-        for binary in &built.executables {
-            match ignored_tests(binary) {
-                Ok(found) => checks.extend(found),
-                Err(message) => {
-                    eprintln!("pert-ui-native-checks: {message}");
-                    return ExitCode::FAILURE;
-                }
-            }
+    match run_selected(&options) {
+        Ok(status) => status,
+        Err(message) => {
+            eprintln!("pert-ui-native-checks: {message}");
+            ExitCode::FAILURE
         }
     }
-    checks.push(Check::WorkspaceRestart);
-    checks.push(Check::GalleryInteractions);
-    checks.push(Check::SoftwareInteractions);
-    let Some((checks, skipped)) = select(checks, &options) else {
-        eprintln!("pert-ui-native-checks: no check matched");
-        return ExitCode::FAILURE;
-    };
+}
+
+/// Builds, runs and reports the selected checks. An error is a build that
+/// failed or a selection that left nothing to run.
+fn run_selected(options: &Options) -> Result<ExitCode, String> {
+    let (checks, versions) = build_checks()?;
+    let (checks, skipped) = select(checks, options).ok_or("no check matched")?;
     if options.list {
         for check in &checks {
             println!("{}", check.label());
         }
-        return ExitCode::SUCCESS;
+        return Ok(ExitCode::SUCCESS);
     }
-    let gallery = if checks.iter().any(|check| {
-        matches!(
-            check,
-            Check::WorkspaceRestart | Check::GalleryInteractions | Check::SoftwareInteractions
-        )
-    }) {
-        let built = build(&["build", "-p", "pert-ui-gallery", "--bin", "pert-ui-gallery"]);
-        match built.map(|built| built.executables.into_iter().next()) {
-            Ok(Some(binary)) => Some(binary.executable),
-            Ok(None) => {
-                eprintln!("pert-ui-native-checks: cargo reported no gallery executable");
-                return ExitCode::FAILURE;
-            }
-            Err(message) => {
-                eprintln!("pert-ui-native-checks: {message}");
-                return ExitCode::FAILURE;
-            }
-        }
+    let gallery = if checks.iter().any(Check::needs_gallery) {
+        Some(build_gallery()?)
     } else {
         None
     };
     if session_locked() == Some(true) {
         eprintln!("pert-ui-native-checks: warning: {LOCKED}");
     }
-    let macos = cfg!(target_os = "macos");
     let mut failed = 0;
     let mut summary = Vec::new();
     let mut hardware = BTreeSet::new();
     for check in &checks {
         let label = check.label();
         println!("\n=== {label}");
-        let outcome = match (check, &gallery) {
-            (Check::Test { binary, name }, _) => match execute(
-                test_command(binary).args(["--ignored", "--exact", "--nocapture", name]),
-                options.timeout,
-            ) {
+        let outcome = run_check(check, gallery.as_deref(), options.timeout, &mut hardware);
+        failed += usize::from(outcome.is_failure());
+        summary.push(outcome.line(&label));
+    }
+    print_platform(&hardware, &versions);
+    for line in summary.iter().chain(&skipped) {
+        println!("  {line}");
+    }
+    if failed == 0 {
+        return Ok(ExitCode::SUCCESS);
+    }
+    eprintln!("{failed} of {} native checks did not pass", checks.len());
+    Ok(ExitCode::FAILURE)
+}
+
+/// Every check there is, built, and the resolved versions of the
+/// [`RECORDED_DEPENDENCIES`].
+fn build_checks() -> Result<(Vec<Check>, Versions), String> {
+    let mut checks = Vec::new();
+    let mut versions = Versions::new();
+    for (package, features) in PACKAGES {
+        let mut arguments = vec!["test", "--no-run", "-p", package, "--tests"];
+        if !features.is_empty() {
+            arguments.extend(["--features", features]);
+        }
+        let built = build(&arguments)?;
+        for (name, found) in built.versions {
+            versions.entry(name).or_default().extend(found);
+        }
+        for binary in &built.executables {
+            checks.extend(ignored_tests(binary)?);
+        }
+    }
+    checks.push(Check::WorkspaceRestart);
+    checks.push(Check::GalleryInteractions);
+    checks.push(Check::SoftwareInteractions);
+    Ok((checks, versions))
+}
+
+/// Builds the gallery program and returns its path.
+fn build_gallery() -> Result<PathBuf, String> {
+    build(&["build", "-p", "pert-ui-gallery", "--bin", "pert-ui-gallery"])?
+        .executables
+        .into_iter()
+        .next()
+        .map(|binary| binary.executable)
+        .ok_or_else(|| "cargo reported no gallery executable".into())
+}
+
+/// Runs one check and adds the adapters it reports to `hardware`.
+fn run_check(
+    check: &Check,
+    gallery: Option<&Path>,
+    timeout: Duration,
+    hardware: &mut BTreeSet<String>,
+) -> Outcome {
+    let not_built = || Outcome::Failed("the gallery was not built".into());
+    let interaction_check = |arguments: &[&str]| match gallery {
+        Some(gallery) => run(
+            Command::new(gallery).args(arguments),
+            timeout,
+            process_outcome,
+        ),
+        None => not_built(),
+    };
+    match check {
+        Check::Test { binary, name } => {
+            let mut command = test_command(binary);
+            command.args(["--ignored", "--exact", "--nocapture", name]);
+            match execute(&mut command, timeout) {
                 Ok(execution) => {
                     hardware.extend(adapters(&execution.output));
-                    test_outcome(&execution, macos)
+                    test_outcome(&execution, cfg!(target_os = "macos"))
                 }
                 Err(error) => Outcome::Failed(format!("could not run: {error}")),
-            },
-            (Check::WorkspaceRestart, Some(gallery)) => workspace_restart(gallery, options.timeout),
-            (Check::GalleryInteractions, Some(gallery)) => run(
-                Command::new(gallery).arg("--interaction-check"),
-                options.timeout,
-                process_outcome,
-            ),
-            (Check::SoftwareInteractions, Some(gallery)) => run(
-                Command::new(gallery).args(["--interaction-check", "--cpu"]),
-                options.timeout,
-                process_outcome,
-            ),
-            (
-                Check::WorkspaceRestart | Check::GalleryInteractions | Check::SoftwareInteractions,
-                None,
-            ) => Outcome::Failed("the gallery was not built".into()),
-        };
-        summary.push(match outcome {
-            Outcome::Passed(elapsed) => {
-                format!("passed      {label} ({:.1} s)", elapsed.as_secs_f64())
             }
-            Outcome::Failed(reason) => {
-                failed += 1;
-                format!("FAILED      {label}: {reason}")
-            }
-            Outcome::TimedOut(limit) => {
-                failed += 1;
-                format!("TIMED OUT   {label} after {} s", limit.as_secs())
-            }
-            Outcome::Unsupported(reason) => format!("UNSUPPORTED {label}: {reason}"),
-        });
+        }
+        Check::WorkspaceRestart => {
+            gallery.map_or_else(not_built, |gallery| workspace_restart(gallery, timeout))
+        }
+        Check::GalleryInteractions => interaction_check(&["--interaction-check"]),
+        Check::SoftwareInteractions => interaction_check(&["--interaction-check", "--cpu"]),
     }
+}
+
+/// Prints the platform that the checks ran on.
+fn print_platform(hardware: &BTreeSet<String>, versions: &Versions) {
     println!(
         "\nNative checks on {} {}:",
         std::env::consts::OS,
@@ -823,7 +850,7 @@ fn main() -> ExitCode {
     if hardware.is_empty() {
         println!("  GPU:     not reported; no check that prints its adapter ran");
     }
-    for adapter in &hardware {
+    for adapter in hardware {
         println!("  GPU:     {adapter}");
     }
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
@@ -831,16 +858,7 @@ fn main() -> ExitCode {
         "  rustc:   {}",
         first_line(rustc, &["--version"]).unwrap_or_else(|| "not detected".into())
     );
-    println!("  Crates:  {}", describe_versions(&versions));
-    for line in summary.iter().chain(&skipped) {
-        println!("  {line}");
-    }
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        eprintln!("{failed} of {} native checks did not pass", checks.len());
-        ExitCode::FAILURE
-    }
+    println!("  Crates:  {}", describe_versions(versions));
 }
 
 /// The adapters that a check's output reports on [`HARDWARE`] lines, each

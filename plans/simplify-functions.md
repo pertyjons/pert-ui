@@ -38,7 +38,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 13. Windows | `widgets` — `windows/` | done |
 | 14. Files and navigation | `widgets` — `files/`, `navigation/` | done |
 | 15. Extras | `extras` | done |
-| 16. Applications | `apps/` | open |
+| 16. Applications | `apps/` | done |
 | 17. Examples | `examples/` | done |
 
 ## What each step found
@@ -162,6 +162,14 @@ a plot's marks are split by what they draw, and a plot's pointer by what it answ
 found that a plot dropped its prepared view when preparing the next one failed; it keeps
 it again. A plot that draws nothing in the text color no longer repaints when only
 that color changes.
+
+**16.** Five files held several subjects and are split by them: the controls page,
+the live data, the interaction check, the transform benchmark and the painted tools.
+Mounting the gallery was one function and calls one per part, in the same order. All 64
+pages gave the same screenshots and inspection in both themes, except the profiler's
+timings. Both reviewers found that the source listing on the canvas page had lost a
+function; it has it again, and a test holds it. `gate.sh web` cannot run in a worktree
+inside the repository, where cargo finds the outer manifest; it passes in a copy.
 
 **17.** The two editors mounted everything in one function and now have one for the
 menus, the outline and each dialog. The diagram editor's commands cloned the editor one

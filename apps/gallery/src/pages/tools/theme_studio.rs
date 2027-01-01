@@ -1,7 +1,7 @@
 //! Gallery-wide appearance presets and per-mode surface finishes.
-use super::desk::{ThemeDesk, with_mode};
+use super::desk::{ThemeDesk, built_in, with_mode};
 use super::paint_model::quick_starts;
-use super::paint_widgets::{Face, Tile};
+use super::tile::{Face, Tile};
 use crate::GalleryError;
 use crate::gallery::{intro, panel};
 use pert_ui::prelude::*;
@@ -39,10 +39,7 @@ struct Preset {
 
 impl Preset {
     fn palette(&self) -> Palette {
-        let mut palette = match self.mode {
-            ThemeMode::Dark => Palette::dark(),
-            ThemeMode::Light => Palette::light(),
-        };
+        let mut palette = built_in(self.mode);
         use ColorRole::*;
         let [error, warning, success, info] = self.status;
         for (role, rgb) in [
@@ -107,12 +104,11 @@ fn install(
 
 /// The themes the Presets page offers, in its order.
 pub(crate) fn ready_made() -> Result<Vec<ReadyMade>, GalleryError> {
-    let mut gloss = None;
-    for (key, _, recipe) in quick_starts()? {
-        if key == "quick-gloss" {
-            gloss = Some(recipe.paint()?);
-        }
-    }
+    let gloss = quick_starts()?
+        .into_iter()
+        .find(|(key, ..)| *key == "quick-gloss")
+        .map(|(_, _, recipe)| recipe.paint())
+        .transpose()?;
     let dracula = Preset {
         mode: ThemeMode::Dark,
         background: 0x282a36,

@@ -275,7 +275,7 @@ fn no_two_cards_show_one_place_and_no_listing_ends_in_the_middle_of_a_block() {
             (place.file().to_owned(), place.line(), place.column())
         };
         // The two editors of one parameter are the same example twice.
-        if !pair[0].file().ends_with("controls.rs") {
+        if !pair[0].file().ends_with("parameters.rs") {
             assert_ne!(at(pair[0]), at(pair[1]), "two cards made at one place");
         }
     }

@@ -406,11 +406,7 @@ fn category(row: &str) -> Option<&'static Category> {
     CATEGORIES.iter().find(|category| category.key == key)
 }
 fn entry(row: &str) -> Option<(&'static Category, &'static Entry)> {
-    let key = row.strip_prefix("list-")?;
-    CATEGORIES.iter().find_map(|category| {
-        let entry = category.pages.iter().find(|entry| entry.key == key)?;
-        Some((category, entry))
-    })
+    crate::catalogue::by_key(row.strip_prefix("list-")?)
 }
 impl TreeItems for Pages {
     fn roots(&self) -> Vec<String> {
@@ -531,7 +527,34 @@ impl PageList {
 /// The top of every page: what it is for, what to try first and
 /// where to go next.
 pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory, can_detach: bool) -> Element {
-    let mut rows = Vec::new();
+    let mut rows = vec![titles(entry, places, can_detach), lead(entry, places)];
+    // A page that fills its window keeps the room for its content and says
+    // what to try in its own header.
+    if entry.page != Page::Live {
+        rows.push(
+            Container::new(
+                Label::new(
+                    RichText::new()
+                        .icon(Icon::Tune)
+                        .gap()
+                        .text(format!("Try it: {}", entry.help)),
+                )
+                .color_role(ColorRole::OnInfoContainer)
+                .key("page-introduction"),
+            )
+            .padding(MetricRole::ItemGap)
+            .background_role(ColorRole::InfoContainer)
+            .key("page-try"),
+        );
+    }
+    Container::new(Column::new(rows).key("page-header-rows"))
+        .padding(MetricRole::ContentMargin)
+        .key("page-header")
+}
+
+/// The page's title, the button that moves it to a window of its own and the
+/// components it shows.
+fn titles(entry: &'static Entry, places: &GalleryHistory, can_detach: bool) -> Element {
     let mut title_items = vec![
         Label::new(entry.title)
             .style(TextStyle::Heading)
@@ -558,17 +581,18 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory, can_detach:
     let components = Label::new(entry.components.replace(' ', "  ·  "))
         .style(TextStyle::MonospaceCaption)
         .color_role(ColorRole::Muted);
-    rows.push(
-        Wrap::new([
-            Row::new(title_items).key("page-title-row"),
-            Container::new(components.key("page-components"))
-                .padding(MetricRole::ControlPaddingY)
-                .key("page-components-row"),
-        ])
-        .key("page-titles"),
-    );
-    // What the page is for, with the related pages on the same line when
-    // there is room, so that the first example starts high on the page.
+    Wrap::new([
+        Row::new(title_items).key("page-title-row"),
+        Container::new(components.key("page-components"))
+            .padding(MetricRole::ControlPaddingY)
+            .key("page-components-row"),
+    ])
+    .key("page-titles")
+}
+
+/// What the page is for, with the related pages on the same line when there is
+/// room, so that the first example starts high on the page.
+fn lead(entry: &'static Entry, places: &GalleryHistory) -> Element {
     let links = crate::catalogue::related(entry.page);
     let related = (!links.is_empty()).then(|| {
         let see_also = Label::new("See also:")
@@ -587,35 +611,10 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory, can_detach:
             .extend_children(links)
             .key("related-examples")
     });
-    let purpose = label("page-purpose", entry.purpose);
-    rows.push(
-        Wrap::new([purpose])
-            .extend_children(related)
-            .gap(MetricRole::SectionGap)
-            .key("page-lead"),
-    );
-    // A page that fills its window keeps the room for its content and says
-    // what to try in its own header.
-    if entry.page != Page::Live {
-        rows.push(
-            Container::new(
-                Label::new(
-                    RichText::new()
-                        .icon(Icon::Tune)
-                        .gap()
-                        .text(format!("Try it: {}", entry.help)),
-                )
-                .color_role(ColorRole::OnInfoContainer)
-                .key("page-introduction"),
-            )
-            .padding(MetricRole::ItemGap)
-            .background_role(ColorRole::InfoContainer)
-            .key("page-try"),
-        );
-    }
-    Container::new(Column::new(rows).key("page-header-rows"))
-        .padding(MetricRole::ContentMargin)
-        .key("page-header")
+    Wrap::new([label("page-purpose", entry.purpose)])
+        .extend_children(related)
+        .gap(MetricRole::SectionGap)
+        .key("page-lead")
 }
 
 /// A page's header above its content, which gets the height that is left.

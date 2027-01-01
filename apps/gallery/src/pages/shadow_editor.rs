@@ -211,6 +211,18 @@ impl ShadowSettings {
         )
     }
 
+    /// The code of a component that draws `figure` and its shadow.
+    fn paint_code(&self, figure: &str, draw: &str) -> String {
+        let shadow = self.shadow_code().replace("\n    ", "\n        ");
+        let color = match self.role_code() {
+            Some(role) => format!("p.color({role})"),
+            None => self.literal_code(),
+        };
+        format!(
+            "// In a component's paint, which a 280 × 120 size measures:\nfn paint(&self, p: &mut Painter) -> Result<(), DrawError> {{\n    {figure}\n    let shadow = {shadow};\n    let color = {color};\n    {draw}\n}}",
+        )
+    }
+
     /// The code that builds what [`Self::show`] shows.
     fn code(&self) -> String {
         let shadow = format!("let shadow = {};", self.shadow_code());
@@ -226,32 +238,18 @@ impl ShadowSettings {
                  .border_role(ColorRole::PanelBorder)\n    \
                  .{method}(shadow, {color})\n    .key(\"sample\")"
             ),
-            "inner" | "stroke" | "fill" => {
-                let (figure, draw) = if self.caster == "inner" {
-                    (
-                        "let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;\n    let shape = Shape::rounded(Length::from(16));",
-                        "p.fill_shape(rect, shape, p.color(ColorRole::Surface).mix(Color::WHITE, 0.19)?)?;\n    p.inner_shadow_shape(rect, shape, shadow, color);\n    Ok(())",
-                    )
-                } else if self.caster == "stroke" {
-                    (
-                        "let trace = (0..=64)\n        .map(|i| {\n            let t = i as f32 / 64.0;\n            Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polyline(trace)?;\n    let style = StrokeStyle::new(Length::new(4.0)?)\n        .with_cap(LineCap::Round)\n        .with_join(LineJoin::Round);",
-                        "p.shadow_path(&figure, VectorStyle::Stroke(style), shadow, color)?;\n    p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))",
-                    )
-                } else {
-                    (
-                        "let star = (0..10)\n        .map(|i| {\n            let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);\n            let radius = if i % 2 == 0 { 48.0 } else { 20.0 };\n            Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polygon(star)?;",
-                        "p.shadow_path(&figure, VectorStyle::Fill(FillRule::NonZero), shadow, color)?;\n    p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::OnSurface))",
-                    )
-                };
-                let color = match self.role_code() {
-                    Some(role) => format!("p.color({role})"),
-                    None => self.literal_code(),
-                };
-                format!(
-                    "// In a component's paint, which a 280 × 120 size measures:\nfn paint(&self, p: &mut Painter) -> Result<(), DrawError> {{\n    {figure}\n    {}\n    let color = {color};\n    {draw}\n}}",
-                    shadow.replace("\n    ", "\n        ")
-                )
-            }
+            "inner" => self.paint_code(
+                "let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;\n    let shape = Shape::rounded(Length::from(16));",
+                "p.fill_shape(rect, shape, p.color(ColorRole::Surface).mix(Color::WHITE, 0.19)?)?;\n    p.inner_shadow_shape(rect, shape, shadow, color);\n    Ok(())",
+            ),
+            "stroke" => self.paint_code(
+                "let trace = (0..=64)\n        .map(|i| {\n            let t = i as f32 / 64.0;\n            Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polyline(trace)?;\n    let style = StrokeStyle::new(Length::new(4.0)?)\n        .with_cap(LineCap::Round)\n        .with_join(LineJoin::Round);",
+                "p.shadow_path(&figure, VectorStyle::Stroke(style), shadow, color)?;\n    p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))",
+            ),
+            "fill" => self.paint_code(
+                "let star = (0..10)\n        .map(|i| {\n            let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);\n            let radius = if i % 2 == 0 { 48.0 } else { 20.0 };\n            Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polygon(star)?;",
+                "p.shadow_path(&figure, VectorStyle::Fill(FillRule::NonZero), shadow, color)?;\n    p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::OnSurface))",
+            ),
             _ => format!(
                 "{shadow}\nlet text = TextSpan::new({:?}).size(Length::new({})?);\nLabel::new(RichText::new().span(text))\n    \
                  .{method}(shadow, {color})\n    .key(\"sample\")",
@@ -265,6 +263,7 @@ impl ShadowSettings {
     fn show(&self) -> Result<Element, crate::GalleryError> {
         let shadow = self.shadow()?;
         let tint = self.tint()?;
+        let figure = |kind| Figure { kind, shadow, tint }.key("sample");
         Ok(match self.caster {
             "box" => {
                 let card = Container::new(Column::new([]).key("content"))
@@ -277,16 +276,9 @@ impl ShadowSettings {
                 }
                 .key("sample")
             }
-            "inner" | "stroke" | "fill" => Figure {
-                kind: match self.caster {
-                    "inner" => FigureKind::Well,
-                    "stroke" => FigureKind::Wave,
-                    _ => FigureKind::Star,
-                },
-                shadow,
-                tint,
-            }
-            .key("sample"),
+            "inner" => figure(FigureKind::Well),
+            "stroke" => figure(FigureKind::Wave),
+            "fill" => figure(FigureKind::Star),
             _ => {
                 let text = TextSpan::new(self.text.clone()).size(Length::new(TEXT_SIZE)?);
                 let label = Label::new(RichText::new().span(text));
@@ -333,45 +325,49 @@ impl Component for Figure {
             Tint::Role(role) => p.color(role),
             Tint::Literal(color) => color,
         };
-        if self.kind == FigureKind::Well {
-            let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;
-            let shape = Shape::rounded(Length::from(16));
-            p.fill_shape(
-                rect,
-                shape,
-                p.color(ColorRole::Surface).mix(Color::WHITE, 0.19)?,
-            )?;
-            p.inner_shadow_shape(rect, shape, self.shadow, color);
-            Ok(())
-        } else if self.kind == FigureKind::Star {
-            let star = (0..10)
-                .map(|i| {
-                    let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
-                    let radius = if i % 2 == 0 { 48.0 } else { 20.0 };
-                    Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let figure = Path::polygon(star)?;
-            p.shadow_path(
-                &figure,
-                VectorStyle::Fill(FillRule::NonZero),
-                self.shadow,
-                color,
-            )?;
-            p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::OnSurface))
-        } else {
-            let trace = (0..=64)
-                .map(|i| {
-                    let t = i as f32 / 64.0;
-                    Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let figure = Path::polyline(trace)?;
-            let style = StrokeStyle::new(Length::new(4.0)?)
-                .with_cap(LineCap::Round)
-                .with_join(LineJoin::Round);
-            p.shadow_path(&figure, VectorStyle::Stroke(style), self.shadow, color)?;
-            p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))
+        match self.kind {
+            FigureKind::Well => {
+                let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;
+                let shape = Shape::rounded(Length::from(16));
+                p.fill_shape(
+                    rect,
+                    shape,
+                    p.color(ColorRole::Surface).mix(Color::WHITE, 0.19)?,
+                )?;
+                p.inner_shadow_shape(rect, shape, self.shadow, color);
+                Ok(())
+            }
+            FigureKind::Star => {
+                let star = (0..10)
+                    .map(|i| {
+                        let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+                        let radius = if i % 2 == 0 { 48.0 } else { 20.0 };
+                        Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let figure = Path::polygon(star)?;
+                p.shadow_path(
+                    &figure,
+                    VectorStyle::Fill(FillRule::NonZero),
+                    self.shadow,
+                    color,
+                )?;
+                p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::OnSurface))
+            }
+            FigureKind::Wave => {
+                let trace = (0..=64)
+                    .map(|i| {
+                        let t = i as f32 / 64.0;
+                        Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let figure = Path::polyline(trace)?;
+                let style = StrokeStyle::new(Length::new(4.0)?)
+                    .with_cap(LineCap::Round)
+                    .with_join(LineJoin::Round);
+                p.shadow_path(&figure, VectorStyle::Stroke(style), self.shadow, color)?;
+                p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))
+            }
         }
     }
     fn inspect(&self) -> ComponentDetails {

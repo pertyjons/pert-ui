@@ -55,18 +55,23 @@ enum FontChoice {
     System,
 }
 
+/// How the native gallery opens.
+#[derive(Debug, Default, PartialEq)]
+struct NativeGallery {
+    /// The key of the page it opens on; `None` for the first.
+    page: Option<String>,
+    /// Draws on the CPU instead of the GPU.
+    software: bool,
+    fonts: FontChoice,
+}
+
 /// What one run of the program does.
 #[derive(Debug, PartialEq)]
 enum Mode {
-    Gallery(FontChoice),
-    SoftwareGallery(FontChoice),
-    Page(String, bool, FontChoice),
+    Gallery(NativeGallery),
+    /// The native gallery, served to an MCP client.
     #[cfg(feature = "mcp")]
-    Mcp {
-        page: Option<String>,
-        software: bool,
-        fonts: FontChoice,
-    },
+    Mcp(NativeGallery),
     Headless,
     MultiWindow,
     LiveBenchmark,
@@ -74,8 +79,9 @@ enum Mode {
     ZoomBenchmark,
     WorkspaceSave(PathBuf),
     WorkspaceRestore(PathBuf),
-    InteractionCheck,
-    SoftwareInteractionCheck,
+    InteractionCheck {
+        software: bool,
+    },
     Screenshot {
         page: String,
         target: String,
@@ -99,15 +105,17 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
         };
         let next = match flag {
             "--help" | "-h" => return Ok(Mode::Help),
-            "--page" => Mode::Page(
-                arguments
+            "--page" => {
+                let page = arguments
                     .next()
                     .and_then(|v| v.into_string().ok())
                     .filter(|v| !v.is_empty() && !v.starts_with("--"))
-                    .ok_or("--page requires a page key")?,
-                false,
-                FontChoice::default(),
-            ),
+                    .ok_or("--page requires a page key")?;
+                Mode::Gallery(NativeGallery {
+                    page: Some(page),
+                    ..NativeGallery::default()
+                })
+            }
             "--fonts" => {
                 if fonts.is_some() {
                     return Err("--fonts given twice".into());
@@ -128,7 +136,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
             "--live-benchmark" => Mode::LiveBenchmark,
             "--live-smoke" => Mode::LiveSmoke,
             "--zoom-benchmark" => Mode::ZoomBenchmark,
-            "--interaction-check" => Mode::InteractionCheck,
+            "--interaction-check" => Mode::InteractionCheck { software: false },
             "--mcp" => {
                 if mcp {
                     return Err("--mcp given twice".into());
@@ -143,55 +151,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                 software = true;
                 continue;
             }
-            "--screenshot" => {
-                let mut take = |what: &str| {
-                    arguments
-                        .next()
-                        .ok_or_else(|| format!("--screenshot requires {what}"))
-                };
-                let mut page = take("a page")?;
-                let mut scale = 1.0;
-                let mut theme = checks::screenshot::ScreenshotTheme::default();
-                let mut seen_scale = false;
-                let mut seen_theme = false;
-                loop {
-                    if page == "--scale" && !seen_scale {
-                        scale = take("a scale")?
-                            .to_str()
-                            .and_then(|text| text.parse::<f64>().ok())
-                            .filter(|scale| scale.is_finite() && *scale > 0.0)
-                            .ok_or("--scale needs a positive number")?;
-                        seen_scale = true;
-                    } else if page == "--theme" && !seen_theme {
-                        theme = take("a theme")?
-                            .to_str()
-                            .and_then(checks::screenshot::ScreenshotTheme::named)
-                            .ok_or(
-                                "--theme accepts dark, light, violet, dracula, nord, code or aqua",
-                            )?;
-                        seen_theme = true;
-                    } else {
-                        break;
-                    }
-                    page = take("a page")?;
-                }
-                if page.to_str().is_some_and(|page| page.starts_with("--")) {
-                    return Err("unknown or repeated screenshot option".into());
-                }
-                let page = page
-                    .into_string()
-                    .map_err(|page| format!("unexpected page {page:?}"))?;
-                let target = take("a target")?
-                    .into_string()
-                    .map_err(|target| format!("unexpected target {target:?}"))?;
-                Mode::Screenshot {
-                    page,
-                    target,
-                    path: PathBuf::from(take("a file path")?),
-                    scale,
-                    theme,
-                }
-            }
+            "--screenshot" => screenshot(&mut arguments)?,
             "--workspace-check-save" | "--workspace-check-restore" => {
                 // A path need not be valid Unicode.
                 let path = PathBuf::from(
@@ -211,42 +171,78 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
             return Err("choose at most one mode".into());
         }
     }
-    let font_choice = fonts.unwrap_or_default();
-    let selected = match (chosen.unwrap_or(Mode::Gallery(font_choice)), software) {
-        (Mode::Gallery(_), false) => Mode::Gallery(font_choice),
-        (Mode::Gallery(_), true) => Mode::SoftwareGallery(font_choice),
-        (Mode::Page(key, _, _), sw) => Mode::Page(key, sw, font_choice),
-        (Mode::InteractionCheck, true) => Mode::SoftwareInteractionCheck,
-        (other, false) => other,
-        (_, true) => {
-            return Err("--cpu applies to the native gallery and --interaction-check".into());
+    let mut selected = chosen.unwrap_or(Mode::Gallery(NativeGallery::default()));
+    if software {
+        match &mut selected {
+            Mode::Gallery(NativeGallery { software, .. }) | Mode::InteractionCheck { software } => {
+                *software = true;
+            }
+            _ => return Err("--cpu applies to the native gallery and --interaction-check".into()),
         }
-    };
-    if fonts.is_some()
-        && !matches!(
-            selected,
-            Mode::Gallery(_) | Mode::SoftwareGallery(_) | Mode::Page(_, _, _)
-        )
-    {
-        return Err("--fonts applies only to the native gallery and --page".into());
+    }
+    if let Some(fonts) = fonts {
+        let Mode::Gallery(gallery) = &mut selected else {
+            return Err("--fonts applies only to the native gallery and --page".into());
+        };
+        gallery.fonts = fonts;
     }
     if mcp { served(selected) } else { Ok(selected) }
+}
+
+/// Parses what follows `--screenshot`: its options in any order, then the page,
+/// the target and the file path.
+fn screenshot(arguments: &mut impl Iterator<Item = OsString>) -> Result<Mode, String> {
+    let mut take = |what: &str| {
+        arguments
+            .next()
+            .ok_or_else(|| format!("--screenshot requires {what}"))
+    };
+    let mut scale = None;
+    let mut theme = None;
+    let page = loop {
+        let argument = take("a page")?;
+        if argument == "--scale" && scale.is_none() {
+            let given = take("a scale")?
+                .to_str()
+                .and_then(|text| text.parse::<f64>().ok())
+                .filter(|scale| scale.is_finite() && *scale > 0.0)
+                .ok_or("--scale needs a positive number")?;
+            scale = Some(given);
+        } else if argument == "--theme" && theme.is_none() {
+            let given = take("a theme")?
+                .to_str()
+                .and_then(checks::screenshot::ScreenshotTheme::named)
+                .ok_or("--theme accepts dark, light, violet, dracula, nord, code or aqua")?;
+            theme = Some(given);
+        } else {
+            break argument;
+        }
+    };
+    if page.to_str().is_some_and(|page| page.starts_with("--")) {
+        return Err("unknown or repeated screenshot option".into());
+    }
+    let page = page
+        .into_string()
+        .map_err(|page| format!("unexpected page {page:?}"))?;
+    let target = take("a target")?
+        .into_string()
+        .map_err(|target| format!("unexpected target {target:?}"))?;
+    Ok(Mode::Screenshot {
+        page,
+        target,
+        path: PathBuf::from(take("a file path")?),
+        scale: scale.unwrap_or(1.0),
+        theme: theme.unwrap_or_default(),
+    })
 }
 
 /// The native gallery in `mode`, served to an MCP client.
 #[cfg(feature = "mcp")]
 fn served(mode: Mode) -> Result<Mode, String> {
-    let (page, software, fonts) = match mode {
-        Mode::Gallery(fonts) => (None, false, fonts),
-        Mode::SoftwareGallery(fonts) => (None, true, fonts),
-        Mode::Page(page, software, fonts) => (Some(page), software, fonts),
-        _ => return Err("--mcp applies only to the native gallery and --page".into()),
-    };
-    Ok(Mode::Mcp {
-        page,
-        software,
-        fonts,
-    })
+    match mode {
+        Mode::Gallery(gallery) => Ok(Mode::Mcp(gallery)),
+        _ => Err("--mcp applies only to the native gallery and --page".into()),
+    }
 }
 #[cfg(not(feature = "mcp"))]
 fn served(_: Mode) -> Result<Mode, String> {
@@ -408,9 +404,11 @@ fn live_smoke() -> Result<(), Box<dyn Error>> {
 
 /// Opens the gallery in a window. `attached` runs once it is mounted.
 fn native_gallery(
-    software: bool,
-    page: Option<String>,
-    fonts: FontChoice,
+    NativeGallery {
+        page,
+        software,
+        fonts,
+    }: NativeGallery,
     attached: impl FnOnce(
         &mut pert_ui::Runtime,
         &pert_ui::WidgetId,
@@ -464,17 +462,9 @@ fn native_gallery(
 
 fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
     match mode {
-        Mode::Gallery(fonts) => native_gallery(false, None, fonts, |_, _| Ok(())),
-        Mode::Page(key, software, fonts) => {
-            native_gallery(software, Some(key), fonts, |_, _| Ok(()))
-        }
-        Mode::SoftwareGallery(fonts) => native_gallery(true, None, fonts, |_, _| Ok(())),
+        Mode::Gallery(gallery) => native_gallery(gallery, |_, _| Ok(())),
         #[cfg(feature = "mcp")]
-        Mode::Mcp {
-            page,
-            software,
-            fonts,
-        } => crate::mcp::serve_native(|attach| native_gallery(software, page, fonts, attach)),
+        Mode::Mcp(gallery) => crate::mcp::serve_native(|attach| native_gallery(gallery, attach)),
         Mode::Headless => {
             let summary = headless()?;
             writeln!(std::io::stdout().lock(), "{summary}")?;
@@ -486,8 +476,7 @@ fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
         Mode::ZoomBenchmark => pages::layout::zoom_benchmark(),
         Mode::WorkspaceSave(path) => checks::workspace::run(true, &path),
         Mode::WorkspaceRestore(path) => checks::workspace::run(false, &path),
-        Mode::InteractionCheck => checks::interaction::run(false),
-        Mode::SoftwareInteractionCheck => checks::interaction::run(true),
+        Mode::InteractionCheck { software } => checks::interaction::run(software),
         Mode::Screenshot {
             page,
             target,

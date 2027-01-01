@@ -1,7 +1,7 @@
 //! Palette, density, typography and icon editors.
 mod diagrams;
 use super::desk::{Edit, Follow, ThemeDesk, built_in, cell, own_color};
-use super::paint_widgets::{Face, Tile};
+use super::tile::{Face, Tile};
 use crate::GalleryError;
 use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
@@ -30,6 +30,18 @@ pub(super) fn role_title(role: ColorRole) -> String {
         Some(rest) => format!("Text on {rest}"),
         None => name,
     }
+}
+
+/// The roles that no section lists, so that a new one is never missing.
+fn unlisted<R: Copy + PartialEq + 'static>(
+    all: &[R],
+    sections: impl Iterator<Item = &'static [R]>,
+) -> Vec<R> {
+    let listed: Vec<_> = sections.flatten().collect();
+    all.iter()
+        .copied()
+        .filter(|role| !listed.contains(&role))
+        .collect()
 }
 
 const COLOR_SECTIONS: &[(&str, &[ColorRole])] = {
@@ -160,15 +172,10 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
     let draft = ui.signal(theme.palette(theme.mode()?)?.color(ColorRole::Primary));
     let palette = theme.palette_binding()?;
     let mut lists = Vec::new();
-    let listed: Vec<_> = COLOR_SECTIONS
-        .iter()
-        .flat_map(|(_, roles)| *roles)
-        .collect();
-    let rest: Vec<_> = ColorRole::ALL
-        .iter()
-        .copied()
-        .filter(|role| !listed.contains(&role))
-        .collect();
+    let rest = unlisted(
+        ColorRole::ALL,
+        COLOR_SECTIONS.iter().map(|(_, roles)| *roles),
+    );
     let others = (!rest.is_empty()).then_some(("Other", &rest[..]));
     let halves = [Track::weighted(1.)?, Track::weighted(1.)?];
     for (title, roles) in COLOR_SECTIONS.iter().copied().chain(others) {
@@ -382,15 +389,10 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
     let theme = desk.theme();
     let active = theme.metrics_binding()?;
     let current = theme.metrics(theme.density()?)?;
-    let listed: Vec<_> = METRIC_SECTIONS
-        .iter()
-        .flat_map(|(_, _, roles)| *roles)
-        .collect();
-    let rest: Vec<_> = MetricRole::ALL
-        .iter()
-        .copied()
-        .filter(|role| !listed.contains(&role))
-        .collect();
+    let rest = unlisted(
+        MetricRole::ALL,
+        METRIC_SECTIONS.iter().map(|(_, _, roles)| *roles),
+    );
     let others = (!rest.is_empty()).then_some(("Other", None, &rest[..]));
     let mut values = Vec::new();
     let mut sections = Vec::new();
@@ -400,11 +402,12 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
     for (title, diagram, roles) in groups.chain(others) {
         let mut rows = Vec::new();
         for &role in roles {
+            let name = words(&format!("{role:?}"));
             let value = ui.signal(f64::from(current.metric(role)));
             values.push((role, value.clone()));
             let set = {
                 let desk = desk.clone();
-                let value = value.clone();
+                let (name, value) = (name.clone(), value.clone());
                 move |cx: &EventContext, step: Edit, px: f32| {
                     let density = desk.theme().density()?;
                     let current = desk.theme().metrics(density)?;
@@ -414,7 +417,7 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
                             theme.set_metrics(density, changed).map(|_| ())
                         }),
                         Err(reason) => {
-                            desk.say(format!("{}: {reason}.", words(&format!("{role:?}"))))?;
+                            desk.say(format!("{name}: {reason}."))?;
                             value.set(f64::from(current.metric(role)))
                         }
                     }
@@ -429,7 +432,6 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
             )?;
             let density = desk.clone();
             let context = desk.clone();
-            let name = words(&format!("{role:?}"));
             rows.push(
                 Row::new([
                     label("name", name.clone()).with_grow(1),
@@ -667,11 +669,11 @@ fn glyph_browser(
         .list_rows(
             |(key, _, _)| (*key).to_owned(),
             move |(_, label, ch)| {
-                let text = match &glyph_font {
-                    Some(font) => match fonts.icon_glyph(font.clone(), *ch) {
-                        Ok(glyph) => RichText::new().icon(glyph).gap().text(*label),
-                        Err(_) => RichText::from(format!("{ch}  {label}")),
-                    },
+                let glyph = glyph_font
+                    .as_ref()
+                    .and_then(|font| fonts.icon_glyph(font.clone(), *ch).ok());
+                let text = match glyph {
+                    Some(glyph) => RichText::new().icon(glyph).gap().text(*label),
                     None => RichText::from(format!("{ch}  {label}")),
                 };
                 Label::new(text).overflow(TextOverflow::Ellipsis)

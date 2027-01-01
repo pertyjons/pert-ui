@@ -235,6 +235,17 @@ fn session_outline(ui: &Runtime, status: &Signal<String>) -> Result<Element, Run
     ))
 }
 
+/// Outlines a whole component as wide as a focus ring.
+fn outline(painter: &mut Painter, role: ColorRole) -> Result<(), DrawError> {
+    let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
+    painter.stroke_shape(
+        Rect::from_size(painter.size()),
+        Shape::RECTANGLE,
+        width,
+        painter.color(role),
+    )
+}
+
 /// What a chip carries: the application's name for it, never a position.
 struct Swatch(&'static str);
 
@@ -323,15 +334,8 @@ impl Component for Chip {
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         // The chip left behind is outlined while its drag is in progress.
-        let size = painter.size();
         if self.dragging {
-            let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
-            painter.stroke_shape(
-                Rect::from_size(size),
-                Shape::RECTANGLE,
-                width,
-                painter.color(ColorRole::Primary),
-            )?;
+            outline(painter, ColorRole::Primary)?;
         }
         Ok(())
     }
@@ -404,20 +408,13 @@ impl Component for Bin {
         })
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let (Some(over), size) = (self.over, painter.size()) else {
-            return Ok(());
-        };
-        let role = match over {
-            DropResponse::Accepted(_) => ColorRole::Primary,
-            DropResponse::Rejected | DropResponse::Forbidden => ColorRole::Error,
-        };
-        let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
-        painter.stroke_shape(
-            Rect::from_size(size),
-            Shape::RECTANGLE,
-            width,
-            painter.color(role),
-        )
+        match self.over {
+            None => Ok(()),
+            Some(DropResponse::Accepted(_)) => outline(painter, ColorRole::Primary),
+            Some(DropResponse::Rejected | DropResponse::Forbidden) => {
+                outline(painter, ColorRole::Error)
+            }
+        }
     }
 }
 

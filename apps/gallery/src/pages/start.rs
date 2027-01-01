@@ -303,7 +303,7 @@ fn lesson(
             .key("source-title"),
         code.key("lesson-code").with_searchable(false),
     ]);
-    let body = crate::card::Sheet::new([
+    let body = Sheet::new([
         steps,
         Label::new(about).key("lesson-about"),
         Beside::new(

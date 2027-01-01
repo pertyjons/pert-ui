@@ -12,38 +12,50 @@ const MAXIMIZE_HELP: &str = "Build output is cramped at its edge. Press the arro
 const MAXIMIZE_TRY: &str = "Type 3 in Filter or scroll first: it is still so afterwards. The toolbar stays, since it is outside the layout. Notes did not ask for the button.";
 const NESTED_HELP: &str = "Structure holds a second layout. Escape in its Outline returns to the inner editor, and a reveal opens both.";
 
-/// The sample workspace's files: path, kind, lines and what the editor shows.
-const FILES: [(&str, &str, &str, &str); 4] = [
-    (
-        "src/main.rs",
-        "Rust source",
-        "3",
-        "fn main() {\n    layout::run();\n}",
-    ),
-    (
-        "src/layout.rs",
-        "Rust source",
-        "4",
-        "pub fn run() {\n    // TODO: restore the workspace\n    todo!()\n}",
-    ),
-    (
-        "docs/layout.md",
-        "Markdown",
-        "2",
-        "# Layout\nTools dock at the edges.",
-    ),
-    (
-        "README.md",
-        "Markdown",
-        "2",
-        "# Midnight Copper\nAmiga 500 demo • 512 KB • PAL",
-    ),
+/// A file of the sample workspace, with what the editor shows.
+struct SampleFile {
+    path: &'static str,
+    kind: &'static str,
+    lines: &'static str,
+    text: &'static str,
+}
+const FILES: [SampleFile; 4] = [
+    SampleFile {
+        path: "src/main.rs",
+        kind: "Rust source",
+        lines: "3",
+        text: "fn main() {\n    layout::run();\n}",
+    },
+    SampleFile {
+        path: "src/layout.rs",
+        kind: "Rust source",
+        lines: "4",
+        text: "pub fn run() {\n    // TODO: restore the workspace\n    todo!()\n}",
+    },
+    SampleFile {
+        path: "docs/layout.md",
+        kind: "Markdown",
+        lines: "2",
+        text: "# Layout\nTools dock at the edges.",
+    },
+    SampleFile {
+        path: "README.md",
+        kind: "Markdown",
+        lines: "2",
+        text: "# Midnight Copper\nAmiga 500 demo • 512 KB • PAL",
+    },
 ];
-fn file(path: &str) -> (&'static str, &'static str, &'static str, &'static str) {
+/// The sample file at `path`, or a stand-in for a selected folder.
+fn file(path: &str) -> &'static SampleFile {
     FILES
-        .into_iter()
-        .find(|file| file.0 == path)
-        .unwrap_or(("", "Folder", "", ""))
+        .iter()
+        .find(|file| file.path == path)
+        .unwrap_or(&SampleFile {
+            path: "",
+            kind: "Folder",
+            lines: "",
+            text: "",
+        })
 }
 fn name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
@@ -251,6 +263,51 @@ fn maximize_example(ui: &Runtime) -> Result<Element, RuntimeError> {
         .key("maximize-stage"))
 }
 
+/// A layout whose tool window holds a second layout around an editor.
+fn nested_example(ui: &Runtime, can_detach: bool) -> Result<ToolWindowLayout, RuntimeError> {
+    let inner_text = ui.signal(
+        TextDocument::new("fn inner() {\n    outline();\n}")
+            .map_err(pert_ui::ApplicationError::new)?,
+    );
+    let inner = ToolWindowLayout::new(
+        Document::edit(inner_text)
+            .line_numbers(true)
+            .highlight_caret_line(true)
+            .key("inner-editor")
+            .with_label("Inner editor"),
+    )
+    .center_min_width(Length::from(120))
+    .detachable(can_detach)
+    .window(
+        ToolWindow::new(
+            "nested-outline",
+            "Outline",
+            padded(
+                "nested-outline-body",
+                [Button::new("fn inner", |_| Ok(()))
+                    .frameless()
+                    .key("outline-item")],
+            ),
+        )
+        .icon(Icon::Link),
+    );
+    Ok(ToolWindowLayout::new(padded(
+        "outer-editor",
+        [CodeView::new(
+            ui.signal("mod structure;\n\nfn outer() {}".to_owned())
+                .read_only(),
+        )
+        .key("outer-text")],
+    ))
+    .window(
+        ToolWindow::new("structure", "Structure", inner.key("inner-frame"))
+            .icon(Icon::Settings)
+            .edge(ToolEdge::Right)
+            .extent(Length::from(360)),
+    )
+    .detachable(can_detach))
+}
+
 pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, RuntimeError> {
     let names = ui.signal(false);
     let changes = ui.signal("No change yet.".to_owned());
@@ -263,7 +320,7 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
     let selection = ListSelection::new(ui, SelectionMode::Single);
     let paths = ["src", "docs"]
         .into_iter()
-        .chain(FILES.iter().map(|file| file.0))
+        .chain(FILES.iter().map(|file| file.path))
         .collect::<Vec<_>>();
     let hierarchy = DataSource::new(paths)
         .search_text(|path| name(path).to_owned())
@@ -293,13 +350,13 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
     });
 
     // Search: results that select their file in the tree.
-    let results = FILES.iter().filter(|file| file.0.contains("layout"));
+    let results = FILES.iter().filter(|file| file.path.contains("layout"));
     let results = results.enumerate().map(|(index, file)| {
         let (tree, selection, open) = (tree.clone(), selection.clone(), open.clone());
-        Button::new(file.0, move |_| {
-            tree.set_expanded(file.0.split('/').next().unwrap_or_default(), true)?;
-            selection.select([file.0.to_owned()])?;
-            open(file.0)
+        Button::new(file.path, move |_| {
+            tree.set_expanded(file.path.split('/').next().unwrap_or_default(), true)?;
+            selection.select([file.path.to_owned()])?;
+            open(file.path)
         })
         .frameless()
         .key(format!("result-{index}"))
@@ -313,13 +370,14 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
         .map(|path| format!("Problems ({})", problems(path).len()))?;
     let problem_list = Dynamic::new(selected.read_only(), |_, path| {
         let found = problems(path);
-        let lines: Vec<_> = match found.is_empty() {
-            true => vec![label("none", format!("Nothing found in {}.", name(path)))],
-            false => found
+        let lines: Vec<_> = if found.is_empty() {
+            vec![label("none", format!("Nothing found in {}.", name(path)))]
+        } else {
+            found
                 .iter()
                 .enumerate()
                 .map(|(index, problem)| label(&format!("problem-{index}"), *problem))
-                .collect(),
+                .collect()
         };
         Column::new(lines).key("problems")
     });
@@ -351,12 +409,12 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
         Property::new(
             "kind",
             "Kind",
-            label("property-kind", field(|path| file(path).1.to_owned())?),
+            label("property-kind", field(|path| file(path).kind.to_owned())?),
         ),
         Property::new(
             "lines",
             "Lines",
-            label("property-lines", field(|path| file(path).2.to_owned())?),
+            label("property-lines", field(|path| file(path).lines.to_owned())?),
         ),
         Property::new(
             "read-only",
@@ -381,8 +439,12 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
             Label::new(selected.read_only())
                 .style(TextStyle::Caption)
                 .key("editor-file"),
-            CodeView::new(selected.read_only().map(|path| file(path).3.to_owned())?)
-                .key("editor-text"),
+            CodeView::new(
+                selected
+                    .read_only()
+                    .map(|path| file(path).text.to_owned())?,
+            )
+            .key("editor-text"),
             Button::new(properties_label, move |_| {
                 show_properties.toggle("properties").map(|_| ())
             })
@@ -514,47 +576,7 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
         .border_role(ColorRole::PanelBorder)
         .key("tool-stage");
 
-    let inner_text = ui.signal(
-        TextDocument::new("fn inner() {\n    outline();\n}")
-            .map_err(pert_ui::ApplicationError::new)?,
-    );
-    let inner = ToolWindowLayout::new(
-        Document::edit(inner_text)
-            .line_numbers(true)
-            .highlight_caret_line(true)
-            .key("inner-editor")
-            .with_label("Inner editor"),
-    )
-    .center_min_width(Length::from(120))
-    .detachable(can_detach)
-    .window(
-        ToolWindow::new(
-            "nested-outline",
-            "Outline",
-            padded(
-                "nested-outline-body",
-                [Button::new("fn inner", |_| Ok(()))
-                    .frameless()
-                    .key("outline-item")],
-            ),
-        )
-        .icon(Icon::Link),
-    );
-    let nested = ToolWindowLayout::new(padded(
-        "outer-editor",
-        [CodeView::new(
-            ui.signal("mod structure;\n\nfn outer() {}".to_owned())
-                .read_only(),
-        )
-        .key("outer-text")],
-    ))
-    .window(
-        ToolWindow::new("structure", "Structure", inner.key("inner-frame"))
-            .icon(Icon::Settings)
-            .edge(ToolEdge::Right)
-            .extent(Length::from(360)),
-    )
-    .detachable(can_detach);
+    let nested = nested_example(ui, can_detach)?;
     Ok(wide_page([
         section(
             "tool-window-demo",

@@ -4,8 +4,14 @@ use pert_ui::component::*;
 use pert_ui::prelude::*;
 use pert_ui::{AxisMapping, GeometryError, ViewScale, ViewTransform};
 
+/// The sheet's size in document coordinates.
 const WIDTH: f32 = 600.;
 const HEIGHT: f32 = 240.;
+/// The width of the left ruler and the height of the top one.
+const LEFT: f32 = 40.;
+const TOP: f32 = 28.;
+/// The height of the overview.
+const STRIP: f32 = 84.;
 
 #[derive(Clone, Copy, PartialEq)]
 enum TileId {
@@ -32,6 +38,10 @@ struct Tile {
     selected: bool,
 }
 type Tiles = [Tile; 4];
+
+fn selected_count(tiles: &Tiles) -> usize {
+    tiles.iter().filter(|t| t.selected).count()
+}
 
 fn bounds(tiles: &Tiles) -> Result<Option<Rect>, GeometryError> {
     let mut group: Option<Rect> = None;
@@ -60,17 +70,16 @@ pub(super) fn composition(ui: &Runtime) -> Result<Element, RuntimeError> {
     let all = tiles.clone();
     let reset = tiles.clone();
     let enclosed = ui.signal(false);
-    let count = tiles.map(|ts| format!("{} selected", ts.iter().filter(|t| t.selected).count()))?;
+    let count = tiles.map(|ts| format!("{} selected", selected_count(ts)))?;
     let tools = arrangement_tools(&tiles)?;
     let overlay = ui.signal(true);
     let zoom = ui.signal(1u16);
-    let home = Point::new(WIDTH / 2., HEIGHT / 2.)?;
     let canvas = Canvas {
         overlay: overlay.read_only(),
         floating: true,
         zoom: zoom.read_only(),
         factor: 1,
-        center: home,
+        center: sheet_center()?,
         arranged: std::cell::Cell::new(None),
         navigation: None,
         tiles,
@@ -131,6 +140,14 @@ struct Drag {
     band: Option<Rect>,
 }
 
+/// A pan through the overview: where it started and how far the sheet's center
+/// is from the pointer.
+#[derive(Clone, Copy)]
+struct Pan {
+    before: Point,
+    offset: Point,
+}
+
 struct Canvas {
     overlay: ReadSignal<bool>,
     floating: bool,
@@ -145,6 +162,11 @@ struct Canvas {
     drag: Option<Drag>,
 }
 
+fn sheet_center() -> Result<Point, GeometryError> {
+    Point::new(WIDTH / 2., HEIGHT / 2.)
+}
+
+/// Fits the whole sheet beside the rulers.
 fn view(size: Size) -> Result<ViewTransform, GeometryError> {
     let width = (size.width() - LEFT).max(0.);
     let height = (size.height() - TOP).max(0.);
@@ -213,6 +235,57 @@ impl Canvas {
             .then(|| Overview::new(size, self.factor, self.center, self.floating))
             .transpose()
     }
+    /// How the sheet is drawn: as the overview says when zoomed in, or fitted.
+    fn sheet_view(overview: Option<Overview>, size: Size) -> Result<ViewTransform, GeometryError> {
+        match overview {
+            Some(map) => Ok(map.transform),
+            None => view(size),
+        }
+    }
+    /// Pans through the overview. `None` leaves the event to the sheet.
+    fn navigate(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+        p: Point,
+        map: Overview,
+    ) -> Result<Option<InputOutcome>, RuntimeError> {
+        if let Some(pan) = self.navigation {
+            if matches!(e.kind(), PointerKind::Move) {
+                let at = map.map.invert(p)?;
+                let next = map.limit_center(at.offset(pan.offset.x(), pan.offset.y())?)?;
+                if next != self.center {
+                    self.center = next;
+                    cx.invalidate(Invalidation::Paint);
+                }
+            }
+            return Ok(Some(InputOutcome::Handled));
+        }
+        if !map.panel.contains(p) {
+            return Ok(None);
+        }
+        if !(matches!(e.kind(), PointerKind::Press(PointerButton::Primary))
+            && map.frame.contains(p))
+        {
+            return Ok(Some(InputOutcome::Ignored));
+        }
+        let at = map.map.invert(p)?;
+        let target = if map.visible.contains(at) {
+            map.visible.center()
+        } else {
+            at
+        };
+        let offset = Point::new(target.x() - at.x(), target.y() - at.y())?;
+        cx.request_focus();
+        cx.capture_pointer()?;
+        self.navigation = Some(Pan {
+            before: self.center,
+            offset,
+        });
+        self.center = map.limit_center(target)?;
+        cx.invalidate(Invalidation::Paint);
+        Ok(Some(InputOutcome::Handled))
+    }
     fn shown(&self) -> Tiles {
         self.drag.map_or(self.committed, |d| d.preview)
     }
@@ -241,7 +314,7 @@ impl Component for Canvas {
             }
             self.factor = factor;
             if factor == 1 {
-                self.center = Point::new(WIDTH / 2., HEIGHT / 2.)?;
+                self.center = sheet_center()?;
             } else if let Some(size) = self.arranged.get()
                 && let Some(map) = self.overview(size)?
             {
@@ -297,46 +370,11 @@ impl Component for Canvas {
         if let Some(map) = overview
             && self.drag.is_none()
             && releasing.is_none()
+            && let Some(outcome) = self.navigate(cx, e, p, map)?
         {
-            if let Some(pan) = self.navigation {
-                if matches!(e.kind(), PointerKind::Move) {
-                    let at = map.map.invert(p)?;
-                    let next = map.limit_center(at.offset(pan.offset.x(), pan.offset.y())?)?;
-                    if next != self.center {
-                        self.center = next;
-                        cx.invalidate(Invalidation::Paint);
-                    }
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            if map.panel.contains(p) {
-                if matches!(e.kind(), PointerKind::Press(PointerButton::Primary))
-                    && map.frame.contains(p)
-                {
-                    let at = map.map.invert(p)?;
-                    let target = if map.visible.contains(at) {
-                        map.visible.center()
-                    } else {
-                        at
-                    };
-                    let offset = Point::new(target.x() - at.x(), target.y() - at.y())?;
-                    cx.request_focus();
-                    cx.capture_pointer()?;
-                    self.navigation = Some(Pan {
-                        before: self.center,
-                        offset,
-                    });
-                    self.center = map.limit_center(target)?;
-                    cx.invalidate(Invalidation::Paint);
-                    return Ok(InputOutcome::Handled);
-                }
-                return Ok(InputOutcome::Ignored);
-            }
+            return Ok(outcome);
         }
-        let transform = match overview {
-            Some(map) => map.transform,
-            None => view(size)?,
-        };
+        let transform = Self::sheet_view(overview, size)?;
         let at = transform.invert(p)?;
         match e.kind() {
             PointerKind::Press(PointerButton::Primary) if self.drag.is_none() => {
@@ -447,16 +485,13 @@ impl Component for Canvas {
         }
         details.properties.insert(
             "selected".into(),
-            InspectValue::Number(tiles.iter().filter(|t| t.selected).count() as f64),
+            InspectValue::Number(selected_count(&tiles) as f64),
         );
         details
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let overview = self.overview(p.size())?;
-        let view = match overview {
-            Some(map) => map.transform,
-            None => view(p.size())?,
-        };
+        let view = Self::sheet_view(overview, p.size())?;
         let tiles = self.shown();
         let primary = p.color(ColorRole::Primary);
         let ink = p.color(ColorRole::OnSurface);
@@ -569,7 +604,7 @@ impl Arrange {
 }
 
 fn arrangement_tools(tiles: &Signal<Tiles>) -> Result<Element, RuntimeError> {
-    let multiple = tiles.map(|ts| ts.iter().filter(|t| t.selected).count() >= 2)?;
+    let multiple = tiles.map(|ts| selected_count(ts) >= 2)?;
     let controls = [
         ("left", "Left", Arrange::Left),
         ("center-x", "Center X", Arrange::CenterX),
@@ -592,9 +627,6 @@ fn arrangement_tools(tiles: &Signal<Tiles>) -> Result<Element, RuntimeError> {
     });
     Ok(Wrap::new(controls).key("arrangement-tools"))
 }
-
-const LEFT: f32 = 40.;
-const TOP: f32 = 28.;
 
 // Rulers use the same local origin and scale as the sheet. No separate
 // increment state is needed when the available width changes.
@@ -683,16 +715,6 @@ fn ruler_ticks(
                 .then(|| (value, pixel.clamp(edge, end - 1.)))
         }))
 }
-
-#[cfg(test)]
-mod tests;
-
-#[derive(Clone, Copy)]
-struct Pan {
-    before: Point,
-    offset: Point,
-}
-const STRIP: f32 = 84.;
 
 #[derive(Clone, Copy)]
 struct Overview {
@@ -791,3 +813,6 @@ impl Overview {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

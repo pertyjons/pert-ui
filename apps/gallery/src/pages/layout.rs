@@ -297,19 +297,26 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
             "Sizing rules below are separate examples. Resize the window, drag, then cancel with Escape to compare them.",
         ),
     ];
-    for (key, title, rule) in [
-        ("equal", "Equal shares (default)", SplitSizing::EQUAL),
+    for (key, title, rule, locked) in [
+        ("equal", "Equal shares (default)", SplitSizing::EQUAL, false),
         (
             "first",
             "Fixed first extent: 180 px",
             SplitSizing::first(180.into()),
+            false,
         ),
         (
             "second",
             "Fixed second extent: 180 px",
             SplitSizing::second(180.into()),
+            false,
         ),
-        ("ratio", "Locked ratio: 30% / 70%", SplitSizing::ratio(0.3)?),
+        (
+            "ratio",
+            "Locked ratio: 30% / 70%",
+            SplitSizing::ratio(0.3)?,
+            true,
+        ),
     ] {
         let split = SplitPane::new(
             SplitAxis::LeftRight,
@@ -317,11 +324,7 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
             tile("b", "Second pane"),
         )
         .sizing(rule);
-        let split = if key == "ratio" {
-            split.locked()
-        } else {
-            split
-        };
+        let split = if locked { split.locked() } else { split };
         examples.push(stage(key, 120, Element::new("split", split)));
     }
     examples.push(Element::new(
@@ -335,18 +338,19 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
             content_writer.set(next.into())
         }),
     ));
-    for (key, rule) in [
-        ("content-first", SplitSizing::CONTENT_FIRST),
-        ("content-second", SplitSizing::CONTENT_SECOND),
+    for (key, title, rule) in [
+        (
+            "content-first",
+            "Content-sized first pane",
+            SplitSizing::CONTENT_FIRST,
+        ),
+        (
+            "content-second",
+            "Content-sized second pane",
+            SplitSizing::CONTENT_SECOND,
+        ),
     ] {
-        examples.push(label(
-            &format!("{key}-title"),
-            if key == "content-first" {
-                "Content-sized first pane"
-            } else {
-                "Content-sized second pane"
-            },
-        ));
+        examples.push(label(&format!("{key}-title"), title));
         examples.push(stage(
             key,
             110,
@@ -395,30 +399,23 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
     ]))
 }
 pub(crate) fn region_layouts(ui: &Runtime) -> Result<Element, RuntimeError> {
-    let permissions: Vec<_> = (0..4).map(|_| ui.signal(true)).collect();
+    let [top, bottom, left, right] = [(); 4].map(|()| ui.signal(true));
     let whole = ui.signal(true);
     let mut examples = vec![intro(
         "help",
         "Drag an edge to resize its region. All five regions are present and the center contains another RegionLayout. Each outer edge can be locked independently, and the layout-wide switch locks every edge at once: the stricter setting wins, so an edge resizes only while both allow it. Each region scrolls overflow.",
     )];
     // The layout-wide switch and the four edges side by side, in one row.
-    let mut locks = vec![
+    let locks = [
         Label::new("Can be dragged:")
             .color_role(ColorRole::Muted)
             .key("locks-title"),
         toggle("lock-all", "All edges", &whole),
+        toggle("lock-top", "Top", &top),
+        toggle("lock-bottom", "Bottom", &bottom),
+        toggle("lock-left", "Left", &left),
+        toggle("lock-right", "Right", &right),
     ];
-    for (i, (name, title)) in [
-        ("top", "Top"),
-        ("bottom", "Bottom"),
-        ("left", "Left"),
-        ("right", "Right"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        locks.push(toggle(&format!("lock-{name}"), title, &permissions[i]));
-    }
     examples.push(Wrap::new(locks).gap(MetricRole::SectionGap).key("locks"));
     examples.push(stage(
         "shell-stage",
@@ -428,16 +425,16 @@ pub(crate) fn region_layouts(ui: &Runtime) -> Result<Element, RuntimeError> {
             RegionLayout::new()
                 .top(tile("global-tools", "Top — full-width global tools"))
                 .top_height(64.into())
-                .top_resizable(permissions[0].read_only())
+                .top_resizable(top.read_only())
                 .bottom(tile("global-status", "Bottom — full-width global status"))
                 .bottom_height(48.into())
-                .bottom_resizable(permissions[1].read_only())
+                .bottom_resizable(bottom.read_only())
                 .left(tile("navigation", "Left navigation"))
                 .left_width(140.into())
-                .left_resizable(permissions[2].read_only())
+                .left_resizable(left.read_only())
                 .right(tile("inspector", "Right inspector"))
                 .right_width(160.into())
-                .right_resizable(permissions[3].read_only())
+                .right_resizable(right.read_only())
                 .resizable(whole.read_only())
                 .center(Element::new(
                     "inner-shell",

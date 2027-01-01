@@ -15,6 +15,35 @@ const FILES: &[(&str, &str)] = &[
     ("pages/animation.rs", include_str!("pages/animation.rs")),
     ("pages/chips.rs", include_str!("pages/chips.rs")),
     ("pages/controls.rs", include_str!("pages/controls.rs")),
+    (
+        "controls/colors.rs",
+        include_str!("pages/controls/colors.rs"),
+    ),
+    (
+        "controls/families.rs",
+        include_str!("pages/controls/families.rs"),
+    ),
+    ("controls/forms.rs", include_str!("pages/controls/forms.rs")),
+    (
+        "controls/parameters.rs",
+        include_str!("pages/controls/parameters.rs"),
+    ),
+    (
+        "controls/popups.rs",
+        include_str!("pages/controls/popups.rs"),
+    ),
+    (
+        "controls/progress.rs",
+        include_str!("pages/controls/progress.rs"),
+    ),
+    (
+        "controls/toolbar.rs",
+        include_str!("pages/controls/toolbar.rs"),
+    ),
+    (
+        "controls/typography.rs",
+        include_str!("pages/controls/typography.rs"),
+    ),
     ("controls/wheel.rs", include_str!("pages/controls/wheel.rs")),
     ("pages/data.rs", include_str!("pages/data.rs")),
     (
@@ -553,8 +582,7 @@ impl<'a> Syntax<'a> {
                 }
                 first = begin;
             }
-            let text = format!("{}{}", &self.source[first..line], &self.source[line..end]);
-            return outdent(&text);
+            return outdent(&self.source[first..end]);
         }
         outdent(&format!(
             "{}{}",
@@ -618,19 +646,7 @@ fn children(syntax: &Syntax<'_>, range: Range<usize>) -> Option<String> {
     text.push_str(&syntax.source[from..syntax.tokens[range.end - 1].1.end]);
     // The opening bracket is inline; the items and the closing one are indented.
     let (open, rest) = text.split_once('\n').unwrap_or((&text, ""));
-    let rest: Vec<_> = rest.lines().collect();
-    let indent = rest
-        .iter()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| line.len() - line.trim_start().len())
-        .min()
-        .unwrap_or(0);
-    let rest = rest
-        .iter()
-        .map(|line| line.get(indent.min(line.len())..).unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n");
-    Some(format!("{open}\n{rest}"))
+    Some(format!("{open}\n{}", outdent(rest)))
 }
 
 /// The helpers a listing mentions, from its own file or the gallery's.
@@ -732,24 +748,17 @@ fn listing_at(source: &str, line: u32, column: u32) -> Option<String> {
         parts.push(syntax.cut(statement));
     }
     let shown = children(&syntax, first..last)?;
-    let helpers = helpers(&syntax, borrowed);
+    let mut helpers = helpers(&syntax, borrowed);
+    if helpers.is_empty() {
+        parts.push(format!("Column::new({shown})"));
+        return Some(parts.join("\n"));
+    }
     // An expression cannot stand before the helpers; a statement can, and the
     // listing then ends with what it made.
-    parts.push(if helpers.is_empty() {
-        format!("Column::new({shown})")
-    } else {
-        format!("let example = Column::new({shown});")
-    });
-    let mut text = parts.join("\n");
-    let ends = !helpers.is_empty();
-    for helper in helpers {
-        text.push_str("\n\n");
-        text.push_str(&helper);
-    }
-    if ends {
-        text.push_str("\n\nexample");
-    }
-    Some(text)
+    parts.push(format!("let example = Column::new({shown});"));
+    helpers.insert(0, parts.join("\n"));
+    helpers.push("example".to_owned());
+    Some(helpers.join("\n\n"))
 }
 
 /// The items called `names` in the start page's file, in that order.

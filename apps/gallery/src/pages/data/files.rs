@@ -4,9 +4,11 @@ use crate::card::{Beside, Sheet, wide_page};
 use crate::gallery::{help, label, section, stage, toggle};
 use pert_ui::live::*;
 use pert_ui::prelude::*;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::{
     cell::{OnceCell, RefCell},
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
     time::Duration,
 };
@@ -115,11 +117,43 @@ pub(crate) fn send_or_keep<T: Send + 'static>(
     }
 }
 
+/// The response that arrived and, after it, those that found the mailbox full.
+fn with_backlog<T>(response: T, backlog: &RefCell<Vec<T>>) -> impl Iterator<Item = T> {
+    let queued = std::mem::take(&mut *backlog.borrow_mut());
+    std::iter::once(response).chain(queued)
+}
+
+/// Starts the one thread that lists folders slowly, and returns its bounded
+/// queue. The thread exits once the queue's sender drops or the page is gone.
+#[cfg(not(target_arch = "wasm32"))]
+fn slow_listing_worker(answers: UiSender<DirectoryResponse>) -> SyncSender<DirectoryRequest> {
+    let (requests, queue) = sync_channel::<DirectoryRequest>(64);
+    let _ = std::thread::Builder::new()
+        .name("gallery-slow-listing".to_owned())
+        .spawn(move || {
+            for request in queue {
+                std::thread::sleep(Duration::from_millis(600));
+                let listing = listing(request.directory());
+                let mut response = request.respond(listing);
+                // A worker may wait: retry while the mailbox is full.
+                while let Err(error) = answers.send(response) {
+                    match error {
+                        SendError::Full(refused) => response = refused,
+                        // The page and its browser are gone.
+                        SendError::Closed(_) => return,
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        });
+    requests
+}
+
 /// Lists a folder of the library together with the folders the page created
 /// in it. A created folder lists as empty, apart from what was created in it.
 pub(crate) fn listing_with(
     directory: &Path,
-    created: &[std::path::PathBuf],
+    created: &[PathBuf],
 ) -> Result<Vec<DirectoryEntry>, ListingError> {
     let made = || {
         created
@@ -148,7 +182,7 @@ pub(crate) fn listing_with(
 /// rules a filesystem would apply. The parent must list, so a folder that
 /// cannot be read is refused, and a name that is taken is refused.
 pub(crate) fn create_folder(
-    created: &mut Vec<std::path::PathBuf>,
+    created: &mut Vec<PathBuf>,
     operation: &FileOperation,
 ) -> Result<(), FileOperationError> {
     let FileOperation::CreateFolder { parent, .. } = operation else {
@@ -190,8 +224,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
         let Some(controller) = target.get() else {
             return Ok(());
         };
-        let queued = std::mem::take(&mut *waiting.borrow_mut());
-        for response in std::iter::once(response).chain(queued) {
+        for response in with_backlog(response, &waiting) {
             let (applied, stale) = counts.get()?;
             counts.set(match controller.deliver(response)? {
                 ListingDelivery::Stale => (applied, stale + 1),
@@ -206,8 +239,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
     // spawning an unbounded thread per navigation; it exits once its sender
     // drops at runtime shutdown.
     #[cfg(not(target_arch = "wasm32"))]
-    let worker: Rc<OnceCell<std::sync::mpsc::SyncSender<DirectoryRequest>>> =
-        Rc::new(OnceCell::new());
+    let worker = OnceCell::new();
     let controller = FileBrowserController::new(
         ui,
         ListSelection::new(ui, SelectionMode::Multiple),
@@ -215,45 +247,18 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
         move |request| {
             // The callback must not block: a slow listing waits on a worker thread.
             #[cfg(not(target_arch = "wasm32"))]
-            if latency.get().unwrap_or(false) {
-                let channel = worker.get_or_init(|| {
-                    let (tx, rx) = std::sync::mpsc::sync_channel::<DirectoryRequest>(64);
-                    let worker_sender = sender.clone();
-                    let _ = std::thread::Builder::new()
-                        .name("gallery-slow-listing".to_owned())
-                        .spawn(move || {
-                            while let Ok(request) = rx.recv() {
-                                std::thread::sleep(Duration::from_millis(600));
-                                let listing = listing(request.directory());
-                                let mut response = request.respond(listing);
-                                // A worker may wait: retry while the mailbox is full.
-                                loop {
-                                    match worker_sender.send(response) {
-                                        Ok(()) => break,
-                                        Err(SendError::Full(refused)) => {
-                                            response = refused;
-                                            std::thread::sleep(Duration::from_millis(10));
-                                        }
-                                        // The page and its browser are gone.
-                                        Err(SendError::Closed(_)) => return,
-                                    }
-                                }
-                            }
-                        });
-                    tx
-                });
-                match channel.try_send(request) {
+            let request = if latency.get().unwrap_or(false) {
+                let worker = worker.get_or_init(|| slow_listing_worker(sender.clone()));
+                match worker.try_send(request) {
                     Ok(()) => return,
-                    Err(
-                        std::sync::mpsc::TrySendError::Full(request)
-                        | std::sync::mpsc::TrySendError::Disconnected(request),
-                    ) => {
-                        let listing = listing(request.directory());
-                        send_or_keep(&sender, &backlog, request.respond(listing));
-                        return;
+                    // A worker that cannot take it leaves the listing to the page.
+                    Err(TrySendError::Full(request) | TrySendError::Disconnected(request)) => {
+                        request
                     }
                 }
-            }
+            } else {
+                request
+            };
             #[cfg(target_arch = "wasm32")]
             let _ = &latency;
             let listing = listing(request.directory());
@@ -414,6 +419,14 @@ fn describe(outcome: FileDialogOutcome) -> String {
     }
 }
 
+/// A dialog's error as a button action reports it.
+fn as_runtime_error(error: FileDialogError) -> RuntimeError {
+    match error {
+        FileDialogError::Runtime(error) => error,
+        error => ApplicationError::new(error).into(),
+    }
+}
+
 /// A file dialog over the same synthetic library, one request per button.
 pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let slot: Rc<OnceCell<FileDialogController>> = Rc::new(OnceCell::new());
@@ -423,8 +436,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
         let Some(dialog) = target.get() else {
             return Ok(());
         };
-        let queued = std::mem::take(&mut *waiting.borrow_mut());
-        for response in std::iter::once(response).chain(queued) {
+        for response in with_backlog(response, &waiting) {
             dialog.deliver(response)?;
         }
         Ok(())
@@ -432,7 +444,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
     let sender = mailbox.sender();
     // The folders the dialog created: the synthetic library has no disk, so
     // the page keeps them and lists them with the library.
-    let created: Rc<RefCell<Vec<std::path::PathBuf>>> = Rc::default();
+    let created: Rc<RefCell<Vec<PathBuf>>> = Rc::default();
     let listed = created.clone();
     let dialog = FileDialogController::new(ui, [ROOT], move |request| {
         let listing = listing_with(request.directory(), &listed.borrow());
@@ -452,8 +464,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
             let Some(dialog) = answers.get() else {
                 return Ok(());
             };
-            let queued = std::mem::take(&mut *held.borrow_mut());
-            for response in std::iter::once(response).chain(queued) {
+            for response in with_backlog(response, &held) {
                 dialog.deliver_operation(response)?;
             }
             Ok(())
@@ -480,13 +491,6 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
     ui.keep_alive(mailbox);
     let report = ui.signal("Open a dialog to choose something.".to_owned());
     let stored = ui.signal(memory.encode());
-    let audio = || -> Result<Vec<FileFilter>, FileDialogError> {
-        Ok(vec![
-            FileFilter::new("wav", "Samples (*.wav)", ["wav"])?,
-            FileFilter::new("text", "Notes (*.txt)", ["txt"])?,
-            FileFilter::all("all", "All files")?,
-        ])
-    };
     // `first` is where a purpose starts until it has a remembered folder: an
     // explicit starting folder would otherwise take precedence over it.
     let opener = |key: &str, title: &str, request: FileDialogRequest, first: Option<&[&str]>| {
@@ -494,28 +498,22 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
         let first = first.map(|parts| {
             parts
                 .iter()
-                .fold(std::path::PathBuf::from(ROOT), |path, segment| {
-                    path.join(segment)
-                })
+                .fold(PathBuf::from(ROOT), |path, segment| path.join(segment))
         });
         Element::new(
             key,
             Button::new(title, move |_| {
                 let request = match &first {
-                    Some(first) if memory.last_folder(request.context_key()).is_none() => {
-                        match request.clone().start_folder(first) {
-                            Ok(request) => request,
-                            Err(FileDialogError::Runtime(error)) => return Err(error),
-                            Err(error) => return Err(ApplicationError::new(error).into()),
-                        }
-                    }
+                    Some(first) if memory.last_folder(request.context_key()).is_none() => request
+                        .clone()
+                        .start_folder(first)
+                        .map_err(as_runtime_error)?,
                     _ => request.clone(),
                 };
                 match dialog.open(request) {
                     // A press while a session is open is ignored.
                     Ok(()) | Err(FileDialogError::Busy) => Ok(()),
-                    Err(FileDialogError::Runtime(error)) => Err(error),
-                    Err(error) => Err(ApplicationError::new(error).into()),
+                    Err(error) => Err(as_runtime_error(error)),
                 }
             }),
         )
@@ -525,13 +523,15 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
             .context(context)
             .map_err(ApplicationError::new)
     };
-    let filters = audio().map_err(ApplicationError::new)?;
+    let wav = FileFilter::new("wav", "Samples (*.wav)", ["wav"]).map_err(ApplicationError::new)?;
+    let text = FileFilter::new("text", "Notes (*.txt)", ["txt"]).map_err(ApplicationError::new)?;
+    let all = FileFilter::all("all", "All files").map_err(ApplicationError::new)?;
     let buttons = Wrap::new([
         opener(
             "open-file",
             "Open file…",
             asked(FileDialogMode::OpenFile, "open-sample")?
-                .filters(filters.clone())
+                .filters([wav.clone(), text.clone(), all.clone()])
                 .map_err(ApplicationError::new)?,
             None,
         ),
@@ -553,7 +553,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
             asked(FileDialogMode::SaveFile, "save-notes")?
                 .title("Save notes")
                 // Notes first, so the suggested name completes to notes.txt.
-                .filters([filters[1].clone(), filters[0].clone(), filters[2].clone()])
+                .filters([text, wav, all])
                 .and_then(|request| request.suggested_name("notes"))
                 .map_err(ApplicationError::new)?,
             Some(&["Projects"]),

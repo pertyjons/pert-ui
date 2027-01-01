@@ -1,5 +1,5 @@
 //! Translates addresses from the gallery's original category strips at its import boundary.
-use crate::catalogue::CATEGORIES;
+use crate::catalogue;
 use pert_ui::{ViewState, Workspace, WorkspaceError, WorkspacePath, WorkspaceValue};
 use std::collections::BTreeMap;
 
@@ -87,16 +87,36 @@ fn original_page(category: &str, page: &str) -> bool {
 }
 
 fn home(key: &str) -> Option<&'static str> {
-    CATEGORIES
-        .iter()
-        .find(|c| c.pages.iter().any(|p| p.key == key))
-        .map(|c| c.key)
+    catalogue::by_key(key).map(|(category, _)| category.key)
 }
 
 fn selection(state: &ViewState) -> Option<&str> {
     (state.kind() == "tabs")
         .then(|| state.get("selected")?.as_text())
         .flatten()
+}
+
+/// Whether `state` is what `category`'s old strip could save: nothing, or the
+/// selection of one of its original pages.
+fn valid_selection(category: &str, state: &ViewState) -> bool {
+    state.kind() == "tabs"
+        && state.expect_only(&["selected"]).is_ok()
+        && (state.get("selected").is_none()
+            || selection(state).is_some_and(|page| original_page(category, page)))
+}
+
+/// The page that shows what an original `page` held at `rest` below it: some
+/// of its sections have become pages of their own.
+fn current_page<'a>(page: &'a str, rest: &[&str]) -> &'a str {
+    match (page, rest) {
+        ("files", ["page", "sections", "dialog-section", ..]) => "file-dialog",
+        ("text", ["page", "sections", "buttons", ..]) => "buttons",
+        ("editing", ["page", "sections", "sign-in-example", ..]) => "sign-in",
+        ("chips", ["page", "sections", "breadcrumb-section", ..]) => "breadcrumbs",
+        ("controls", ["page", "sections", "surfaces", ..]) => "popups",
+        ("input", ["page", "sections", "keyboard", ..]) => "keyboard",
+        _ => page,
+    }
 }
 
 /// Returns the validated document and whether it was migrated from an
@@ -117,33 +137,26 @@ pub(crate) fn decode(text: &str) -> Result<(Workspace, bool), WorkspaceError> {
         let mut segments: Vec<_> = path.segments().collect();
         let tail = segments.strip_prefix(TABS);
         match tail {
-            Some([category, "category-pages"]) if old_home(category).is_some() => {
+            Some([category, "category-pages"]) if let Some(default) = old_home(category) => {
                 migrated = true;
-                if state.kind() != "tabs"
-                    || state.expect_only(&["selected"]).is_err()
-                    || state.get("selected").is_some()
-                        && selection(state).is_none_or(|page| !original_page(category, page))
-                {
+                if !valid_selection(category, state) {
                     return Err(WorkspaceError::Malformed(format!(
                         "invalid previous gallery tab selection at {path}"
                     )));
                 }
-                let default = old_home(category);
-                let destination = selection(state).and_then(home).or(default);
-                if let Some(destination) = destination {
-                    // Two old strips can converge. Prefer the visible selection,
-                    // then the strip whose family still owns the destination.
-                    let visible = Some(*category) == active;
-                    let priority = (visible, Some(destination) == default);
-                    if visible {
-                        active_home = Some(destination);
-                    }
-                    if selected_tabs
-                        .get(destination)
-                        .is_none_or(|(old, _)| priority > *old)
-                    {
-                        selected_tabs.insert(destination, (priority, state.clone()));
-                    }
+                let destination = selection(state).and_then(home).unwrap_or(default);
+                // Two old strips can converge. Prefer the visible selection,
+                // then the strip whose family still owns the destination.
+                let visible = Some(*category) == active;
+                let priority = (visible, destination == default);
+                if visible {
+                    active_home = Some(destination);
+                }
+                if selected_tabs
+                    .get(destination)
+                    .is_none_or(|(old, _)| priority > *old)
+                {
+                    selected_tabs.insert(destination, (priority, state.clone()));
                 }
                 continue;
             }
@@ -172,15 +185,7 @@ pub(crate) fn decode(text: &str) -> Result<(Workspace, bool), WorkspaceError> {
                         "unknown previous gallery page at {path}"
                     )));
                 }
-                let page = match (*page, rest) {
-                    ("files", ["page", "sections", "dialog-section", ..]) => "file-dialog",
-                    ("text", ["page", "sections", "buttons", ..]) => "buttons",
-                    ("editing", ["page", "sections", "sign-in-example", ..]) => "sign-in",
-                    ("chips", ["page", "sections", "breadcrumb-section", ..]) => "breadcrumbs",
-                    ("controls", ["page", "sections", "surfaces", ..]) => "popups",
-                    ("input", ["page", "sections", "keyboard", ..]) => "keyboard",
-                    (key, _) => key,
-                };
+                let page = current_page(page, rest);
                 if let Some(group) = home(page) {
                     segments[TABS.len()] = group;
                     segments[TABS.len() + 2] = page;
@@ -192,11 +197,9 @@ pub(crate) fn decode(text: &str) -> Result<(Workspace, bool), WorkspaceError> {
                     }
                 }
             }
-            Some([category, ..]) if old_home(category).is_some() => {
-                if let Some(group) = old_home(category) {
-                    migrated = true;
-                    segments[TABS.len()] = group;
-                }
+            Some([category, ..]) if let Some(group) = old_home(category) => {
+                migrated = true;
+                segments[TABS.len()] = group;
             }
             _ => {}
         }

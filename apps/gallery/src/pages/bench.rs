@@ -80,15 +80,9 @@ impl ButtonOptions {
     fn show(&self, presses: &Signal<u32>) -> Element {
         let presses = presses.clone();
         let press = move |_: &mut EventContext| presses.update(|count| *count += 1);
-        // A button without a caption has nothing to show.
-        let caption = if self.caption.trim().is_empty() {
-            "Button"
-        } else {
-            &self.caption
-        };
         let mut button = match self.icon {
-            "only" => Button::icon(Icon::Save, caption, press),
-            _ => Button::new(caption, press),
+            "only" => Button::icon(Icon::Save, &self.caption, press),
+            _ => Button::new(&self.caption, press),
         };
         button = match self.icon {
             "leading" => button.leading_icon(Icon::Save),
@@ -128,6 +122,7 @@ pub(crate) fn button(ui: &Runtime) -> Result<Element, RuntimeError> {
     let state = ReadSignal::combine(
         (&caption, &icon, &frame, &enabled),
         |(caption, icon, frame, enabled)| ButtonOptions {
+            // A button without a caption has nothing to show.
             caption: if caption.trim().is_empty() {
                 "Button".to_owned()
             } else {
@@ -505,8 +500,7 @@ pub(crate) fn text(ui: &Runtime) -> Result<Element, RuntimeError> {
             counter: *counter,
         },
     )?;
-    let secret = kind.clone();
-    let result = ReadSignal::combine((&text, &secret), |(text, kind)| {
+    let result = ReadSignal::combine((&text, &kind), |(text, kind)| {
         if *kind == "password" {
             format!("The signal holds {} characters.", text.chars().count())
         } else {

@@ -2,8 +2,15 @@
 use crate::GalleryError;
 use crate::gallery::{intro, page, section};
 use crate::pages::tools::desk::ThemeDesk;
-use pert_ui::{Gradient, GradientExtend, component::*, parameter::*, prelude::*};
+use pert_ui::{
+    Gradient, GradientExtend, PaintGroup, ThemePaint, ThemePoint, ThemeSource, component::*,
+    parameter::*, prelude::*,
+};
 
+/// The size of a gradient swatch: as wide as its place, up to 480 pixels.
+fn swatch_size(space: Constraints) -> Result<Size, RuntimeError> {
+    Ok(Size::new(space.width().unwrap_or(480.).min(480.), 88.)?)
+}
 struct Swatch(Gradient);
 /// The shared stops along a line across the whole painted width, so that
 /// the stop marks below it sit where each color is.
@@ -12,8 +19,8 @@ impl Component for Across {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        Swatch::measure_swatch(cx, space)
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        swatch_size(space)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let width = p.size().width().min(480.);
@@ -21,17 +28,12 @@ impl Component for Across {
         Swatch(across).paint(p)
     }
 }
-impl Swatch {
-    fn measure_swatch(_: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(space.width().unwrap_or(480.).min(480.), 88.)?)
-    }
-}
 impl Component for Swatch {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        Self::measure_swatch(cx, space)
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        swatch_size(space)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
@@ -345,17 +347,15 @@ impl Component for GradientControl {
         if w <= 0. || h <= 0. {
             return Ok(());
         }
+        let full = Rect::from_size(size);
+        let rounded = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
         let (bounds, stops) = match self.finish {
             Finish::OpalBorder { .. } if p.focus_within() => (
-                Rect::from_size(size),
+                full,
                 [rgb([28, 101, 105]), rgb([62, 76, 144]), rgb([119, 51, 114])],
             ),
             Finish::OpalBorder { .. } => {
-                return p.fill_shape(
-                    Rect::from_size(size),
-                    Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
-                    p.color(ColorRole::Button),
-                );
+                return p.fill_shape(full, rounded, p.color(ColorRole::Button));
             }
             Finish::SpectrumRail => {
                 let height = h.min(20.);
@@ -369,7 +369,7 @@ impl Component for GradientControl {
                 )
             }
             Finish::Enamel => (
-                Rect::from_size(size),
+                full,
                 [rgb([67, 47, 143]), rgb([122, 56, 139]), rgb([141, 62, 84])],
             ),
         };
@@ -378,11 +378,7 @@ impl Component for GradientControl {
             Point::new(w, 0.)?,
             [(0., stops[0]), (0.52, stops[1]), (1., stops[2])],
         )?;
-        p.fill_shape(
-            bounds,
-            Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
-            gradient,
-        )
+        p.fill_shape(bounds, rounded, gradient)
     }
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
         let Finish::OpalBorder { hovered } = self.finish else {
@@ -438,11 +434,9 @@ impl Component for GradientControl {
 
 const INITIAL_SUN: f32 = 0.68;
 
-pub(crate) fn gradients(
-    ui: &mut Runtime,
-    id: ParameterId,
-    desk: &ThemeDesk,
-) -> Result<Element, GalleryError> {
+/// A landscape that follows a palette and a parameter, with ordinary controls
+/// over painted backdrops.
+fn horizon(ui: &mut Runtime, id: ParameterId) -> Result<Element, GalleryError> {
     let palette = ui.signal(Sky::Afterglow);
     let (position, host) = ui.parameter(
         id,
@@ -495,8 +489,7 @@ pub(crate) fn gradients(
             finish: Finish::SpectrumRail,
         },
     );
-    let mut sections = Vec::new();
-    sections.push(section(
+    Ok(section(
         "landscape-demo",
         "Horizon",
         [
@@ -505,20 +498,23 @@ pub(crate) fn gradients(
             Element::new("sun-label", Label::new("Sun position")),
             slider,
         ],
-    ));
-    sections.push(kinds()?);
-    let raised = pert_ui::ThemePaint::linear(
-        pert_ui::ThemePoint::fraction(0., 0.)?,
-        pert_ui::ThemePoint::fraction(0., 1.)?,
+    ))
+}
+
+/// A paint for every control surface, applied to and removed from the theme.
+fn control_surfaces(desk: &ThemeDesk) -> Result<Element, GalleryError> {
+    let raised = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.)?,
+        ThemePoint::fraction(0., 1.)?,
         [
-            (0., pert_ui::ThemeSource::base_tone(0.08)?),
-            (1., pert_ui::ThemeSource::base_tone(-0.12)?),
+            (0., ThemeSource::base_tone(0.08)?),
+            (1., ThemeSource::base_tone(-0.12)?),
         ],
     )?;
     // The theme editor's handle, so that its undo and display cover these too.
     let (apply, reset) = (desk.clone(), desk.clone());
-    let group = pert_ui::PaintGroup::ControlSurface;
-    sections.push(section(
+    let group = PaintGroup::ControlSurface;
+    Ok(section(
         "control-theme",
         "Control surfaces",
         [
@@ -537,8 +533,11 @@ pub(crate) fn gradients(
             })
             .key("reset-control-theme"),
         ],
-    ));
+    ))
+}
 
+/// What a gradient does past its geometry: mirrored and repeated stops.
+fn materials() -> Result<Element, GalleryError> {
     let metal = Gradient::linear(
         Point::default(),
         Point::new(65., 28.)?,
@@ -569,7 +568,7 @@ pub(crate) fn gradients(
             ]),
         )
     };
-    sections.push(section(
+    Ok(section(
         "materials",
         "Pattern & finish",
         [Element::new(
@@ -579,8 +578,41 @@ pub(crate) fn gradients(
                 material("stripes", "Screen print · repeating hard stops", stripes),
             ]),
         )],
-    ));
+    ))
+}
 
+/// Overlapping shapes, which show that a group fades as one picture.
+struct LayerOverlapSample;
+impl Component for LayerOverlapSample {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(space.width().unwrap_or(280.).min(280.), 84.)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let size = p.size();
+        let sweep = Gradient::sweep(
+            Point::new(size.width() * 0.5, size.height() * 0.5)?,
+            -45.,
+            360.,
+            stops(),
+        )?;
+        p.fill_rect(Rect::from_size(size), sweep);
+        p.fill_shape(
+            Rect::new(14., 12., 120., 58.)?,
+            Shape::rounded(Length::from(8)),
+            rgb([42, 128, 224]),
+        )?;
+        p.fill_shape(
+            Rect::new(82., 20., 120., 54.)?,
+            Shape::rounded(Length::from(8)),
+            rgb([238, 108, 77]),
+        )
+    }
+}
+
+fn clips_and_opacity(ui: &Runtime) -> Result<Element, GalleryError> {
     // Isolated group opacity and mixed rounded/cut child clipping.
     let group_opacity = ui.signal(Opacity::new(0.7)?);
     let clip_shape = Shape::RECTANGLE
@@ -588,39 +620,6 @@ pub(crate) fn gradients(
         .with_corner(CornerPosition::TopRight, Corner::cut(Length::from(14)))
         .with_corner(CornerPosition::BottomRight, Corner::round(Length::from(16)))
         .with_corner(CornerPosition::BottomLeft, Corner::cut(Length::from(14)));
-    struct LayerOverlapSample;
-    impl Component for LayerOverlapSample {
-        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
-            Ok(())
-        }
-        fn measure(
-            &self,
-            _: &MeasureContext<'_>,
-            space: Constraints,
-        ) -> Result<Size, RuntimeError> {
-            Ok(Size::new(space.width().unwrap_or(280.).min(280.), 84.)?)
-        }
-        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-            let size = p.size();
-            let sweep = Gradient::sweep(
-                Point::new(size.width() * 0.5, size.height() * 0.5)?,
-                -45.,
-                360.,
-                stops(),
-            )?;
-            p.fill_rect(Rect::from_size(size), sweep);
-            p.fill_shape(
-                Rect::new(14., 12., 120., 58.)?,
-                Shape::rounded(Length::from(8)),
-                rgb([42, 128, 224]),
-            )?;
-            p.fill_shape(
-                Rect::new(82., 20., 120., 54.)?,
-                Shape::rounded(Length::from(8)),
-                rgb([238, 108, 77]),
-            )
-        }
-    }
     let clipped_card = Element::new(
         "clipped-group",
         Container::new(Element::new("overlap", LayerOverlapSample))
@@ -638,7 +637,7 @@ pub(crate) fn gradients(
         })
         .key(key)
     };
-    sections.push(section(
+    Ok(section(
         "clips-opacity",
         "Rounded clips & group opacity",
         [
@@ -652,6 +651,19 @@ pub(crate) fn gradients(
                 ]),
             ),
         ],
-    ));
-    Ok(page(sections))
+    ))
+}
+
+pub(crate) fn gradients(
+    ui: &mut Runtime,
+    id: ParameterId,
+    desk: &ThemeDesk,
+) -> Result<Element, GalleryError> {
+    Ok(page([
+        horizon(ui, id)?,
+        kinds()?,
+        control_surfaces(desk)?,
+        materials()?,
+        clips_and_opacity(ui)?,
+    ]))
 }

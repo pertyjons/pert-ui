@@ -1017,18 +1017,21 @@ fn the_file_page_saves_through_its_dialog_and_reports_the_outcome() {
         let entries = ui.find_descendant(&dialog, "entries").unwrap().unwrap();
         ui.children(&entries).unwrap().len()
     };
+    let create_takes = |ui: &mut Runtime| {
+        let begin = part(ui, "new-folder");
+        ui.focus(&begin).unwrap();
+        press(ui, KeyCode::Enter);
+        settle(ui);
+        let field = part(ui, "folder-name");
+        ui.focus(&field).unwrap();
+        ui.text_input("Takes").unwrap();
+        press(ui, KeyCode::Enter);
+        // The answer and then the refreshed listing arrive through mailboxes.
+        settle(ui);
+        settle(ui);
+    };
     let before = rows(&ui);
-    let begin = part(&ui, "new-folder");
-    ui.focus(&begin).unwrap();
-    press(&mut ui, KeyCode::Enter);
-    settle(&mut ui);
-    let field = part(&ui, "folder-name");
-    ui.focus(&field).unwrap();
-    ui.text_input("Takes").unwrap();
-    press(&mut ui, KeyCode::Enter);
-    // The answer and then the refreshed listing arrive through mailboxes.
-    settle(&mut ui);
-    settle(&mut ui);
+    create_takes(&mut ui);
     assert_eq!(rows(&ui), before + 1, "the created folder is listed");
     let shown = |ui: &Runtime, name: &str| {
         ui.inspect().components.iter().any(|item| {
@@ -1037,16 +1040,7 @@ fn the_file_page_saves_through_its_dialog_and_reports_the_outcome() {
     };
     assert!(shown(&ui, "Takes"), "by its name");
     // The same name again is refused by the page, and said in the dialog.
-    let begin = part(&ui, "new-folder");
-    ui.focus(&begin).unwrap();
-    press(&mut ui, KeyCode::Enter);
-    settle(&mut ui);
-    let field = part(&ui, "folder-name");
-    ui.focus(&field).unwrap();
-    ui.text_input("Takes").unwrap();
-    press(&mut ui, KeyCode::Enter);
-    settle(&mut ui);
-    settle(&mut ui);
+    create_takes(&mut ui);
     assert_eq!(rows(&ui), before + 1);
     let said = text(&ui, "refusal").join(" ");
     assert!(said.contains("could not be created"), "{said}");

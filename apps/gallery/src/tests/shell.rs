@@ -1066,9 +1066,27 @@ fn the_window_button_of_a_page_in_a_window_brings_it_back() {
     assert!(matches!(request.action(), PresentationAction::Redock(of) if *of == window));
 }
 
+/// A page stack with one page for each of `keys`, mounted and not yet flushed.
+fn mounted_stack(
+    keys: &[&str],
+    on_select: impl FnMut(&mut EventContext, &SelectionChange) -> Result<(), RuntimeError> + 'static,
+) -> (Runtime, WidgetId) {
+    let pages = keys
+        .iter()
+        .map(|&key| Tab::new(key, key, Label::new(key).key("text")));
+    let stack = crate::shell::PageStack::new(pages, on_select);
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    let root = ui
+        .mount_tree(Column::new([stack.key("stack")]).key("root"))
+        .unwrap();
+    let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
+    (ui, stack)
+}
+
 #[test]
 fn a_stack_reports_each_change_in_order_and_after_a_failed_report() {
-    use crate::shell::PageStack;
     use std::{
         cell::{Cell, RefCell},
         rc::Rc,
@@ -1076,8 +1094,7 @@ fn a_stack_reports_each_change_in_order_and_after_a_failed_report() {
     let log = Rc::new(RefCell::new(Vec::new()));
     let fails = Rc::new(Cell::new(false));
     let (seen, refuse) = (log.clone(), fails.clone());
-    let page = |key: &str| Tab::new(key, key, Label::new(key).key("text"));
-    let stack = PageStack::new([page("a"), page("b"), page("c")], move |_, change| {
+    let (mut ui, stack) = mounted_stack(&["a", "b", "c"], move |_, change| {
         let selected = change.selected.clone().unwrap_or_default();
         seen.borrow_mut().push(selected.clone());
         if refuse.get() {
@@ -1086,14 +1103,7 @@ fn a_stack_reports_each_change_in_order_and_after_a_failed_report() {
         }
         Ok(())
     });
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
-        .unwrap();
-    let root = ui
-        .mount_tree(Column::new([stack.key("stack")]).key("root"))
-        .unwrap();
     settle(&mut ui);
-    let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
     let first = ui.find_descendant(&stack, "a").unwrap().unwrap();
     ui.reveal_child(&stack, "b").unwrap();
     let saved = ui.capture_workspace().unwrap();
@@ -1114,22 +1124,13 @@ fn a_stack_reports_each_change_in_order_and_after_a_failed_report() {
 
 #[test]
 fn a_page_asked_for_before_its_stack_was_shown_is_reported() {
-    use crate::shell::PageStack;
     use std::{cell::RefCell, rc::Rc};
     let log = Rc::new(RefCell::new(Vec::new()));
     let seen = log.clone();
-    let page = |key: &str| Tab::new(key, key, Label::new(key).key("text"));
-    let stack = PageStack::new([page("a"), page("b")], move |_, change| {
+    let (mut ui, stack) = mounted_stack(&["a", "b"], move |_, change| {
         seen.borrow_mut().push(change.selected.clone());
         Ok(())
     });
-    let mut ui = crate::noto_runtime();
-    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
-        .unwrap();
-    let root = ui
-        .mount_tree(Column::new([stack.key("stack")]).key("root"))
-        .unwrap();
-    let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
     ui.set_visible(&stack, false).unwrap();
     settle(&mut ui);
     let _ = ui.reveal_child(&stack, "b");
@@ -1141,24 +1142,14 @@ fn a_page_asked_for_before_its_stack_was_shown_is_reported() {
 
 #[test]
 fn a_restore_and_a_reveal_before_a_stack_was_shown_are_both_reported() {
-    use crate::shell::PageStack;
     use std::{cell::RefCell, rc::Rc};
     let log = Rc::new(RefCell::new(Vec::new()));
     let mount = |log: &Rc<RefCell<Vec<Option<String>>>>| {
         let seen = log.clone();
-        let page = |key: &str| Tab::new(key, key, Label::new(key).key("text"));
-        let stack = PageStack::new([page("a"), page("b"), page("c")], move |_, change| {
+        mounted_stack(&["a", "b", "c"], move |_, change| {
             seen.borrow_mut().push(change.selected.clone());
             Ok(())
-        });
-        let mut ui = crate::noto_runtime();
-        ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
-            .unwrap();
-        let root = ui
-            .mount_tree(Column::new([stack.key("stack")]).key("root"))
-            .unwrap();
-        let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
-        (ui, stack)
+        })
     };
     let (mut ui, stack) = mount(&Rc::default());
     settle(&mut ui);

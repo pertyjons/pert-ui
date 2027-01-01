@@ -3,6 +3,7 @@
 use crate::GalleryError;
 use crate::brand::BrandMark;
 pub(crate) use crate::card::{aside_title, frame, intro, page, panel, section, stage, wide_page};
+use crate::catalogue::{self, CATEGORIES, Entry, Page};
 use crate::history::GalleryHistory;
 use crate::pages::{
     chips::chips_and_choices,
@@ -26,10 +27,10 @@ use pert_ui::commands::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui::{
-    DebugOverlay, Density, MotionPreference, ParameterId, ParameterSpec, TextRenderingMode,
+    DebugOverlay, Density, FontId, MotionPreference, ParameterId, ParameterSpec, TextRenderingMode,
     TextSource, ThemeMode, UiStrings, UiZoom,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 /// The gallery's stack of categories, found once by its key below the root.
 ///
@@ -138,70 +139,7 @@ impl Gallery {
     ) -> Result<WidgetId, GalleryError> {
         ui.set_profiling(true)?;
         let status = ui.signal("Toggle the page list at the top left.".to_owned());
-        // Detaching is not limited to tabs: any mounted view can move to its own
-        // native window. The command needs the identity, which exists after mount.
-        let detach_receipt = ui.signal(None::<PresentationReceipt>);
-        let detach_note = ui.signal(
-            if can_detach {
-                "Choose a view to open in a separate window."
-            } else {
-                "Detaching views into separate OS windows is available in the desktop app."
-            }
-            .to_owned(),
-        );
-        // A refusal produces no receipt. Replace the previous window result
-        // locally as well as reporting it in the gallery status bar.
-        let report_detach = {
-            let (receipt, note, footer) =
-                (detach_receipt.clone(), detach_note.clone(), status.clone());
-            move |message: String| {
-                receipt.set(None)?;
-                note.set(message.clone())?;
-                footer.set(message)
-            }
-        };
-        let detached_view = Rc::new(RefCell::new(None::<WidgetId>));
-        let guarded_view = Rc::new(RefCell::new(None::<WidgetId>));
-        let command_view = detached_view.clone();
-        let command_receipt = detach_receipt.clone();
-        let command_status = report_detach.clone();
-        let detach_command = ui.register_command(
-            "Open the retained view in its own window",
-            CommandScope::Application,
-            vec![KeyChord::primary('d')],
-            move |ui, _| {
-                let Some(view) = command_view.borrow().clone() else {
-                    return command_status("The view to detach is not mounted yet.".to_owned());
-                };
-                if ui.window_of(&view)? != ui.primary_window() {
-                    return command_status("That view already has its own window.".to_owned());
-                }
-                let receipt =
-                    ui.request_detach(&view, NativeWindowOptions::new("Detached view")?)?;
-                command_receipt.set(Some(receipt))
-            },
-        )?;
-        // The same request refuses a view whose description forbids its own window.
-        let guarded_target = guarded_view.clone();
-        let guarded_status = report_detach;
-        let guarded_command = ui.register_command(
-            "Try to open the protected view in its own window",
-            CommandScope::Application,
-            Vec::new(),
-            move |ui, _| {
-                let Some(view) = guarded_target.borrow().clone() else {
-                    return guarded_status("The protected view is not mounted yet.".to_owned());
-                };
-                let result = ui.request_detach(&view, NativeWindowOptions::new("Protected")?);
-                guarded_status(match result {
-                    Ok(_) => "The protected view was detached after all.".to_owned(),
-                    Err(error) => format!("Detach refused: {error}"),
-                })
-            },
-        )?;
-        for command in [&detach_command, &guarded_command] {
-            ui.command_enabled(command, move |_, _| Ok(can_detach))?;
-        }
+        let detach = DetachDemo::new(ui, &status, can_detach)?;
         // Selecting a tab by key needs the runtime, which a command action has.
         let navigation_targets = NavigationTargets::default();
         let select_targets = navigation_targets.clone();
@@ -233,50 +171,12 @@ impl Gallery {
         let sidebar = Sidebar::new(ui);
         let list = PageList::new(ui, &sidebar)?;
         let places = GalleryHistory::new(ui, list.clone(), &sidebar)?;
-        let mut destinations = std::collections::HashMap::new();
-        for (category, entry) in crate::catalogue::CATEGORIES
-            .iter()
-            .flat_map(|group| group.pages.iter().map(move |page| (group, page)))
-        {
-            let (page, title) = (entry.key, entry.title);
-            let (go_places, go_status) = (places.clone(), status.clone());
-            // The gallery keeps its commands for its whole run.
-            let command = ui.register_command(
-                format!("Go to: {title}"),
-                CommandScope::Application,
-                Vec::new(),
-                move |ui, _| {
-                    go_places.go_to(ui, category.key, page)?;
-                    go_status.set(format!("Opened {title}."))
-                },
-            )?;
-            destinations.insert(command, (category.title, entry));
-        }
+        let destinations = register_destinations(ui, &places, &status)?;
         // The search lists the gallery's content and commands in one picker,
         // each row labelled by kind; typing filters it.
         let search = QuickPickController::new(ui);
         let search_targets = SearchTargets::default();
-        let (search_opener, opened_targets, search_places) =
-            (search.clone(), search_targets.clone(), places.clone());
-        let own_command = Rc::new(RefCell::new(None::<CommandId>));
-        let own = own_command.clone();
-        let search_command = ui.register_command(
-            "Search the gallery",
-            CommandScope::Application,
-            vec![KeyChord::primary('f').shifted()],
-            move |ui, context| {
-                let (items, targets) = search_items(
-                    ui,
-                    context,
-                    own.borrow().as_ref(),
-                    &search_places,
-                    &destinations,
-                )?;
-                *opened_targets.borrow_mut() = targets;
-                search_opener.open(items)
-            },
-        )?;
-        *own_command.borrow_mut() = Some(search_command.clone());
+        let search_command = register_search(ui, &search, &search_targets, &places, destinations)?;
         for (name, chord, back) in [
             ("Go back", KeyChord::navigate_back(), true),
             ("Go forward", KeyChord::navigate_forward(), false),
@@ -303,105 +203,22 @@ impl Gallery {
             .clone()
             .map(|data| ui.fonts().register(data))
             .transpose()?;
+        let parts = PageParts {
+            status: status.clone(),
+            places: places.clone(),
+            detach,
+            navigation_targets,
+            select_by_key,
+            workload,
+            desk,
+            alternate_font,
+            can_detach,
+        };
         let mut categories = Vec::new();
-        for category in crate::catalogue::CATEGORIES {
+        for category in CATEGORIES {
             let mut pages = Vec::new();
             for entry in category.pages {
-                use crate::catalogue::Page;
-                let content = match entry.page {
-                    Page::Welcome => crate::pages::start::welcome(ui, &places)?,
-                    Page::Compose => crate::pages::start::compose(ui)?,
-                    Page::Remember => crate::pages::start::remember(ui)?,
-                    Page::Build => crate::pages::start::build(ui)?,
-                    Page::Layout => layout(ui, &status)?,
-                    Page::Splits => splits(ui)?,
-                    Page::Shells => region_layouts(ui)?,
-                    Page::Scroll => scrolling(ui, &status)?,
-                    Page::Sections => sections(ui)?,
-                    Page::Transforms => transforms(ui)?,
-                    Page::Manipulation => manipulation(ui)?,
-                    Page::State => state(
-                        ui,
-                        [&detach_command, &guarded_command],
-                        detach_receipt.read_only(),
-                        detach_note.read_only(),
-                        can_detach,
-                    )?,
-                    Page::Navigation => {
-                        navigation(ui, &navigation_targets, &select_by_key, can_detach)?
-                    }
-                    Page::Breadcrumbs => {
-                        page([crate::pages::chips::breadcrumb_section(ui, &status)?])
-                    }
-                    Page::Keyboard => crate::pages::controls::keyboard(),
-                    Page::Buttons => crate::pages::controls::buttons(ui, &status)?,
-                    Page::Controls => controls(ui)?,
-                    Page::Chips => chips_and_choices(ui, &status)?,
-                    Page::Editing => text_editing(ui)?,
-                    Page::Documents => crate::pages::text::documents(ui)?,
-                    Page::Numbers => number_inputs(ui)?,
-                    Page::Input => input(ui, self.id.clone(), self.spec.clone(), &status)?,
-                    Page::Families => parameter_families(ui, &status)?,
-                    Page::Fields => field_status(ui)?,
-                    Page::Forms => adaptive_form(ui)?,
-                    Page::SignIn => page([crate::pages::text::sign_in_example(ui)?]),
-                    Page::Properties => property_grid(ui, self.property_id.clone())?,
-                    Page::Colors => colors(ui)?,
-                    Page::Toolbar => {
-                        toolbar_page(ui, self.inline_id.clone(), self.strip_ids.clone())?
-                    }
-                    Page::Matrix => crate::pages::matrix::control_matrix(ui)?,
-                    Page::Menus => menu_bar(ui)?,
-                    Page::Popups => crate::pages::controls::popups(ui)?,
-                    Page::Surfaces => transient_surfaces(ui)?,
-                    Page::Windows => floating_windows(ui, &desk, can_detach)?,
-                    Page::ToolWindows => tool_windows(ui, can_detach)?,
-                    Page::Progress => progress(ui)?,
-                    Page::Collections => collections(ui)?,
-                    Page::Tracker => crate::pages::tracker::pattern(ui)?,
-                    Page::Files => file_browser(ui)?,
-                    Page::FileDialog => page([crate::pages::data::files::file_dialog(ui)?]),
-                    Page::Dragdrop => drag_and_drop(ui)?,
-                    Page::Virtual => virtual_list(ui)?,
-                    Page::Text => typography(ui)?,
-                    Page::Fonts => fonts_and_icons(ui, alternate_font.clone())?,
-                    Page::Theme => themes()?,
-                    Page::SurfaceEditor => {
-                        wide_page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])
-                    }
-                    Page::Presets => wide_page([
-                        desk.toolbar(ui)?,
-                        crate::pages::tools::theme_studio::studio(&desk)?,
-                        crate::pages::tools::palette_seeds(ui, &desk)?,
-                    ]),
-                    Page::PaletteEditor => crate::pages::tools::appearance::palette(ui, &desk)?,
-                    Page::MetricEditor => crate::pages::tools::appearance::metrics(ui, &desk)?,
-                    Page::TypeEditor => crate::pages::tools::appearance::typography(
-                        ui,
-                        &status,
-                        alternate_font.clone(),
-                    )?,
-
-                    Page::Images => images(ui)?,
-                    Page::Shapes => vector_shapes()?,
-                    Page::ShadowEditor => crate::pages::shadow_editor::shadow_editor(ui)?,
-                    Page::Gradients => {
-                        crate::pages::gradients::gradients(ui, self.sun_id.clone(), &desk)?
-                    }
-                    Page::Meters => workload.widgets_element(ui)?,
-                    Page::Pixels => crate::pages::animation::pixels(ui)?,
-                    Page::Vectors => crate::pages::animation::vectors(ui)?,
-                    Page::Scrollers => crate::pages::animation::scrollers(ui)?,
-                    Page::Particles => crate::pages::animation::particles(ui)?,
-                    Page::Workspace => workspace_page(ui, &places, can_detach)?,
-                    Page::Profiling => profiling(ui, &places),
-                    Page::Overlay => debug_overlay(ui)?,
-                    Page::Live => Container::new(workload.element()?)
-                        .padding(MetricRole::ContentMargin)
-                        .key("live-margin")
-                        .structural(),
-                    Page::TextRendering => text_rendering_page(ui)?,
-                };
+                let content = self.content(ui, entry.page, &parts)?;
                 let header = shell::header(entry, &places, can_detach);
                 let children = [header, content.with_grow(1)];
                 let body = Element::new("example-page", ExamplePage::new(children)).structural();
@@ -498,9 +315,8 @@ impl Gallery {
         ))?;
         *mounted_root.borrow_mut() = Some(root.clone());
         ui.flush(std::time::Duration::ZERO)?;
-        *detached_view.borrow_mut() = Some(view_of(ui, &root, "detachable-view")?);
-        *guarded_view.borrow_mut() = Some(view_of(ui, &root, "guarded-view")?);
-        navigation_targets.resolve(ui, &root)?;
+        parts.detach.resolve(ui, &root)?;
+        parts.navigation_targets.resolve(ui, &root)?;
         places.start(ui, &root)?;
         // Revealing focus before the native viewport exists can scroll past the intro.
         if ui.viewport().width() > 0. && ui.viewport().height() > 0. {
@@ -508,6 +324,272 @@ impl Gallery {
         }
         Ok(root)
     }
+
+    /// What `page_shown` shows below its header.
+    fn content(
+        &self,
+        ui: &mut Runtime,
+        page_shown: Page,
+        parts: &PageParts,
+    ) -> Result<Element, GalleryError> {
+        let PageParts {
+            status,
+            places,
+            detach,
+            navigation_targets,
+            select_by_key,
+            workload,
+            desk,
+            alternate_font,
+            can_detach,
+        } = parts;
+        Ok(match page_shown {
+            Page::Welcome => crate::pages::start::welcome(ui, places)?,
+            Page::Compose => crate::pages::start::compose(ui)?,
+            Page::Remember => crate::pages::start::remember(ui)?,
+            Page::Build => crate::pages::start::build(ui)?,
+            Page::Layout => layout(ui, status)?,
+            Page::Splits => splits(ui)?,
+            Page::Shells => region_layouts(ui)?,
+            Page::Scroll => scrolling(ui, status)?,
+            Page::Sections => sections(ui)?,
+            Page::Transforms => transforms(ui)?,
+            Page::Manipulation => manipulation(ui)?,
+            Page::State => state(
+                ui,
+                [&detach.detach_command, &detach.guarded_command],
+                detach.receipt.read_only(),
+                detach.note.read_only(),
+                *can_detach,
+            )?,
+            Page::Navigation => navigation(ui, navigation_targets, select_by_key, *can_detach)?,
+            Page::Breadcrumbs => page([crate::pages::chips::breadcrumb_section(ui, status)?]),
+            Page::Keyboard => crate::pages::controls::keyboard(),
+            Page::Buttons => crate::pages::controls::buttons(ui, status)?,
+            Page::Controls => controls(ui)?,
+            Page::Chips => chips_and_choices(ui, status)?,
+            Page::Editing => text_editing(ui)?,
+            Page::Documents => crate::pages::text::documents(ui)?,
+            Page::Numbers => number_inputs(ui)?,
+            Page::Input => input(ui, self.id.clone(), self.spec.clone(), status)?,
+            Page::Families => parameter_families(ui, status)?,
+            Page::Fields => field_status(ui)?,
+            Page::Forms => adaptive_form(ui)?,
+            Page::SignIn => page([crate::pages::text::sign_in_example(ui)?]),
+            Page::Properties => property_grid(ui, self.property_id.clone())?,
+            Page::Colors => colors(ui)?,
+            Page::Toolbar => toolbar_page(ui, self.inline_id.clone(), self.strip_ids.clone())?,
+            Page::Matrix => crate::pages::matrix::control_matrix(ui)?,
+            Page::Menus => menu_bar(ui)?,
+            Page::Popups => crate::pages::controls::popups(ui)?,
+            Page::Surfaces => transient_surfaces(ui)?,
+            Page::Windows => floating_windows(ui, desk, *can_detach)?,
+            Page::ToolWindows => tool_windows(ui, *can_detach)?,
+            Page::Progress => progress(ui)?,
+            Page::Collections => collections(ui)?,
+            Page::Tracker => crate::pages::tracker::pattern(ui)?,
+            Page::Files => file_browser(ui)?,
+            Page::FileDialog => page([crate::pages::data::files::file_dialog(ui)?]),
+            Page::Dragdrop => drag_and_drop(ui)?,
+            Page::Virtual => virtual_list(ui)?,
+            Page::Text => typography(ui)?,
+            Page::Fonts => fonts_and_icons(ui, alternate_font.clone())?,
+            Page::Theme => themes()?,
+            Page::SurfaceEditor => {
+                wide_page([crate::pages::tools::gradient_editor::editor(ui, desk)?])
+            }
+            Page::Presets => wide_page([
+                desk.toolbar(ui)?,
+                crate::pages::tools::theme_studio::studio(desk)?,
+                crate::pages::tools::palette_seeds(ui, desk)?,
+            ]),
+            Page::PaletteEditor => crate::pages::tools::appearance::palette(ui, desk)?,
+            Page::MetricEditor => crate::pages::tools::appearance::metrics(ui, desk)?,
+            Page::TypeEditor => {
+                crate::pages::tools::appearance::typography(ui, status, alternate_font.clone())?
+            }
+            Page::Images => images(ui)?,
+            Page::Shapes => vector_shapes()?,
+            Page::ShadowEditor => crate::pages::shadow_editor::shadow_editor(ui)?,
+            Page::Gradients => crate::pages::gradients::gradients(ui, self.sun_id.clone(), desk)?,
+            Page::Meters => workload.widgets_element(ui)?,
+            Page::Pixels => crate::pages::animation::pixels(ui)?,
+            Page::Vectors => crate::pages::animation::vectors(ui)?,
+            Page::Scrollers => crate::pages::animation::scrollers(ui)?,
+            Page::Particles => crate::pages::animation::particles(ui)?,
+            Page::Workspace => workspace_page(ui, places, *can_detach)?,
+            Page::Profiling => profiling(ui, places),
+            Page::Overlay => debug_overlay(ui)?,
+            Page::Live => Container::new(workload.element()?)
+                .padding(MetricRole::ContentMargin)
+                .key("live-margin")
+                .structural(),
+            Page::TextRendering => text_rendering_page(ui)?,
+        })
+    }
+}
+
+/// What the pages share besides the runtime.
+struct PageParts {
+    status: Signal<String>,
+    places: GalleryHistory,
+    detach: DetachDemo,
+    navigation_targets: NavigationTargets,
+    select_by_key: CommandId,
+    workload: crate::live::Workload,
+    desk: crate::pages::tools::desk::ThemeDesk,
+    alternate_font: Option<FontId>,
+    can_detach: bool,
+}
+
+/// The commands that detach views of the State & tabs page, and what came of
+/// the latest one. Detaching is not limited to tabs: any mounted view can move
+/// to its own native window. A command needs the view's identity, which exists
+/// after mount.
+struct DetachDemo {
+    retained: Rc<RefCell<Option<WidgetId>>>,
+    /// Its description forbids it a window of its own.
+    guarded: Rc<RefCell<Option<WidgetId>>>,
+    receipt: Signal<Option<PresentationReceipt>>,
+    note: Signal<String>,
+    detach_command: CommandId,
+    guarded_command: CommandId,
+}
+impl DetachDemo {
+    fn new(
+        ui: &mut Runtime,
+        status: &Signal<String>,
+        can_detach: bool,
+    ) -> Result<Self, RuntimeError> {
+        let receipt = ui.signal(None::<PresentationReceipt>);
+        let note = ui.signal(
+            if can_detach {
+                "Choose a view to open in a separate window."
+            } else {
+                "Detaching views into separate OS windows is available in the desktop app."
+            }
+            .to_owned(),
+        );
+        // A refusal produces no receipt. Replace the previous window result
+        // locally as well as reporting it in the gallery status bar.
+        let report = {
+            let (receipt, note, footer) = (receipt.clone(), note.clone(), status.clone());
+            move |message: String| {
+                receipt.set(None)?;
+                note.set(message.clone())?;
+                footer.set(message)
+            }
+        };
+        let retained = Rc::new(RefCell::new(None::<WidgetId>));
+        let guarded = Rc::new(RefCell::new(None::<WidgetId>));
+        let command_view = retained.clone();
+        let command_receipt = receipt.clone();
+        let command_status = report.clone();
+        let detach_command = ui.register_command(
+            "Open the retained view in its own window",
+            CommandScope::Application,
+            vec![KeyChord::primary('d')],
+            move |ui, _| {
+                let Some(view) = command_view.borrow().clone() else {
+                    return command_status("The view to detach is not mounted yet.".to_owned());
+                };
+                if ui.window_of(&view)? != ui.primary_window() {
+                    return command_status("That view already has its own window.".to_owned());
+                }
+                let receipt =
+                    ui.request_detach(&view, NativeWindowOptions::new("Detached view")?)?;
+                command_receipt.set(Some(receipt))
+            },
+        )?;
+        // The same request refuses a view whose description forbids its own window.
+        let guarded_target = guarded.clone();
+        let guarded_status = report;
+        let guarded_command = ui.register_command(
+            "Try to open the protected view in its own window",
+            CommandScope::Application,
+            Vec::new(),
+            move |ui, _| {
+                let Some(view) = guarded_target.borrow().clone() else {
+                    return guarded_status("The protected view is not mounted yet.".to_owned());
+                };
+                let result = ui.request_detach(&view, NativeWindowOptions::new("Protected")?);
+                guarded_status(match result {
+                    Ok(_) => "The protected view was detached after all.".to_owned(),
+                    Err(error) => format!("Detach refused: {error}"),
+                })
+            },
+        )?;
+        for command in [&detach_command, &guarded_command] {
+            ui.command_enabled(command, move |_, _| Ok(can_detach))?;
+        }
+        Ok(Self {
+            retained,
+            guarded,
+            receipt,
+            note,
+            detach_command,
+            guarded_command,
+        })
+    }
+
+    /// Finds the views once the gallery is mounted.
+    fn resolve(&self, ui: &Runtime, root: &WidgetId) -> Result<(), GalleryError> {
+        *self.retained.borrow_mut() = Some(view_of(ui, root, "detachable-view")?);
+        *self.guarded.borrow_mut() = Some(view_of(ui, root, "guarded-view")?);
+        Ok(())
+    }
+}
+
+/// Registers one "Go to" command per page and returns each one's category title
+/// and page. The gallery keeps its commands for its whole run.
+fn register_destinations(
+    ui: &mut Runtime,
+    places: &GalleryHistory,
+    status: &Signal<String>,
+) -> Result<HashMap<CommandId, (&'static str, &'static Entry)>, RuntimeError> {
+    let mut destinations = HashMap::new();
+    for (category, entry) in catalogue::pages() {
+        let (page, title) = (entry.key, entry.title);
+        let (go_places, go_status) = (places.clone(), status.clone());
+        let command = ui.register_command(
+            format!("Go to: {title}"),
+            CommandScope::Application,
+            Vec::new(),
+            move |ui, _| {
+                go_places.go_to(ui, category.key, page)?;
+                go_status.set(format!("Opened {title}."))
+            },
+        )?;
+        destinations.insert(command, (category.title, entry));
+    }
+    Ok(destinations)
+}
+
+/// Registers the command that lists the gallery's content and commands, itself
+/// left out, in one picker.
+fn register_search(
+    ui: &mut Runtime,
+    search: &QuickPickController,
+    targets: &SearchTargets,
+    places: &GalleryHistory,
+    destinations: HashMap<CommandId, (&'static str, &'static Entry)>,
+) -> Result<CommandId, RuntimeError> {
+    let (search, targets, places) = (search.clone(), targets.clone(), places.clone());
+    let own_command = Rc::new(RefCell::new(None::<CommandId>));
+    let own = own_command.clone();
+    let command = ui.register_command(
+        "Search the gallery",
+        CommandScope::Application,
+        vec![KeyChord::primary('f').shifted()],
+        move |ui, context| {
+            let (items, found) =
+                search_items(ui, context, own.borrow().as_ref(), &places, &destinations)?;
+            *targets.borrow_mut() = found;
+            search.open(items)
+        },
+    )?;
+    *own_command.borrow_mut() = Some(command.clone());
+    Ok(command)
 }
 
 /// The gallery's menu bar: appearance settings, project information and help.

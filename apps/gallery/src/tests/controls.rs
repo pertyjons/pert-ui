@@ -192,18 +192,19 @@ fn toolbar_page_collapses_when_narrow_and_drives_real_bindings() {
         .unwrap();
     open(&mut ui, &root, "toolbar");
     let toolbar = find(&ui, &root, "global-toolbar");
-    let collapsed = |ui: &Runtime| match ui
+    let toolbar_number = |ui: &Runtime, property: &str| match ui
         .inspect()
         .components
         .iter()
         .find(|c| c.key == "global-toolbar")
         .unwrap()
         .details
-        .properties["collapsed"]
+        .properties[property]
     {
         InspectValue::Number(n) => n,
         _ => unreachable!(),
     };
+    let collapsed = |ui: &Runtime| toolbar_number(ui, "collapsed");
     assert_eq!(collapsed(&ui), 0.0);
     // The tempo stepper saves one step per press.
     let bpm = find(&ui, &toolbar, "bpm");
@@ -220,18 +221,7 @@ fn toolbar_page_collapses_when_narrow_and_drives_real_bindings() {
     press(&mut ui, KeyCode::Enter);
     assert_eq!(text(&ui, "name-mirror"), vec!["Name: Bass"]);
     // The erase options group exists only while the erase tool is selected.
-    let hidden = |ui: &Runtime| match ui
-        .inspect()
-        .components
-        .iter()
-        .find(|c| c.key == "global-toolbar")
-        .unwrap()
-        .details
-        .properties["hidden"]
-    {
-        InspectValue::Number(n) => n,
-        _ => unreachable!(),
-    };
+    let hidden = |ui: &Runtime| toolbar_number(ui, "hidden");
     assert_eq!(hidden(&ui), 1.0);
     let mode = find(&ui, &toolbar, "mode");
     ui.focus(&mode).unwrap();

@@ -29,10 +29,11 @@ pub(super) fn with_mode(
     finish: Option<&ThemePaint>,
 ) -> Theme {
     let flat = theme.with_palette(mode, palette).with_default_paints(mode);
-    finish.into_iter().fold(flat, |theme, paint| {
-        FINISHED.into_iter().fold(theme, |theme, group| {
-            theme.with_group_paint(mode, group, paint.clone())
-        })
+    let Some(paint) = finish else {
+        return flat;
+    };
+    FINISHED.into_iter().fold(flat, |theme, group| {
+        theme.with_group_paint(mode, group, paint.clone())
     })
 }
 
@@ -208,6 +209,10 @@ struct History {
 }
 impl History {
     const STEPS: usize = 100;
+    const MERGE: Duration = Duration::from_secs(1);
+    /// Longer than between two repeats of a held key, and shorter than a press,
+    /// a move and a release take.
+    const REPEAT: Duration = Duration::from_millis(60);
 
     fn push(&mut self, entry: Entry) {
         // A gesture that returned to its start changed nothing.
@@ -220,6 +225,67 @@ impl History {
         if self.undo.len() > Self::STEPS {
             self.undo.remove(0);
         }
+    }
+    /// Adds a change that was made as `edit` to the history.
+    fn record(
+        &mut self,
+        now: Duration,
+        edit: Edit,
+        before: State,
+        after: State,
+    ) -> Result<(), RuntimeError> {
+        let (step, within) = match edit {
+            Edit::Gesture(id) => {
+                match &mut self.pending {
+                    Some((pending, entry)) if *pending == id => entry.extend(&before, after)?,
+                    _ => {
+                        self.settle();
+                        self.pending = Some((id, Entry { before, after }));
+                    }
+                }
+                return Ok(());
+            }
+            Edit::Step(step) => (Some(step), Self::MERGE),
+            Edit::Commit(step) => (Some(step), Self::REPEAT),
+            Edit::Once => (None, Duration::ZERO),
+        };
+        self.settle();
+        let joins = self.last.as_ref().is_some_and(|(last, at)| {
+            step.as_ref() == Some(last) && now.saturating_sub(*at) < within
+        });
+        let returned = match self.undo.last_mut() {
+            Some(entry) if joins => {
+                entry.extend(&before, after)?;
+                entry.before == entry.after
+            }
+            _ => {
+                self.push(Entry { before, after });
+                false
+            }
+        };
+        // A step that returned to its start is gone, and the next edit
+        // must not join the one before it.
+        if returned {
+            self.undo.pop();
+            self.last = None;
+        } else {
+            self.last = step.map(|step| (step, now));
+        }
+        Ok(())
+    }
+    /// Moves the last step back, or the next one forward, and returns it.
+    fn travel(&mut self, back: bool) -> Option<Entry> {
+        self.settle();
+        self.last = None;
+        self.chapter += 1;
+        let (from, to) = if back {
+            (&mut self.undo, &mut self.redo)
+        } else {
+            (&mut self.redo, &mut self.undo)
+        };
+        let entry = from.pop()?;
+        to.push(entry.clone());
+        Some(entry)
     }
     fn settle(&mut self) {
         if let Some((_, entry)) = self.pending.take() {
@@ -241,11 +307,6 @@ struct Inner {
 pub(crate) struct ThemeDesk(Rc<Inner>);
 
 impl ThemeDesk {
-    const MERGE: Duration = Duration::from_secs(1);
-    /// Longer than between two repeats of a held key, and shorter than a press,
-    /// a move and a release take.
-    const REPEAT: Duration = Duration::from_millis(60);
-
     pub(crate) fn new(ui: &Runtime, status: &Signal<String>) -> Result<Self, RuntimeError> {
         let theme = ui.theme();
         Ok(Self(Rc::new(Inner {
@@ -349,46 +410,10 @@ impl ThemeDesk {
         if after == before {
             return Ok(());
         }
-        {
-            let mut history = self.0.history.borrow_mut();
-            if let Edit::Gesture(id) = edit {
-                match &mut history.pending {
-                    Some((pending, entry)) if *pending == id => entry.extend(&before, after)?,
-                    _ => {
-                        history.settle();
-                        history.pending = Some((id, Entry { before, after }));
-                    }
-                }
-            } else {
-                history.settle();
-                let (step, within) = match edit {
-                    Edit::Step(step) => (Some(step), Self::MERGE),
-                    Edit::Commit(step) => (Some(step), Self::REPEAT),
-                    Edit::Once | Edit::Gesture(_) => (None, Duration::ZERO),
-                };
-                let joins = history.last.as_ref().is_some_and(|(last, at)| {
-                    step.as_ref() == Some(last) && now.saturating_sub(*at) < within
-                });
-                let returned = match history.undo.last_mut() {
-                    Some(entry) if joins => {
-                        entry.extend(&before, after)?;
-                        entry.before == entry.after
-                    }
-                    _ => {
-                        history.push(Entry { before, after });
-                        false
-                    }
-                };
-                // A step that returned to its start is gone, and the next edit
-                // must not join the one before it.
-                if returned {
-                    history.undo.pop();
-                    history.last = None;
-                } else {
-                    history.last = step.map(|step| (step, now));
-                }
-            }
-        }
+        self.0
+            .history
+            .borrow_mut()
+            .record(now, edit, before, after)?;
         self.publish()
     }
     /// Ends a gesture, which becomes one step if it changed anything.
@@ -418,25 +443,8 @@ impl ThemeDesk {
         self.publish()
     }
     fn travel(&self, back: bool) -> Result<(), RuntimeError> {
-        let entry = {
-            let mut history = self.0.history.borrow_mut();
-            history.settle();
-            history.last = None;
-            history.chapter += 1;
-            let entry = if back {
-                history.undo.pop()
-            } else {
-                history.redo.pop()
-            };
-            let Some(entry) = entry else {
-                return Ok(());
-            };
-            if back {
-                history.redo.push(entry.clone());
-            } else {
-                history.undo.push(entry.clone());
-            }
-            entry
+        let Some(entry) = self.0.history.borrow_mut().travel(back) else {
+            return Ok(());
         };
         if back {
             self.restore(&entry.after, &entry.before)?;

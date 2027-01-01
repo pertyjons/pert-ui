@@ -10,6 +10,33 @@ use std::{panic::Location, rc::Rc};
 /// How wide a page's content grows; longer lines are hard to read.
 const PAGE_WIDTH: f32 = 960.0;
 
+/// At least as wide as the widest minimum of the children, and any height.
+fn widest_minimum(cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+    let mut width: f32 = 0.0;
+    for index in 0..cx.len() {
+        width = width.max(cx.limits(index)?.minimum().width());
+    }
+    Ok(SizeLimits::at_least(Size::new(width, 0.0)?))
+}
+
+/// The size from the origin to the farthest edges of `placed`.
+fn covered(placed: &[Rect]) -> Result<Size, RuntimeError> {
+    let right = placed.iter().map(|r| r.x() + r.width()).fold(0.0, f32::max);
+    let bottom = placed
+        .iter()
+        .map(|r| r.y() + r.height())
+        .fold(0.0, f32::max);
+    Ok(Size::new(right, bottom)?)
+}
+
+/// Places each child at its place in `placed`.
+fn place_all(cx: &mut ArrangeContext<'_>, placed: Vec<Rect>) -> Result<(), RuntimeError> {
+    for (index, rect) in placed.into_iter().enumerate() {
+        cx.place(index, rect)?;
+    }
+    Ok(())
+}
+
 /// Children below each other, all as wide as the space up to a limit, so that
 /// the cards on a page line up.
 pub(crate) struct Sheet {
@@ -67,31 +94,15 @@ impl Component for Sheet {
         false
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let mut width: f32 = 0.0;
-        for index in 0..cx.len() {
-            width = width.max(cx.limits(index)?.minimum().width());
-        }
-        Ok(SizeLimits::at_least(Size::new(width, 0.0)?))
+        widest_minimum(cx)
     }
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        let placed = self.placements(cx, space)?;
-        let right = placed.iter().map(|r| r.x() + r.width()).fold(0.0, f32::max);
-        let bottom = placed
-            .iter()
-            .map(|r| r.y() + r.height())
-            .fold(0.0, f32::max);
-        Ok(Size::new(right, bottom)?)
+        covered(&self.placements(cx, space)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let space = Constraints::new(Some(size.width()), None)?;
-        for (index, rect) in self
-            .placements(cx.measurement(), space)?
-            .into_iter()
-            .enumerate()
-        {
-            cx.place(index, rect)?;
-        }
-        Ok(())
+        let placed = self.placements(cx.measurement(), space)?;
+        place_all(cx, placed)
     }
 }
 
@@ -161,27 +172,14 @@ impl Component for Beside {
     }
     // Stacked is always possible, so the wider child decides.
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let mut width: f32 = 0.;
-        for index in 0..cx.len() {
-            width = width.max(cx.limits(index)?.minimum().width());
-        }
-        Ok(SizeLimits::at_least(Size::new(width, 0.)?))
+        widest_minimum(cx)
     }
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        let placed = self.placements(cx, space.width())?;
-        let right = placed.iter().map(|r| r.x() + r.width()).fold(0., f32::max);
-        let bottom = placed.iter().map(|r| r.y() + r.height()).fold(0., f32::max);
-        Ok(Size::new(right, bottom)?)
+        covered(&self.placements(cx, space.width())?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        for (index, rect) in self
-            .placements(cx.measurement(), Some(size.width()))?
-            .into_iter()
-            .enumerate()
-        {
-            cx.place(index, rect)?;
-        }
-        Ok(())
+        let placed = self.placements(cx.measurement(), Some(size.width()))?;
+        place_all(cx, placed)
     }
 }
 
@@ -366,10 +364,14 @@ impl Component for FixedHeight {
     }
 }
 
+/// The key of a workbench option called `title`.
+fn option_key(title: &str) -> String {
+    format!("bench-{}", title.to_lowercase().replace(' ', "-"))
+}
+
 /// A control in a workbench with its name above it.
 pub(crate) fn choose(title: &str, control: Element) -> Element {
-    let key = format!("bench-{}", title.to_lowercase().replace(' ', "-"));
-    Field::new(control).label(title).key(key)
+    Field::new(control).label(title).key(option_key(title))
 }
 
 /// One of a few named values in a workbench.
@@ -393,8 +395,7 @@ pub(crate) fn pick(
 
 /// On or off in a workbench.
 pub(crate) fn switch(title: &str, value: &Signal<bool>) -> Element {
-    let key = format!("bench-{}", title.to_lowercase().replace(' ', "-"));
-    Checkbox::new(value, title).key(key)
+    Checkbox::new(value, title).key(option_key(title))
 }
 
 /// Shows an error where a described element was expected.

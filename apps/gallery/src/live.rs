@@ -7,34 +7,24 @@
 //!
 //! The thread publishes only while a Run toggle of one of the two pages is on
 //! and is parked otherwise, so a gallery whose pages are stopped wakes nothing.
+#[cfg(feature = "native")]
+mod benchmark;
 mod looks;
+mod producer;
+mod visual;
 use crate::card::frame;
+#[cfg(feature = "native")]
+pub(crate) use benchmark::benchmark;
 use pert_ui::component::*;
-#[cfg(any(test, feature = "native"))]
-use pert_ui::host::HostIntegration;
 use pert_ui::live::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui::{Gradient, ProfileOperation, ProfileSnapshot};
 use pert_ui_extras::{Gauge, GaugeStyle};
-#[cfg(feature = "native")]
-use std::io::Write;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::OnceLock;
-#[cfg(not(target_arch = "wasm32"))]
-use std::thread::{JoinHandle, Thread};
-#[cfg(not(target_arch = "wasm32"))]
-use std::time::Instant;
-use std::{
-    cell::RefCell,
-    num::NonZeroU16,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+pub(crate) use producer::ProducerHandle;
+use producer::{Control, Page, Producer, ProducerGate};
+use std::{num::NonZeroU16, sync::Arc, time::Duration};
+use visual::{LiveVisual, VisualKind};
 
 const TWO: NonZeroU16 = NonZeroU16::new(2).unwrap();
 const CONTROL_COUNT: usize = 1_000;
@@ -42,308 +32,12 @@ const CONTROL_COUNT: usize = 1_000;
 const SAMPLE_COUNT: usize = 512;
 /// Levels the meter retains; its widget folds the ones it has not seen.
 const LEVEL_COUNT: usize = 8;
-/// Items per second of the synthetic clock: one window per 60 Hz frame.
-const RATE: f64 = SAMPLE_COUNT as f64 * 60.0;
-/// The synthetic signal repeats every eight seconds.
-const PERIOD_SECONDS: f64 = 8.0;
-
-/// The page whose Run toggle a [`ProducerGate`] follows.
-#[derive(Clone, Copy)]
-enum Page {
-    /// The Static & live page and its hand-written visuals.
-    Visuals,
-    /// The Level & trace page and the library's widgets.
-    Widgets,
-}
-
-/// What the UI thread tells the producer thread. The UI thread writes the
-/// flags and then unparks the thread, so a thread about to park sees the
-/// write on its next check.
-#[derive(Default)]
-struct Control {
-    visuals: AtomicBool,
-    widgets: AtomicBool,
-    #[cfg(not(target_arch = "wasm32"))]
-    stop: AtomicBool,
-    /// The producer thread, once spawned; a gate before that only sets its flag.
-    #[cfg(not(target_arch = "wasm32"))]
-    thread: OnceLock<Thread>,
-}
-impl Control {
-    fn flag(&self, page: Page) -> &AtomicBool {
-        match page {
-            Page::Visuals => &self.visuals,
-            Page::Widgets => &self.widgets,
-        }
-    }
-    fn running(&self) -> bool {
-        self.visuals.load(Ordering::Acquire) || self.widgets.load(Ordering::Acquire)
-    }
-    fn wake(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(thread) = self.thread.get() {
-            thread.unpark();
-        }
-    }
-}
-
-/// Follows one page's Run toggle and lets the producer thread run while it is
-/// on. It wraps the toggle, so it lays out exactly as the toggle alone, and
-/// dropping it with its page withdraws its claim.
-///
-/// Reading the flag in `update` subscribes to it. Storing it in an atomic and
-/// unparking a thread writes no UI state and is idempotent, so a retried
-/// evaluation repeats it harmlessly.
-struct ProducerGate {
-    running: ReadSignal<bool>,
-    page: Page,
-    control: Arc<Control>,
-    /// Keeps the thread alive while the page is mounted, also for a host that
-    /// does not hold the handle itself.
-    _thread: ProducerHandle,
-}
-impl Component for ProducerGate {
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let running = cx.read(&self.running)?;
-        self.control
-            .flag(self.page)
-            .store(running, Ordering::Release);
-        self.control.wake();
-        Ok(())
-    }
-}
-impl Drop for ProducerGate {
-    fn drop(&mut self) {
-        self.control.flag(self.page).store(false, Ordering::Release);
-    }
-}
-
-/// Why the producer thread ended.
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum ProducerEnd {
-    /// [`ProducerThread::join`] asked it to.
-    Stopped,
-    /// The `run_for` limit of [`Producer::spawn`] passed.
-    Elapsed,
-    /// An endpoint reported this terminal outcome, `Closed` once the UI side
-    /// has dropped its source.
-    Endpoint(PublishOutcome),
-}
-
-/// The running producer thread. Dropping it without joining also stops and
-/// joins it, discarding the result.
-#[cfg(not(target_arch = "wasm32"))]
-struct ProducerThread {
-    control: Arc<Control>,
-    handle: Option<JoinHandle<ProducerEnd>>,
-}
-#[cfg(not(target_arch = "wasm32"))]
-impl ProducerThread {
-    /// Stops the thread and waits for it.
-    ///
-    /// # Errors
-    /// Reports a panic of the thread and an endpoint that could not advance
-    /// ([`PublishOutcome::Exhausted`]). A closed endpoint is a normal end.
-    #[cfg(any(test, feature = "native", feature = "mcp"))]
-    fn join(mut self) -> Result<ProducerEnd, Box<dyn std::error::Error>> {
-        let handle = self
-            .handle
-            .take()
-            .ok_or("the producer thread was already joined")?;
-        self.control.stop.store(true, Ordering::Release);
-        self.control.wake();
-        match handle.join() {
-            Ok(ProducerEnd::Endpoint(PublishOutcome::Exhausted)) => {
-                Err("a live endpoint could not advance and closed".into())
-            }
-            Ok(end) => Ok(end),
-            Err(_) => Err("the live producer thread panicked".into()),
-        }
-    }
-}
-#[cfg(not(target_arch = "wasm32"))]
-impl Drop for ProducerThread {
-    fn drop(&mut self) {
-        if let Some(handle) = self.handle.take() {
-            self.control.stop.store(true, Ordering::Release);
-            self.control.wake();
-            // Nobody asked for the result; `join` is the path that reports it.
-            let _ = handle.join();
-        }
-    }
-}
-
-/// Single-threaded producer state for `wasm32` hosts, driven via [`ProducerHandle::tick`].
-#[cfg(target_arch = "wasm32")]
-struct LocalProducer {
-    producer: Producer,
-    clock: Duration,
-}
-
-/// Shared, UI-thread ownership of the producer: on native targets it holds the
-/// background producer thread, and on `wasm32` it holds the producer directly
-/// for the host to advance through [`Self::tick`].
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Clone, Default)]
-pub(super) struct ProducerHandle(Rc<RefCell<Option<ProducerThread>>>);
-#[cfg(not(target_arch = "wasm32"))]
-impl ProducerHandle {
-    /// Stops and joins the thread, if one was spawned and not joined yet.
-    ///
-    /// # Errors
-    /// As [`ProducerThread::join`].
-    #[cfg(any(test, feature = "native", feature = "mcp"))]
-    pub(super) fn join(&self) -> Result<Option<ProducerEnd>, Box<dyn std::error::Error>> {
-        let thread = self.0.borrow_mut().take();
-        thread.map(ProducerThread::join).transpose()
-    }
-
-    /// Whether a live-data page currently has its `Run` toggle enabled.
-    pub(super) fn is_running(&self) -> bool {
-        self.0
-            .borrow()
-            .as_ref()
-            .is_some_and(|thread| thread.control.running())
-    }
-
-    /// No-op on native targets where the background thread advances the clock.
-    pub(super) fn tick(&self, _delta: Duration) {}
-}
-
-#[cfg(target_arch = "wasm32")]
-#[derive(Clone, Default)]
-pub(super) struct ProducerHandle(Rc<RefCell<Option<LocalProducer>>>);
-#[cfg(target_arch = "wasm32")]
-impl ProducerHandle {
-    /// Whether a live-data page currently has its `Run` toggle enabled.
-    pub(super) fn is_running(&self) -> bool {
-        self.0
-            .borrow()
-            .as_ref()
-            .is_some_and(|local| local.producer.control.running())
-    }
-
-    /// Advances the synthetic live producer by `delta` while a live page is running.
-    pub(super) fn tick(&self, delta: Duration) {
-        let mut slot = self.0.borrow_mut();
-        let Some(local) = slot.as_mut() else {
-            return;
-        };
-        if !local.producer.control.running() {
-            return;
-        }
-        local.clock = local.clock.saturating_add(delta);
-        if local.producer.advance(local.clock).is_some() {
-            *slot = None;
-        }
-    }
-}
-
-/// The producer half: owns both endpoints and the synthetic clock.
-///
-/// `advance` publishes every item up to a synthetic time, so a test or the
-/// benchmark drives it deterministically; `spawn` runs it on a thread for the
-/// native gallery and smoke, advancing the clock only while a Run toggle is on.
-pub(super) struct Producer {
-    trace: SeriesEndpoint<f32>,
-    level: SeriesEndpoint<f32>,
-    published: u64,
-    control: Arc<Control>,
-    /// The first terminal outcome of either endpoint; nothing is published after it.
-    ended: Option<PublishOutcome>,
-}
-impl Producer {
-    /// Publishes the items between the previous call and `now`. Returns the
-    /// terminal outcome once either endpoint reports one, `Closed` when the UI
-    /// side has dropped a source, so a thread can stop; later calls publish
-    /// nothing and return it again.
-    pub(super) fn advance(&mut self, now: Duration) -> Option<PublishOutcome> {
-        // Truncation is intended: the item index is the floor of elapsed items.
-        let target = (now.as_secs_f64() * RATE) as u64;
-        while self.ended.is_none() && self.published < target {
-            let index = self.published;
-            let (level, sample) = synthetic(index);
-            self.ended = terminal(self.trace.publish(sample, Timestamp::new(index)));
-            if self.ended.is_none() && index.is_multiple_of(SAMPLE_COUNT as u64) {
-                self.ended = terminal(self.level.publish(level, Timestamp::new(index)));
-            }
-            self.published += 1;
-        }
-        self.ended
-    }
-    /// Runs the producer on its own thread. The synthetic clock advances only
-    /// while a page's Run toggle is on; otherwise the thread is parked. It ends
-    /// when [`ProducerThread::join`] stops it, when an endpoint reports a
-    /// terminal outcome, or once `run_for` of wall-clock time has passed, and
-    /// then drops the endpoints, which the sources observe.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn spawn(mut self, run_for: Option<Duration>) -> Result<ProducerThread, std::io::Error> {
-        let control = self.control.clone();
-        let handle = std::thread::Builder::new()
-            .name("gallery-live-producer".into())
-            .spawn(move || {
-                let start = Instant::now();
-                // Synthetic time published during earlier running intervals.
-                let mut clock = Duration::ZERO;
-                let mut resumed: Option<Instant> = None;
-                loop {
-                    if self.control.stop.load(Ordering::Acquire) {
-                        return ProducerEnd::Stopped;
-                    }
-                    let left = run_for.map(|limit| limit.saturating_sub(start.elapsed()));
-                    if left == Some(Duration::ZERO) {
-                        return ProducerEnd::Elapsed;
-                    }
-                    if !self.control.running() {
-                        if let Some(since) = resumed.take() {
-                            clock += since.elapsed();
-                        }
-                        match left {
-                            Some(left) => std::thread::park_timeout(left),
-                            None => std::thread::park(),
-                        }
-                        continue;
-                    }
-                    let since = *resumed.get_or_insert_with(Instant::now);
-                    if let Some(outcome) = self.advance(clock + since.elapsed()) {
-                        return ProducerEnd::Endpoint(outcome);
-                    }
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-            })?;
-        // Only this call sets the thread, once. A gate that ran earlier only
-        // set its flag, which the thread reads before it first parks.
-        let _ = control.thread.set(handle.thread().clone());
-        Ok(ProducerThread {
-            control,
-            handle: Some(handle),
-        })
-    }
-}
 
 /// One decimal with a sign of its own width, so the text keeps still.
 fn signed(value: f32) -> String {
     // Adding zero turns a negative zero into a positive one.
     let tenths = (value * 10.).round() / 10. + 0.;
     format!("{tenths:+.1}").replace('-', "−")
-}
-
-/// The outcomes after which an endpoint accepts nothing more.
-fn terminal(outcome: PublishOutcome) -> Option<PublishOutcome> {
-    matches!(outcome, PublishOutcome::Closed | PublishOutcome::Exhausted).then_some(outcome)
-}
-
-/// The level and the sample at item `index` of the repeating signal.
-fn synthetic(index: u64) -> (f32, f32) {
-    let seconds = (index as f64 / RATE) % PERIOD_SECONDS;
-    let phase = (seconds * std::f64::consts::TAU / PERIOD_SECONDS) as f32;
-    let level = 0.5 + 0.4 * phase.sin();
-    let x = (index % SAMPLE_COUNT as u64) as f32 / (SAMPLE_COUNT - 1) as f32;
-    (
-        level,
-        level * (x * 4.0 * std::f32::consts::TAU + phase).sin(),
-    )
 }
 
 pub(super) struct Workload {
@@ -364,6 +58,12 @@ pub(crate) const LIVE_HELP: &str =
     "Run, reset the profile and read counts. Toggle a checkbox and read again.";
 const NO_PAINT_SAMPLE: &str = "Paint calls   ·   Trace —   ·   Meter —   ·   Checkboxes —";
 
+/// Whether `key` is that of one of the page's checkboxes, `static-0000` on.
+fn is_static_control(key: &str) -> bool {
+    key.strip_prefix("static-")
+        .is_some_and(|suffix| suffix.len() == 4 && suffix.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
 /// Read the same scopes as the profiler, only on request. Updating the
 /// readout on every frame would add work to the workload it measures.
 fn paint_counts(profile: &ProfileSnapshot) -> String {
@@ -378,12 +78,7 @@ fn paint_counts(profile: &ProfileSnapshot) -> String {
         let count = match row.key.as_str() {
             "live-trace" => &mut trace,
             "live-meter" => &mut meter,
-            key if key.strip_prefix("static-").is_some_and(|suffix| {
-                suffix.len() == 4 && suffix.bytes().all(|byte| byte.is_ascii_digit())
-            }) =>
-            {
-                &mut controls
-            }
+            key if is_static_control(key) => &mut controls,
             _ => continue,
         };
         *count = count.saturating_add(row.calls);
@@ -427,13 +122,7 @@ impl Workload {
             control: Arc::default(),
             thread,
         };
-        let producer = Producer {
-            trace: trace_endpoint,
-            level: level_endpoint,
-            published: 0,
-            control: workload.control.clone(),
-            ended: None,
-        };
+        let producer = Producer::new(trace_endpoint, level_endpoint, workload.control.clone());
         Ok((workload, producer))
     }
 
@@ -444,21 +133,7 @@ impl Workload {
         producer: Producer,
         run_for: Option<Duration>,
     ) -> Result<(), std::io::Error> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let thread = producer.spawn(run_for)?;
-            // A thread spawned earlier is stopped and joined when replaced.
-            *self.thread.0.borrow_mut() = Some(thread);
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = run_for;
-            *self.thread.0.borrow_mut() = Some(LocalProducer {
-                producer,
-                clock: Duration::ZERO,
-            });
-        }
-        Ok(())
+        self.thread.start(producer, run_for)
     }
 
     /// Wraps a page's Run toggle in the gate that lets the producer run.
@@ -517,7 +192,9 @@ impl Workload {
             Element::new(
                 "looks-help",
                 Label::new(
-                    "A producer thread writes a waveform. One component of the application's own reads it and draws the same readings in three ways, with a fixed palette or the theme's.",
+                    "A producer thread writes a waveform. One component of the application's \
+                     own reads it and draws the same readings in three ways, with a fixed \
+                     palette or the theme's.",
                 ),
             ),
             Element::new(
@@ -540,78 +217,129 @@ impl Workload {
                 ),
             ),
         ];
-        Ok(Element::new(
-            "live-widgets-page",
-            ScrollArea::new(Container::new(Element::new(
-                "live-widgets",
-                Column::new([looks::looks(run, &self.trace, &running)?, frame("widgets-example", "Latest readings and peaks", [Element::new(
-                        "widgets-help",
-                        Label::new(
-                            "The library's own Trace, LevelMeter and Gauge show the same waveform and its level. Each takes its scale from a ParameterSpec, so no unit is assumed, and each keeps its last reading when stopped.",
-                        ),
-                    ), Element::new(
-                        "widgets-row-title",
-                        Label::new("A Trace and a LevelMeter with gradients that follow the value")
-                            .style(TextStyle::Caption),
-                    ), Element::new(
-                        "widgets-row",
-                        Row::new([
-                            Element::new("widgets-scope", PlotBackground::Themed).children([Element::new(
+        let looks = looks::looks(run, &self.trace, &running)?;
+        let example = frame(
+            "widgets-example",
+            "Latest readings and peaks",
+            [
+                Element::new(
+                    "widgets-help",
+                    Label::new(
+                        "The library's own Trace, LevelMeter and Gauge show the \
+                         same waveform and its level. Each takes its scale from a \
+                         ParameterSpec, so no unit is assumed, and each keeps its \
+                         last reading when stopped.",
+                    ),
+                ),
+                Element::new(
+                    "widgets-row-title",
+                    Label::new("A Trace and a LevelMeter with gradients that follow the value")
+                        .style(TextStyle::Caption),
+                ),
+                Element::new(
+                    "widgets-row",
+                    Row::new([
+                        Element::new("widgets-scope", PlotBackground::Themed)
+                            .children([Element::new(
                                 "widgets-trace",
                                 Trace::new(self.trace.clone(), signal.clone())
                                     .gradient(tide)
                                     .line_width(Length::from(3))
                                     .fill(signal.normalize(&0.)?)
                                     .running_signal(running.clone()),
-                            )]).with_grow(1),
-                            Element::new(
-                                "widgets-meter-vertical",
-                                LevelMeter::new(self.level.clone(), level.clone())
-                                    .orientation(Orientation::Vertical)
-                                    .gradient(heat.clone())
-                                    .thickness(Length::from(28))
+                            )])
+                            .with_grow(1),
+                        Element::new(
+                            "widgets-meter-vertical",
+                            LevelMeter::new(self.level.clone(), level.clone())
+                                .orientation(Orientation::Vertical)
+                                .gradient(heat.clone())
+                                .thickness(Length::from(28))
+                                .running_signal(running.clone()),
+                        ),
+                    ])
+                    .gap(MetricRole::SectionGap),
+                ),
+                Element::new(
+                    "widgets-meter-title",
+                    Label::new(
+                        "A LevelMeter in segments and zones. It falls slowly \
+                         and holds its peak for one second.",
+                    )
+                    .style(TextStyle::Caption),
+                ),
+                Element::new(
+                    "widgets-meter",
+                    LevelMeter::new(self.level.clone(), level.clone())
+                        .color_role(ColorRole::Success)
+                        .bands(zones)
+                        .segments(NonZeroU16::new(48))
+                        .thickness(Length::from(20))
+                        .fall(Duration::from_secs(6))
+                        .peak_hold(Duration::from_secs(1))
+                        .running_signal(running.clone()),
+                ),
+                Element::new(
+                    "widgets-dials",
+                    Grid::equal(
+                        TWO,
+                        Length::from(140),
+                        [
+                            dial(
+                                "level-dial",
+                                "Level on a Gauge with a gliding needle",
+                                Gauge::new(self.level.clone(), level.clone())
+                                    .gradient(heat)
+                                    .glide(Duration::from_millis(250))
+                                    .readout(|value| format!("{:.0} %", value * 100.))
                                     .running_signal(running.clone()),
                             ),
+                            dial(
+                                "wave-dial",
+                                "Latest sample in bands, with zero at the top",
+                                Gauge::new(self.trace.clone(), signal.clone())
+                                    .bands([
+                                        (NormalizedValue::MIN, ColorRole::Secondary),
+                                        (signal.normalize(&0.)?, ColorRole::Primary),
+                                    ])
+                                    .markers([
+                                        signal.normalize(&-0.5)?,
+                                        signal.normalize(&0.)?,
+                                        signal.normalize(&0.5)?,
+                                    ])
+                                    .readout(signed)
+                                    .running_signal(running.clone()),
+                            ),
+                        ],
+                    )?
+                    .align(Align::Start),
+                ),
+                Element::new(
+                    "widgets-gauge-title",
+                    Label::new(
+                        "The same Gauge on a line. Waveform above (−1 to 1). Level below \
+                         (0 to 1) uses the right half. The center tick marks zero.",
+                    )
+                    .style(TextStyle::Caption),
+                ),
+                Element::new(
+                    "widgets-gauge",
+                    Gauge::new(self.trace.clone(), signal.clone())
+                        .bands([
+                            (signal.normalize(&-1.)?, ColorRole::Error),
+                            (signal.normalize(&-0.8)?, ColorRole::Outline),
+                            (signal.normalize(&0.8)?, ColorRole::Error),
                         ])
-                        .gap(MetricRole::SectionGap),
-                    ), Element::new(
-                        "widgets-meter-title",
-                        Label::new("A LevelMeter in segments and zones. It falls slowly and holds its peak for one second.")
-                            .style(TextStyle::Caption),
-                    ), Element::new(
-                        "widgets-meter",
-                        LevelMeter::new(self.level.clone(), level.clone())
-                            .color_role(ColorRole::Success)
-                            .bands(zones)
-                            .segments(NonZeroU16::new(48))
-                            .thickness(Length::from(20))
-                            .fall(Duration::from_secs(6))
-                            .peak_hold(Duration::from_secs(1))
-                            .running_signal(running.clone()),
-                    ), Element::new(
-                        "widgets-dials",
-                        Grid::equal(TWO, Length::from(140), [
-                            dial("level-dial", "Level on a Gauge with a gliding needle", Gauge::new(self.level.clone(), level.clone())
-                                .gradient(heat)
-                                .glide(Duration::from_millis(250))
-                                .readout(|value| format!("{:.0} %", value * 100.))
-                                .running_signal(running.clone())),
-                            dial("wave-dial", "Latest sample in bands, with zero at the top", Gauge::new(self.trace.clone(), signal.clone())
-                                .bands([(NormalizedValue::MIN, ColorRole::Secondary), (signal.normalize(&0.)?, ColorRole::Primary)])
-                                .markers([signal.normalize(&-0.5)?, signal.normalize(&0.)?, signal.normalize(&0.5)?])
-                                .readout(signed)
-                                .running_signal(running.clone())),
-                        ])?.align(Align::Start),
-                    ), Element::new("widgets-gauge-title",
-                        Label::new("The same Gauge on a line. Waveform above (−1 to 1). Level below (0 to 1) uses the right half. The center tick marks zero.").style(TextStyle::Caption),
-                    ), Element::new("widgets-gauge",
-                        Gauge::new(self.trace.clone(), signal.clone())
-                            .bands([(signal.normalize(&-1.)?,ColorRole::Error),(signal.normalize(&-0.8)?,ColorRole::Outline),(signal.normalize(&0.8)?,ColorRole::Error)])
-                            .markers([signal.normalize(&0.)?]).secondary(self.level.clone())
-                            .quiet_after(Duration::from_secs(1)).running_signal(running),
-                    )]), linked_plots(ui)?]),
-            )).padding(MetricRole::ContentMargin).key("widgets-margin").structural()),
-        ))
+                        .markers([signal.normalize(&0.)?])
+                        .secondary(self.level.clone())
+                        .quiet_after(Duration::from_secs(1))
+                        .running_signal(running),
+                ),
+            ],
+        );
+        let content = Column::new([looks, example, linked_plots(ui)?]).key("live-widgets");
+        let margin = Container::new(content).padding(MetricRole::ContentMargin);
+        Ok(ScrollArea::new(margin.key("widgets-margin").structural()).key("live-widgets-page"))
     }
 
     pub(super) fn element(&self) -> Result<Element, RuntimeError> {
@@ -794,237 +522,6 @@ impl Component for PlotBackground {
     }
 }
 
-enum VisualKind {
-    Trace(SeriesSource<f32>),
-    Meter(SeriesSource<f32>),
-}
-struct LiveVisual {
-    running: ReadSignal<bool>,
-    kind: VisualKind,
-    updates: u64,
-    latest_seconds: f64,
-    freshness: Option<Freshness>,
-    /// Retained copy of the window: the value and whether a break precedes it.
-    samples: Vec<(f32, bool)>,
-    level: f32,
-    /// The newest level sequence this meter has already folded.
-    folded_through: Option<u64>,
-}
-impl LiveVisual {
-    fn new(running: ReadSignal<bool>, kind: VisualKind) -> Self {
-        Self {
-            running,
-            kind,
-            updates: 0,
-            latest_seconds: 0.0,
-            freshness: None,
-            samples: Vec::with_capacity(SAMPLE_COUNT),
-            level: 0.0,
-            folded_through: None,
-        }
-    }
-}
-impl Component for LiveVisual {
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        // Not running: no read, so no subscription, so the source is not drained.
-        if !cx.read_paint(&self.running)? {
-            return Ok(());
-        }
-        // An inspection count only: the maximum keeps the maximum, as in `counter_of`.
-        self.updates = self.updates.saturating_add(1);
-        match &self.kind {
-            VisualKind::Trace(source) => {
-                let samples = &mut self.samples;
-                let (seconds, freshness) = cx.read_series(source, |telemetry, window| {
-                    samples.clear();
-                    samples.extend(
-                        window
-                            .iter()
-                            .map(|entry| (entry.sample.value, entry.discontinuity_before)),
-                    );
-                    (
-                        telemetry
-                            .latest
-                            .map_or(0.0, |sample| sample.timestamp.get() as f64 / RATE),
-                        telemetry.freshness,
-                    )
-                })?;
-                self.latest_seconds = seconds;
-                self.freshness = Some(freshness);
-            }
-            VisualKind::Meter(source) => {
-                // Peak-hold is this widget's policy, not the bridge's: fold the
-                // items that arrived since the previous read, and hold the
-                // previous level when nothing did.
-                let folded_through = self.folded_through;
-                let (peak, seconds, freshness) = cx.read_series(source, |telemetry, window| {
-                    let mut peak: Option<f32> = None;
-                    let mut newest = None;
-                    for entry in window.iter() {
-                        let sequence = entry.sample.sequence.get();
-                        if folded_through.is_some_and(|folded| sequence <= folded) {
-                            continue;
-                        }
-                        let value = entry.sample.value;
-                        peak = Some(peak.map_or(value, |high: f32| high.max(value)));
-                        newest = Some(sequence);
-                    }
-                    (
-                        peak.zip(newest),
-                        telemetry
-                            .latest
-                            .map_or(0.0, |sample| sample.timestamp.get() as f64 / RATE),
-                        telemetry.freshness,
-                    )
-                })?;
-                if let Some((level, newest)) = peak {
-                    self.level = level;
-                    self.folded_through = Some(newest);
-                }
-                self.latest_seconds = seconds;
-                self.freshness = Some(freshness);
-            }
-        }
-        Ok(())
-    }
-    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(match self.kind {
-            VisualKind::Trace(_) => Size::from([480, 120]),
-            VisualKind::Meter(_) => Size::from([480, 24]),
-        })
-    }
-    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let (face, violet, cyan, mint) = scope_colors();
-        let size = painter.size();
-        if size.width() == 0.0 || size.height() == 0.0 {
-            return Ok(());
-        }
-        match self.kind {
-            VisualKind::Meter(_) => {
-                let (w, h) = (size.width(), size.height());
-                let end = w * self.level;
-                painter.fill_rect(Rect::from_size(size), face);
-                // Fix colors to the scale. Only the last lit segment can be partial.
-                let marks = (w / 18.).clamp(1., 48.) as usize;
-                let step = w / marks as f32;
-                let rail = face.mix(cyan, 0.04)?;
-                for i in 0..marks {
-                    let x = i as f32 * step;
-                    let width = (step - 2.).max(step * 0.5);
-                    let bar = Rect::new(x, 0., width, h)?;
-                    if x + width > end {
-                        painter.fill_rect(bar, rail);
-                    }
-                    if x < end {
-                        let t = i as f32 / marks as f32;
-                        let ink = if t < 0.4 {
-                            violet.mix(cyan, t / 0.4)?
-                        } else if t < 0.7 {
-                            cyan.mix(mint, (t - 0.4) / 0.3)?
-                        } else {
-                            mint.mix(Color::from_srgb8(255, 157, 60, 255), (t - 0.7) / 0.3)?
-                        };
-                        painter.fill_rect(Rect::new(x, 0., width.min(end - x), h)?, ink);
-                    }
-                }
-                painter.fill_rect(Rect::new(0., 0., w, h.min(3.))?, face.with_alpha(0.35)?);
-            }
-            VisualKind::Trace(_) => {
-                // One stroke for at most SAMPLE_COUNT samples. Keep every peak
-                // and start a fresh subpath at each gap in the stream.
-                if self.samples.is_empty() {
-                    return Ok(());
-                }
-                let width = size.width();
-                let step = width / self.samples.len().saturating_sub(1).max(1) as f32;
-                let mut path = PathBuilder::new();
-                for (i, &(value, gap)) in self.samples.iter().enumerate() {
-                    let point = Point::new(i as f32 * step, (1. - value) * size.height() * 0.5)?;
-                    path = if i != 0 && !gap {
-                        path.line_to(point)
-                    } else if self.samples.get(i + 1).is_none_or(|next| next.1) {
-                        // A lone reading still needs a segment to paint its round cap.
-                        let x = point.x();
-                        path.move_to(Point::new((x - 0.5).max(0.), point.y())?)
-                            .line_to(Point::new((x + 0.5).min(width), point.y())?)
-                    } else {
-                        path.move_to(point)
-                    };
-                }
-                let ink = Gradient::linear(
-                    Point::default(),
-                    Point::new(width, 0.)?,
-                    [(0., violet), (0.5, cyan), (1., mint)],
-                )?;
-                painter.stroke_path(
-                    &path.build()?,
-                    StrokeStyle::new(Length::new(2.5)?).with_cap(LineCap::Round),
-                    ink,
-                )?;
-            }
-        }
-        Ok(())
-    }
-    fn inspect(&self) -> ComponentDetails {
-        let mut details = ComponentDetails::default();
-        details
-            .properties
-            .insert("updates".into(), InspectValue::Number(self.updates as f64));
-        details.properties.insert(
-            "latest_seconds".into(),
-            InspectValue::Number(self.latest_seconds),
-        );
-        details
-            .properties
-            .insert("level".into(), InspectValue::from(self.level));
-        details.properties.insert(
-            "freshness".into(),
-            InspectValue::Text(format!("{:?}", self.freshness)),
-        );
-        details
-    }
-}
-
-#[cfg(feature = "native")]
-pub(super) fn profile_report(profile: &ProfileSnapshot) -> String {
-    let mut report = String::from("Operation            Calls    Total ms     Self ms\n");
-    for operation in [
-        ProfileOperation::Update,
-        ProfileOperation::Reconcile,
-        ProfileOperation::Layout,
-        ProfileOperation::Measure,
-        ProfileOperation::Arrange,
-        ProfileOperation::Text,
-        ProfileOperation::Paint,
-        ProfileOperation::Compose,
-        ProfileOperation::Flush,
-    ] {
-        let mut calls = 0;
-        let mut total = Duration::ZERO;
-        let mut own = Duration::ZERO;
-        for row in profile
-            .stats
-            .iter()
-            .filter(|row| row.operation == operation)
-        {
-            calls += row.calls;
-            total += row.total;
-            own += row.self_time;
-        }
-        report.push_str(&format!(
-            "{:<20} {calls:>5} {:>11.3} {:>11.3}\n",
-            format!("{operation:?}"),
-            total.as_secs_f64() * 1000.0,
-            own.as_secs_f64() * 1000.0
-        ));
-    }
-    report.push_str(&format!(
-        "Omitted scopes: {}; evicted recent samples: {}\n",
-        profile.dropped_scopes, profile.dropped_samples
-    ));
-    report
-}
-
 /// Flushes every deadline due at `now`, then paints; the headless equivalent of
 /// one host turn.
 #[cfg(any(test, feature = "native"))]
@@ -1038,113 +535,6 @@ fn settle(ui: &mut Runtime, now: Duration) -> Result<usize, Box<dyn std::error::
     }
     ui.paint()?;
     Ok(updated)
-}
-
-#[cfg(feature = "native")]
-pub(super) fn benchmark() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = crate::noto_runtime();
-    let (workload, mut producer) = Workload::new(&ui, false)?;
-    ui.set_viewport(Viewport::new(960.0, 640.0, 1.0)?)?;
-    let root = ui.mount_tree(workload.element()?)?;
-    settle(&mut ui, Duration::ZERO)?;
-    workload.running.set(true)?;
-    settle(&mut ui, Duration::ZERO)?;
-    ui.set_profiling(true)?;
-    ui.clear_profile()?;
-    let mut scene = None;
-    for _ in 0..300 {
-        let deadline = ui.next_deadline().ok_or("live workload stopped early")?;
-        // The producer is driven from here, one frame of items per deadline,
-        // so the counts below are assertions rather than timing observations.
-        producer.advance(deadline);
-        ui.flush(deadline)?;
-        scene = Some(ui.paint()?);
-    }
-    let snapshot = ui.profile();
-    let scene = scene.ok_or("no frame was composed")?;
-    // Composition drops what a clip removes, so a scrolled-out control costs no
-    // command and no coverage entry. A command with no pixels would mean that
-    // the scene had grown with the mounted count again.
-    if scene.commands().iter().any(|command| match command {
-        DrawCommand::FillRect { rect, .. } | DrawCommand::DrawMask { rect, .. } => rect.is_empty(),
-        DrawCommand::DrawShape {
-            geometry: pert_ui::ShapeGeometry::Rect { rect, .. },
-            clip,
-            ..
-        } => rect.is_empty() || clip.is_some_and(|clip| rect.intersection(clip).is_empty()),
-        _ => false,
-    }) {
-        return Err("composition recorded a command that draws nothing".into());
-    }
-    let on_screen = ui
-        .inspect()
-        .components
-        .iter()
-        .filter(|item| {
-            item.key.starts_with("static-")
-                && item.key.len() == 11
-                && item.visible
-                && item
-                    .details
-                    .validation
-                    .clip
-                    .is_some_and(|[_, _, w, h]| w > 0.0 && h > 0.0)
-        })
-        .count();
-    if snapshot.dropped_scopes != 0
-        || snapshot.stats.iter().any(|row| {
-            matches!(
-                row.operation,
-                ProfileOperation::Reconcile
-                    | ProfileOperation::Layout
-                    | ProfileOperation::Measure
-                    | ProfileOperation::Arrange
-                    | ProfileOperation::Text
-            ) || (matches!(
-                row.operation,
-                ProfileOperation::Update | ProfileOperation::Paint
-            ) && !matches!(row.key.as_str(), "live-trace" | "live-meter"))
-        })
-    {
-        return Err("static/live isolation check failed".into());
-    }
-    let sources = ui.inspect().sources;
-    writeln!(
-        std::io::stdout().lock(),
-        "Headless synthetic workload: {CONTROL_COUNT} mounted checkboxes, {on_screen} intersect the viewport; 300 scheduled frames.\nComposed scene: {} commands and {} coverage masks.\nSources: {} items dropped, {} rejected across {} bridges.\n{}Inclusive durations overlap; Paint measures CPU drawing/geometry recording, not GPU execution.",
-        scene.len(),
-        scene.masks().len(),
-        sources
-            .iter()
-            .map(|source| source.dropped_total)
-            .sum::<u64>(),
-        sources
-            .iter()
-            .map(|source| source.rejected_total)
-            .sum::<u64>(),
-        sources.len(),
-        profile_report(&snapshot)
-    )?;
-    workload.running.set(false)?;
-    let stopped_at = ui.now();
-    settle(&mut ui, stopped_at)?;
-    if ui.next_deadline().is_some() || ui.needs_paint() {
-        return Err("stopped workload did not settle".into());
-    }
-    ui.clear_profile()?;
-    let started = std::time::Instant::now();
-    std::thread::sleep(Duration::from_secs(30));
-    if !ui.profile().stats.is_empty() || ui.next_deadline().is_some() || ui.needs_paint() {
-        return Err("idle workload changed".into());
-    }
-    writeln!(
-        std::io::stdout().lock(),
-        "Headless idle: {:.3} real seconds; no runtime calls, deadlines or damage. Native event-loop/GPU evidence is separate.",
-        started.elapsed().as_secs_f64()
-    )?;
-    ui.unmount(&root)?;
-    drop(producer);
-    Ok(())
 }
 
 fn linked_plots(ui: &Runtime) -> Result<Element, RuntimeError> {
@@ -1275,14 +665,53 @@ fn linked_plots(ui: &Runtime) -> Result<Element, RuntimeError> {
             .readout(false)
             .fit_gutters(true);
         [
-            Label::new("Click a point to compare readings. Drag to pan, pinch or use Ctrl/Cmd and the wheel to zoom. Home resets the view.").key("instructions"),
-            Plot::new(&time,level,[a.clone()]).map_err(failure)?.legend(true).x_style(lines(false)).key("north").with_label("North temperature"),
-            Plot::new(&time,PlotAxis::linear(-2.,12.)?,[filled]).map_err(failure)?.legend(true).x_style(lines(false)).y_style(lines(false)).key("south").with_label("South temperature"),
-            Plot::new(&time,level,[a,b]).map_err(failure)?.key("comparison").with_label("Temperature comparison"),
+            Label::new(
+                "Click a point to compare readings. Drag to pan, pinch or use Ctrl/Cmd and \
+                 the wheel to zoom. Home resets the view.",
+            )
+            .key("instructions"),
+            Plot::new(&time, level, [a.clone()])
+                .map_err(failure)?
+                .legend(true)
+                .x_style(lines(false))
+                .key("north")
+                .with_label("North temperature"),
+            Plot::new(&time, PlotAxis::linear(-2., 12.)?, [filled])
+                .map_err(failure)?
+                .legend(true)
+                .x_style(lines(false))
+                .y_style(lines(false))
+                .key("south")
+                .with_label("South temperature"),
+            Plot::new(&time, level, [a, b])
+                .map_err(failure)?
+                .key("comparison")
+                .with_label("Temperature comparison"),
             Label::new("Frequency in Hz on a logarithmic axis").key("frequency-label"),
-            Plot::new(frequency,level,[band,response,PlotSeries::horizontal(id(),3.).map_err(failure)?.label("Target").style(PlotStyle::default().role(ColorRole::Muted).width(Length::from(1)))]).map_err(failure)?.key("frequency").with_label("Frequency response"),
-            Label::new("The same curve in a small space, with room only for its time labels").key("small-label"),
-            Container::new(small.key("small").with_label("Temperature over time")).preferred_size(Size::from([280, 90])).key("small-frame"),
+            Plot::new(
+                frequency,
+                level,
+                [
+                    band,
+                    response,
+                    PlotSeries::horizontal(id(), 3.)
+                        .map_err(failure)?
+                        .label("Target")
+                        .style(
+                            PlotStyle::default()
+                                .role(ColorRole::Muted)
+                                .width(Length::from(1)),
+                        ),
+                ],
+            )
+            .map_err(failure)?
+            .key("frequency")
+            .with_label("Frequency response"),
+            Label::new("The same curve in a small space, with room only for its time labels")
+                .key("small-label"),
+            Container::new(small.key("small").with_label("Temperature over time"))
+                .preferred_size(Size::from([280, 90]))
+                .key("small-frame"),
         ]
     }))
 }
