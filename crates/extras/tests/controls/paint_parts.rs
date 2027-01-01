@@ -2,6 +2,7 @@
 use pert_ui::*;
 use pert_ui_extras::*;
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -11,7 +12,7 @@ const TRACK: Option<PaintPart> = Some(PaintPart::Track);
 const FILL: Option<PaintPart> = Some(PaintPart::Fill);
 const HANDLE: Option<PaintPart> = Some(PaintPart::Handle);
 
-fn marked(ui: &mut Runtime, key: &str) -> Result<Vec<Option<PaintPart>>, DrawError> {
+fn parts(ui: &mut Runtime, key: &str) -> Result<Vec<Option<PaintPart>>, DrawError> {
     ui.flush(ui.now())?;
     let (scene, origins) = ui.paint_attributed()?;
     assert_eq!(scene, ui.paint()?);
@@ -25,10 +26,17 @@ fn marked(ui: &mut Runtime, key: &str) -> Result<Vec<Option<PaintPart>>, DrawErr
     let parts = origins
         .runs()
         .iter()
-        .filter(|run| run.component_id == id && run.part.is_some())
+        .filter(|run| run.component_id == id)
         .flat_map(|run| std::iter::repeat_n(run.part, run.count as usize))
         .collect();
     Ok(parts)
+}
+
+fn marked(ui: &mut Runtime, key: &str) -> Result<Vec<Option<PaintPart>>, DrawError> {
+    Ok(parts(ui, key)?
+        .into_iter()
+        .filter(Option::is_some)
+        .collect())
 }
 
 #[test]
@@ -44,7 +52,6 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
 
     let config = SeriesConfig::new(Capacity::new(8)?);
     let (mut producer, input) = series_bridge(config);
-    let _ = producer.publish(50.0_f32, Timestamp::new(1));
     let source = ui.series_source(input, Delivery::Polled);
     let scale = ParameterSpec::new("Temp", 0.0, 100.0, 50.0)?;
 
@@ -71,6 +78,12 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
         ])
         .key("root"),
     )?;
+    ui.flush(Duration::ZERO)?;
+    while ui.next_deadline() == Some(Duration::ZERO) {
+        ui.flush(Duration::ZERO)?;
+    }
+    let _ = producer.publish(50.0_f32, Timestamp::new(1));
+    ui.flush(Duration::from_millis(20))?;
 
     assert_eq!(marked(&mut ui, "fader")?, [TRACK, FILL, HANDLE]);
     assert_eq!(marked(&mut ui, "range")?, [TRACK, FILL, HANDLE, HANDLE]);
@@ -85,8 +98,21 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
             "{key}"
         );
     }
-    assert_eq!(marked(&mut ui, "gauge_linear")?, [TRACK]);
-    assert_eq!(marked(&mut ui, "gauge_dial")?, [TRACK]);
+    for key in ["gauge_linear", "gauge_dial"] {
+        let all = parts(&mut ui, key)?;
+        assert_eq!(
+            all.iter()
+                .copied()
+                .filter(Option::is_some)
+                .collect::<Vec<_>>(),
+            [TRACK],
+            "{key}"
+        );
+        assert!(
+            all.iter().any(Option::is_none),
+            "{key}: live needle should draw unmarked"
+        );
+    }
 
     // At the origin, Orbit omits the empty fill arc while keeping its track and handles.
     gain_host.write_base(0.0)?;
