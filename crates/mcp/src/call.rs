@@ -24,6 +24,13 @@ struct State {
     at_end: Option<AtEnd>,
 }
 
+impl State {
+    /// The outcome of a settled call, for the first who asks.
+    fn hand_out(&mut self) -> Outcome {
+        self.outcome.take().unwrap_or(Err(ToolError::Cancelled))
+    }
+}
+
 /// Where a call's outcome arrives, once.
 #[derive(Default)]
 pub(crate) struct Slot {
@@ -143,16 +150,14 @@ impl ToolCall {
     pub fn wait(self) -> Result<ToolOutput, ToolError> {
         let waiting = |state: &mut State| !state.settled;
         let state = self.slot.ready.wait_while(self.slot.lock(), waiting);
-        let mut state = state.unwrap_or_else(PoisonError::into_inner);
-        state.outcome.take().unwrap_or(Err(ToolError::Cancelled))
+        state.unwrap_or_else(PoisonError::into_inner).hand_out()
     }
 
     /// The outcome if the call has settled, otherwise `None`. Never blocks.
     #[must_use]
     pub fn try_result(&mut self) -> Option<Result<ToolOutput, ToolError>> {
         let mut state = self.slot.lock();
-        let settled = state.settled;
-        settled.then(|| state.outcome.take().unwrap_or(Err(ToolError::Cancelled)))
+        state.settled.then(|| state.hand_out())
     }
 
     /// Settles a call that still waits with [`ToolError::Cancelled`]. A result
@@ -169,8 +174,7 @@ impl Future for ToolCall {
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let mut state = self.slot.lock();
         if state.settled {
-            let outcome = state.outcome.take();
-            return Poll::Ready(outcome.unwrap_or(Err(ToolError::Cancelled)));
+            return Poll::Ready(state.hand_out());
         }
         state.waker = Some(cx.waker().clone());
         Poll::Pending

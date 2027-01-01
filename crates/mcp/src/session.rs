@@ -316,8 +316,7 @@ impl ToolSession {
                 if unanswered.0.is_settled() {
                     return;
                 }
-                let outcome: Result<ToolOutput, ToolError> =
-                    tool.run(&session, arguments, deadline, &unanswered.0);
+                let outcome = tool.run(&session, arguments, deadline, &unanswered.0);
                 drop(active);
                 unanswered.0.finish(outcome);
             })

@@ -25,7 +25,7 @@ reviews left out: the MCP adapter and `apps/`.
 |---|---|---|
 | 1. Core and fonts | `core`, `system-fonts`, `noto` | done |
 | 2. Scene | `scene` | done |
-| 3. MCP adapter | `mcp` | open |
+| 3. MCP adapter | `mcp` | done |
 | 4. Renderers | `cpu`, `wgpu` | open |
 | 5. Runtime tree | `runtime` — `runtime/` | open |
 | 6. Runtime services | `runtime` — everything else | open |
@@ -61,3 +61,13 @@ and the same errors as before, at the same speed. Only the derived `Debug` text
 of `DisplayList` and `PreparedStroke` names other private fields. agy approved.
 Codex noted that the sum of a shadow's bands starts from zero, which adds nothing
 to a value that is never negative zero, and that stays.
+
+**3.** `input.rs` had 1,300 lines and holds the shared types now, beside
+`operator`, `aim` and `typing`; `inspect` and the input tool are split the same way.
+Schema parts, argument errors, a mailbox that refuses and a call's outcome were
+each written three to eight times. Whether a tool only reads follows from the
+grant it needs. Some 16 MB of answers over all tools and 26 gallery pages were the
+same before and after, apart from real-time countdowns that also vary between
+runs of the old code. Both reviewers saw that every visible control looked up its
+scrolling ancestors; it does so only when it is cut off again. A cancelled gesture no
+longer asks what the pointer is over before it ends, an answer nothing used.

@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 /// The arguments that have not been read yet.
 pub(crate) struct Arguments(Map<String, Value>);
 
-fn invalid(message: String) -> ToolError {
-    ToolError::InvalidArguments(message)
+pub(super) fn invalid(message: impl Into<String>) -> ToolError {
+    ToolError::InvalidArguments(message.into())
 }
 
 impl Arguments {
@@ -15,12 +15,12 @@ impl Arguments {
         match arguments {
             Value::Object(fields) => Ok(Self(fields)),
             Value::Null => Ok(Self(Map::new())),
-            _ => Err(invalid("the arguments must be an object".into())),
+            _ => Err(invalid("the arguments must be an object")),
         }
     }
 
     /// Takes `name` as `read` understands it. `null` stands for a missing one.
-    fn take<T>(
+    pub(super) fn take<T>(
         &mut self,
         name: &str,
         expected: &str,
@@ -42,16 +42,6 @@ impl Arguments {
 
     pub(super) fn choice(&mut self, name: &str) -> Result<Option<bool>, ToolError> {
         self.take(name, "true or false", Value::as_bool)
-    }
-
-    /// Any value that `read` understands.
-    pub(super) fn any<T>(
-        &mut self,
-        name: &str,
-        expected: &str,
-        read: impl FnOnce(&Value) -> Option<T>,
-    ) -> Result<Option<T>, ToolError> {
-        self.take(name, expected, read)
     }
 
     pub(super) fn number(&mut self, name: &str) -> Result<Option<u64>, ToolError> {
@@ -135,6 +125,15 @@ impl Arguments {
             Some(name) => Err(no_such_argument(name)),
         }
     }
+}
+
+pub(crate) fn missing(name: &str) -> ToolError {
+    invalid(format!("`{name}` is missing"))
+}
+
+/// An argument that was read as `name`, which the tool cannot do without.
+pub(super) fn required<T>(value: Option<T>, name: &str) -> Result<T, ToolError> {
+    value.ok_or_else(|| missing(name))
 }
 
 /// The error for an argument that the tool does not have.

@@ -2,7 +2,7 @@
 
 use crate::ToolFailure;
 use pert_ui::{
-    RuntimeError,
+    RuntimeError, SendError,
     inspection::{CaptureError, RequestError, WaitError},
 };
 use serde_json::{Value, json};
@@ -390,6 +390,14 @@ impl ToolError {
             "structuredContent": error,
             "isError": true,
         })
+    }
+}
+
+/// Why the UI thread was not given a message.
+pub(crate) fn not_sent<T>(error: SendError<T>) -> ToolError {
+    match error {
+        SendError::Full(_) => ToolError::Busy,
+        SendError::Closed(_) => ToolError::Closed,
     }
 }
 

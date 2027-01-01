@@ -3,6 +3,7 @@
 use crate::{
     ApplicationTool, ToolDefinitionError, ToolError, ToolSession,
     application::{Offered, Order, Registry},
+    error::not_sent,
     headless::Control,
     input::{Desk, Message, Probe, Watch},
     session::SessionShared,
@@ -204,8 +205,8 @@ impl HostShared {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Adds a tool for later sessions. Nothing
-    /// of the application's runs or is dropped in the lock.
+    /// Adds a tool for later sessions. Nothing of the application's runs or is
+    /// dropped in the lock.
     fn offer(&self, tool: Offered) -> Result<(), ToolDefinitionError> {
         let mut sessions = self.sessions();
         if sessions.closed {
@@ -500,14 +501,7 @@ impl ToolClient {
     /// [`ToolError::Closed`] when the host has been dropped or the runtime has
     /// shut down, and [`ToolError::Busy`] while earlier requests wait.
     pub fn request_close(&self) -> Result<(), ToolError> {
-        use pert_ui::SendError;
-        self.shared
-            .close
-            .send(CloseRequest)
-            .map_err(|error| match error {
-                SendError::Full(_) => ToolError::Busy,
-                SendError::Closed(_) => ToolError::Closed,
-            })
+        self.shared.close.send(CloseRequest).map_err(not_sent)
     }
 }
 

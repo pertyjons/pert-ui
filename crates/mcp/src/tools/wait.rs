@@ -4,9 +4,15 @@
 //! now and then. Nothing is held on the UI thread, and the interface's clock is
 //! the host's.
 
-use super::{Arguments, Deadline, header, inspect, inspect::Filter, values};
+use super::{
+    Arguments, Deadline, header,
+    inspect::{self, Filter},
+    invalid,
+    schema::{flag, properties, whole},
+    values,
+};
 use crate::{ToolError, ToolHost, ToolOutput, call::Slot, session::SessionShared};
-use pert_ui::inspection::{ComponentInspection, Detail, SemanticValue};
+use pert_ui::inspection::{ComponentInspection, SemanticValue};
 use serde_json::{Map, Value, json};
 use std::{
     sync::Arc,
@@ -37,16 +43,8 @@ const LONGEST_PAUSE: Duration = Duration::from_millis(100);
 const REPORTED: usize = 10;
 
 pub(super) fn schema() -> Value {
-    let mut properties = inspect::filters();
-    let time = |most: u64, description: String| {
-        json!({
-            "type": "integer",
-            "minimum": 1,
-            "maximum": most,
-            "description": description
-        })
-    };
-    for (name, property) in [
+    let mut fields = inspect::filters();
+    fields.append(&mut properties([
         (
             "until",
             json!({ "type": "string", "enum": ["present", "absent", "settled"] }),
@@ -61,32 +59,31 @@ pub(super) fn schema() -> Value {
         ),
         (
             "enabled",
-            json!({
-                "type": "boolean",
-                "description": "With `present`: whether the component must be enabled or disabled. Where \
-                                `name_contains` found only items in it, one of those must be."
-            }),
+            flag(
+                "With `present`: whether the component must be enabled or disabled. Where \
+                 `name_contains` found only items in it, one of those must be.",
+            ),
         ),
         (
             "timeout_ms",
-            time(
+            whole(
+                1,
                 LONGEST,
-                format!("How long to wait at most, {TIME} when missing."),
+                &format!("How long to wait at most, {TIME} when missing."),
             ),
         ),
         (
             "quiet_ms",
-            time(
+            whole(
+                1,
                 LONGEST_QUIET,
-                format!("With `settled`: how long nothing may change, {QUIET} when missing."),
+                &format!("With `settled`: how long nothing may change, {QUIET} when missing."),
             ),
         ),
-    ] {
-        properties.insert(name.into(), property);
-    }
+    ]));
     json!({
         "type": "object",
-        "properties": properties,
+        "properties": fields,
         "additionalProperties": false,
         // Something to wait for. Clients do not take a schema that says so.
         "minProperties": 1
@@ -137,10 +134,6 @@ enum Until {
     Settled(Duration),
 }
 
-fn invalid(message: impl Into<String>) -> ToolError {
-    ToolError::InvalidArguments(message.into())
-}
-
 fn time(arguments: &mut Arguments, name: &str, most: u64) -> Result<Option<Duration>, ToolError> {
     match arguments.number(name)? {
         Some(time) if !(1..=most).contains(&time) => {
@@ -153,22 +146,20 @@ fn time(arguments: &mut Arguments, name: &str, most: u64) -> Result<Option<Durat
 impl Until {
     fn read(arguments: &mut Arguments) -> Result<Self, ToolError> {
         let until = arguments.text("until")?;
-        let value = arguments.any("value", "text, a number or a boolean", Expected::read)?;
+        let value = arguments.take("value", "text, a number or a boolean", Expected::read)?;
         let enabled = arguments.choice("enabled")?;
         let quiet = time(arguments, "quiet_ms", LONGEST_QUIET)?;
+        let expects = value.is_some() || enabled.is_some();
         let until = match until.as_deref() {
-            None | Some("present") => {
-                if quiet.is_some() {
-                    return Err(invalid("`quiet_ms` needs `until` to be `settled`"));
-                }
-                return Ok(Self::Present { value, enabled });
-            }
-            Some("absent") if quiet.is_none() => Self::Absent,
-            Some("absent") => return Err(invalid("`quiet_ms` needs `until` to be `settled`")),
+            None | Some("present") => Self::Present { value, enabled },
+            Some("absent") => Self::Absent,
             Some("settled") => Self::Settled(quiet.unwrap_or(Duration::from_millis(QUIET))),
             Some(_) => return Err(invalid("`until` must be present, absent or settled")),
         };
-        if value.is_some() || enabled.is_some() {
+        if quiet.is_some() && !matches!(until, Self::Settled(_)) {
+            return Err(invalid("`quiet_ms` needs `until` to be `settled`"));
+        }
+        if expects && !matches!(until, Self::Present { .. }) {
             return Err(invalid(
                 "`value` and `enabled` need `until` to be `present`",
             ));
@@ -233,15 +224,14 @@ pub(super) fn run(
         // Before the question, so that a change on its way counts as later.
         let asked = Instant::now();
         let time = Deadline::after(session.host.timeout);
-        let mut reply = inspect::read(session, &filter, Detail::Semantics, time)?;
+        let mut reply = inspect::read(session, &filter, time)?;
         let mut components = std::mem::take(&mut reply.value.1);
         let (met, rest) = match until {
             Until::Present { .. } => {
-                let found = components
-                    .iter()
-                    .any(|record| until.accepts(record, &filter));
+                let accepted = |record: &ComponentInspection| until.accepts(record, &filter);
+                let found = components.iter().any(accepted);
                 if found {
-                    components.retain(|record| until.accepts(record, &filter));
+                    components.retain(accepted);
                 }
                 (found, None)
             }
@@ -264,7 +254,7 @@ pub(super) fn run(
         };
         let left = wait.left();
         if met || left.is_zero() {
-            let mut answer = header(session, &reply);
+            let mut answer = header(session.observe(), &reply);
             answer.insert("met".into(), met.into());
             answer.insert("waited_ms".into(), values::milliseconds(started.elapsed()));
             answer.insert("runtime_ms".into(), values::milliseconds(reply.value.0));

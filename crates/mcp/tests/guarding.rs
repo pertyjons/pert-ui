@@ -1,6 +1,8 @@
 //! Input that meets an interface which changes, fails or is taken over in the
 //! middle of it: what it reaches, and that nothing stays held.
-use pert_ui::{Viewport, component::*, host::HostIntegration, prelude::*};
+mod common;
+
+use pert_ui::{component::*, host::HostIntegration, prelude::*};
 use pert_ui_mcp::{
     HostKind, InputRefusal, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession,
 };
@@ -121,11 +123,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(timeout: Duration, hold: Duration) -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         let log = Rc::new(RefCell::new(Vec::new()));
         let act: Rc<RefCell<Act>> = Rc::new(RefCell::new(Box::new(|_, _| Ok(()))));
         let pad = {

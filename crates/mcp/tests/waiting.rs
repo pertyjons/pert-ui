@@ -1,6 +1,8 @@
 //! `ui_wait` and `ui_hit_test` as a client meets them, over timers, background
 //! work, surfaces and windows.
-use pert_ui::{Capacity, Viewport, component::*, host::HostIntegration, prelude::*, windowing::*};
+mod common;
+
+use pert_ui::{Capacity, component::*, host::HostIntegration, prelude::*, windowing::*};
 use pert_ui_mcp::{
     HostKind, ToolCall, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession, run_headless,
 };
@@ -46,12 +48,7 @@ impl Component for Ticker {
 }
 
 fn runtime() -> Checked<Runtime> {
-    let ui = Runtime::with_fonts(FontSource::fixed(
-        FontData::from_static(pert_ui_noto::SANS),
-        FontData::from_static(pert_ui_noto::SANS_MONO),
-    )?);
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    Ok(ui)
+    Ok(common::runtime(400.0, 300.0, 1.0)?)
 }
 
 fn attach(ui: &mut Runtime) -> Checked<ToolHost> {

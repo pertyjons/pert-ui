@@ -4,8 +4,8 @@ use pert_ui::inspection::{InspectValue, SemanticItem, SemanticValue};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::{
-    fmt::Write as _,
-    hash::{DefaultHasher, Hash as _, Hasher as _},
+    fmt::{self, Debug, Write},
+    hash::{DefaultHasher, Hash, Hasher as _},
 };
 
 /// The most characters of one text.
@@ -23,21 +23,26 @@ const VALUES: usize = 4000;
 /// The most bytes of text in the properties or in the rows of one component.
 const BYTES: usize = 40_000;
 
+/// What is shown of a text that is too long to show all of it.
+fn beginning(text: &str) -> Option<&str> {
+    let (end, _) = text.char_indices().nth(TEXT)?;
+    Some(&text[..end])
+}
+
 /// A text, which ends in an ellipsis when it is cut.
 pub(super) fn text(text: &str) -> Value {
-    match text.char_indices().nth(TEXT) {
+    match beginning(text) {
         None => text.into(),
-        Some((end, _)) => format!("{}…", &text[..end]).into(),
+        Some(shown) => format!("{shown}…").into(),
     }
 }
 
 /// The bytes of what [`text`] makes of `text` when it is written as JSON.
 pub(super) fn size(text: &str) -> usize {
-    let (shown, mark) = match text.char_indices().nth(TEXT) {
-        None => (text, 0),
-        Some((end, _)) => (&text[..end], '…'.len_utf8()),
-    };
-    whole_size(shown) + mark
+    match beginning(text) {
+        None => whole_size(text),
+        Some(shown) => whole_size(shown) + '…'.len_utf8(),
+    }
 }
 
 /// How many bytes text takes in an answer that has all of it.
@@ -52,14 +57,14 @@ pub(super) fn whole_size(text: &str) -> usize {
 
 /// Whether [`text`] leaves something out.
 pub(super) fn is_cut(text: &str) -> bool {
-    text.char_indices().nth(TEXT).is_some()
+    beginning(text).is_some()
 }
 
 /// A number for all of `value`. Within a process, equal values have the same.
-pub(super) fn digest(value: &impl std::fmt::Debug) -> u64 {
+pub(super) fn digest(value: &impl Debug) -> u64 {
     struct Hashing(DefaultHasher);
-    impl std::fmt::Write for Hashing {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+    impl Write for Hashing {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
             self.0.write(text.as_bytes());
             Ok(())
         }
@@ -164,15 +169,28 @@ fn row(index: usize, item: &SemanticItem) -> Map<String, Value> {
     row
 }
 
+fn texts(item: &SemanticItem) -> impl Iterator<Item = &String> {
+    [&item.name, &item.group, &item.shortcut]
+        .into_iter()
+        .flatten()
+}
+
+/// The bytes of an item's texts in an answer.
+fn row_size(item: &SemanticItem) -> usize {
+    texts(item).map(|text| size(text)).sum()
+}
+
+/// All that [`row`] can say about an item, with whole texts, also those that an
+/// answer cuts.
+fn told(item: &SemanticItem) -> impl Debug + Hash {
+    let texts = [&item.name, &item.group, &item.shortcut];
+    let states = [item.selected, item.disabled];
+    (texts, states, item.expanded, item.checked)
+}
+
 /// A number for all that [`items`] can say about `items`, except where they are.
 pub(super) fn digest_rows(items: &[SemanticItem]) -> u64 {
-    let told = items.iter().map(|item| {
-        // Whole texts, also those that an answer cuts.
-        let texts = [&item.name, &item.group, &item.shortcut];
-        let states = [item.selected, item.disabled];
-        (texts, states, item.expanded, item.checked)
-    });
-    digest(&told.collect::<Vec<_>>())
+    digest(&items.iter().map(told).collect::<Vec<_>>())
 }
 
 /// The rows whose name was looked for.
@@ -192,11 +210,8 @@ impl Matching {
         let mut all = DefaultHasher::new();
         let (mut left, mut whole) = (MATCHING_BYTES, true);
         for (index, item) in items {
-            let texts = [&item.name, &item.group, &item.shortcut];
-            let states = [item.selected, item.disabled];
-            (index, texts, states, item.expanded, item.checked).hash(&mut all);
-            let texts = || texts.into_iter().flatten().map(String::as_str);
-            let bytes: usize = texts().map(size).sum();
+            (index, told(item)).hash(&mut all);
+            let bytes = row_size(item);
             // Once one is left out, so are those after it.
             let fits = found.rows.len() == found.count
                 && found.count < MATCHING
@@ -205,7 +220,7 @@ impl Matching {
                 left = left.saturating_sub(bytes);
                 found.rows.push(row(index, item).into());
             }
-            whole &= fits && !texts().any(is_cut);
+            whole &= fits && !texts(item).any(|text| is_cut(text));
             found.count += 1;
         }
         found.cut = (!whole).then(|| all.finish());
@@ -228,19 +243,13 @@ pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
     if items.is_empty() {
         return;
     }
-    let mut left = BYTES;
-    let shown = items
-        .iter()
-        .enumerate()
-        .take(ENTRIES)
-        .take_while(|(_, item)| {
-            let texts = [&item.name, &item.group, &item.shortcut];
-            let bytes = texts.into_iter().flatten().map(|text| size(text));
-            let first = left == BYTES;
-            let (after, over) = left.overflowing_sub(bytes.sum());
-            left = after;
-            first || !over
-        });
+    let mut bytes = 0;
+    let shown = items.iter().enumerate().take(ENTRIES);
+    // There is always room for the first row, since its texts are cut.
+    let shown = shown.take_while(|(_, item)| {
+        bytes += row_size(item);
+        bytes <= BYTES
+    });
     let rows = shown.map(|(index, item)| {
         let mut row = self::row(index, item);
         if let Some(bounds) = item.bounds {
@@ -259,18 +268,9 @@ pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
 /// A number for all of `items` if [`items`] leaves some of them out, or some of
 /// their text.
 pub(super) fn cut_items(items: &[SemanticItem]) -> Option<u64> {
-    let mut left = BYTES;
     let whole = items.len() <= ENTRIES
-        && items.iter().all(|item| {
-            let mut texts = [&item.name, &item.group, &item.shortcut]
-                .into_iter()
-                .flatten();
-            texts.all(|text| {
-                let bytes = left.checked_sub(size(text));
-                left = bytes.unwrap_or(0);
-                bytes.is_some() && !is_cut(text)
-            })
-        });
+        && !items.iter().flat_map(texts).any(|text| is_cut(text))
+        && items.iter().map(row_size).sum::<usize>() <= BYTES;
     if whole {
         return None;
     }

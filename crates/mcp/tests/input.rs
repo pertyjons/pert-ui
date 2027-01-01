@@ -1,7 +1,10 @@
 //! `ui_input` as a client meets it: what it does, what it refuses, and that
 //! nothing happens late or stays held.
+mod common;
+
+use common::CloseOnDrop;
 use pert_ui::{
-    ApplicationError, ClickCounter, InlineInteger, InlineSlider, Viewport, component::*,
+    ApplicationError, ClickCounter, InlineInteger, InlineSlider, component::*,
     host::HostIntegration, parameter::*, prelude::*,
 };
 use pert_ui_mcp::{
@@ -57,11 +60,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 400.0, 1.0)?;
         let (level, host) = ui.parameter(
             ParameterId::new(1, 1, "level")?,
             ParameterSpec::new("Level", 0.0_f32, 1.0, 0.5)?,
@@ -203,14 +202,6 @@ impl Fixture {
         assert!(!state.pointer_captured && !state.pointer_buttons_claimed && !state.dragging);
         assert_eq!(self.ui.keyboard().pressed().count(), 0);
         assert_eq!(self.ui.keyboard().modifiers(), Modifiers::default());
-    }
-}
-
-struct CloseOnDrop(ToolClient);
-impl Drop for CloseOnDrop {
-    fn drop(&mut self) {
-        // It may have closed already.
-        let _ = self.0.request_close();
     }
 }
 
@@ -545,11 +536,7 @@ fn what_is_mounted_later_is_revealed_too() -> Checked {
         let rows = ScrollArea::new(Element::new("rows", rows));
         Ok(Element::new(key, rows))
     }
-    let mut ui = Runtime::with_fonts(FontSource::fixed(
-        FontData::from_static(pert_ui_noto::SANS),
-        FontData::from_static(pert_ui_noto::SANS_MONO),
-    )?);
-    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    let mut ui = common::runtime(400.0, 400.0, 1.0)?;
     let options =
         ToolOptions::new("Test", HostKind::Headless).grants(ToolGrants::new().input(true));
     let host = ToolHost::attach(&mut ui, options)?;

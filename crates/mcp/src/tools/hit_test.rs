@@ -1,13 +1,20 @@
 //! `ui_hit_test`: what a press at a point would reach.
 
-use super::{Arguments, Deadline, arguments::exclusive, input, values};
+use super::{
+    Arguments, Deadline,
+    arguments::exclusive,
+    input, invalid,
+    schema::{id, numbers, text},
+    values,
+};
 use crate::{
     ToolError, ToolOutput,
     call::Slot,
+    error::not_sent,
     input::{Found, Probe, Reached, Stop, Subject, probe},
     session::SessionShared,
 };
-use pert_ui::{ModalScope, Runtime, SendError};
+use pert_ui::{ModalScope, Runtime};
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, mpsc::RecvTimeoutError};
 
@@ -21,29 +28,15 @@ out. Use it to see what covers a control, or which component is at a place in \
 an image.";
 
 pub(super) fn schema() -> Value {
-    let id =
-        |description: &str| json!({ "type": "integer", "minimum": 0, "description": description });
-    let pair = |description: &str| {
-        json!({
-            "type": "array",
-            "items": { "type": "number" },
-            "minItems": 2,
-            "maxItems": 2,
-            "description": description
-        })
-    };
     json!({
         "type": "object",
         "properties": {
             "id": id("The component to aim at."),
-            "at": pair("With `id`: where in the component, as fractions of its width and height. \
+            "at": numbers(2, "With `id`: where in the component, as fractions of its width and height. \
                         The middle of what is in view when missing."),
             "item": id("With `id`: a row that the component draws itself, by its index."),
-            "item_name": {
-                "type": "string",
-                "description": "With `id`: the row, by its name."
-            },
-            "point": pair("[x, y] in the window's logical pixels."),
+            "item_name": text("With `id`: the row, by its name."),
+            "point": numbers(2, "[x, y] in the window's logical pixels."),
             "window": id("With `point`: the window. The main window when missing.")
         },
         "additionalProperties": false,
@@ -57,8 +50,7 @@ fn read(arguments: &mut Arguments) -> Result<Subject, ToolError> {
     let window = arguments.number("window")?;
     let Some(at) = point else {
         if window.is_some() {
-            let message = "`window` needs `point`".to_owned();
-            return Err(ToolError::InvalidArguments(message));
+            return Err(invalid("`window` needs `point`"));
         }
         return Ok(Subject::Aim(input::read_aim(arguments)?));
     };
@@ -105,14 +97,7 @@ pub(super) fn ask<T: Send + 'static>(
     question: impl FnOnce(&mut Runtime) -> Result<T, Stop> + Send + 'static,
 ) -> Result<T, ToolError> {
     let (probe, answer) = Probe::new(call.clone(), question);
-    session
-        .host
-        .probe
-        .send(probe)
-        .map_err(|error| match error {
-            SendError::Full(_) => ToolError::Busy,
-            SendError::Closed(_) => ToolError::Closed,
-        })?;
+    session.host.probe.send(probe).map_err(not_sent)?;
     match answer.recv_timeout(deadline.left()) {
         Ok(Ok(found)) => Ok(found),
         Ok(Err(Stop::Failed { error, .. })) => Err(ToolError::Runtime(error)),

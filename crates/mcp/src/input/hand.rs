@@ -154,39 +154,35 @@ impl<'a> Hand<'a> {
 
     /// Presses a key and keeps it down.
     pub(super) fn key_down(&mut self, key: HeldKey) -> Result<(), RuntimeError> {
+        let modifies = is_modifier(key.0);
         // Before the press: one that fails can still have been admitted.
         self.grasp.keys.push(key);
         // First, as an operating system does, so that the press has its own.
-        self.tell_modifiers(key.0)?;
+        if modifies {
+            self.ui.native_modifiers(self.grasp.modifiers())?;
+        }
         let handled = self.key(key.0, key.1, KeyAction::Press)?;
-        if !is_modifier(key.0) {
+        if !modifies {
             self.note(handled);
         }
         Ok(())
     }
 
     pub(super) fn key_up(&mut self, key: HeldKey) -> Result<(), RuntimeError> {
+        let modifies = is_modifier(key.0);
         // The modifiers go first here too. One that fails is still down.
         let mut left = self.grasp.keys.clone();
         left.retain(|held| held.0 != key.0);
-        if is_modifier(key.0) {
+        if modifies {
             let left = modifiers_of(left.iter().map(|key| key.0));
             self.ui.native_modifiers(left)?;
         }
         let handled = self.key(key.0, key.1, KeyAction::Release)?;
         self.grasp.keys = left;
-        if !is_modifier(key.0) {
+        if !modifies {
             self.note(handled);
         }
         Ok(())
-    }
-
-    /// Reports the modifiers as an operating system does when `changed` is one.
-    fn tell_modifiers(&mut self, changed: KeyCode) -> Result<(), RuntimeError> {
-        if !is_modifier(changed) {
-            return Ok(());
-        }
-        self.ui.native_modifiers(self.grasp.modifiers()).map(drop)
     }
 
     /// Runs `act` with `modifiers` held, and then releases those that were not

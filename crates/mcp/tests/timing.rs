@@ -1,6 +1,9 @@
 //! `ui_clock` and `ui_resize`: what depends on time or size, looked at without
 //! waiting and without a window.
-use pert_ui::{ClickCounter, TextOverflow, UiZoom, Viewport, component::*, prelude::*};
+mod common;
+
+use common::CloseOnDrop;
+use pert_ui::{ClickCounter, TextOverflow, UiZoom, component::*, prelude::*};
 use pert_ui_mcp::{
     HostKind, InputRefusal, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession,
     run_headless,
@@ -56,11 +59,7 @@ impl Component for Probe {
 const EVERY: Duration = Duration::from_millis(100);
 
 fn interface(zoom: f64) -> Checked<(Runtime, ToolHost)> {
-    let mut ui = Runtime::with_fonts(FontSource::fixed(
-        FontData::from_static(pert_ui_noto::SANS),
-        FontData::from_static(pert_ui_noto::SANS_MONO),
-    )?);
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+    let mut ui = common::runtime(400.0, 300.0, 1.0)?;
     ui.ui_settings().set_zoom(UiZoom::new(zoom)?)?;
     let save = Element::new("save", Button::new("Save", |_| Ok(())));
     let probe = Probe {
@@ -85,14 +84,6 @@ fn interface(zoom: f64) -> Checked<(Runtime, ToolHost)> {
         .call_timeout(Duration::from_secs(10));
     let host = ToolHost::attach(&mut ui, options)?;
     Ok((ui, host))
-}
-
-struct CloseOnDrop(ToolClient);
-impl Drop for CloseOnDrop {
-    fn drop(&mut self) {
-        // It may have closed already.
-        let _ = self.0.request_close();
-    }
 }
 
 fn with_client(zoom: f64, tool: impl FnOnce(&ToolClient) -> Checked + Send + 'static) -> Checked {

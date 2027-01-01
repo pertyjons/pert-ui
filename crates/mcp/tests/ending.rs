@@ -1,6 +1,9 @@
 //! How sessions, the headless loop and its clock end, also when something goes
 //! wrong on the way.
-use pert_ui::{Capacity, Viewport, component::*, prelude::*};
+mod common;
+
+use common::CloseOnDrop;
+use pert_ui::{Capacity, component::*, prelude::*};
 use pert_ui_mcp::{
     HostKind, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession, run_headless,
 };
@@ -38,11 +41,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         let (broken, count) = (ui.signal(false), ui.signal(3));
         let page = Column::new([
             Element::new("count", IntegerInput::new(count.clone())).with_label("Count"),
@@ -76,14 +75,6 @@ impl Fixture {
         let ended = run_headless(&mut self.ui, &self.host);
         let done = thread.join().unwrap_or_else(|_| Err("it panicked".into()));
         (done, ended)
-    }
-}
-
-struct CloseOnDrop(ToolClient);
-impl Drop for CloseOnDrop {
-    fn drop(&mut self) {
-        // It may have closed already.
-        let _ = self.0.request_close();
     }
 }
 

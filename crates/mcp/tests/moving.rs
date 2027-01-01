@@ -1,6 +1,8 @@
 //! Input to targets that trade places while it is on its way: the next one in
 //! the same place must not get what was meant for another.
-use pert_ui::{Viewport, component::*, prelude::*};
+mod common;
+
+use pert_ui::{component::*, prelude::*};
 use pert_ui_mcp::{HostKind, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession};
 use serde_json::{Value, json};
 use std::{
@@ -169,11 +171,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         let log = Log::default();
         let order = ui.signal(vec!["B".to_owned(), "C".to_owned()]);
         let [trades, opens, open] = [(); 3].map(|()| ui.signal(false));

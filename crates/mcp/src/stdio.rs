@@ -154,14 +154,13 @@ fn serve(session: ToolSession, application: &str) -> Result<(), StdioError> {
 async fn serve_on<R, W>(
     session: ToolSession,
     application: &str,
-    transport: (R, W),
+    (reader, writer): (R, W),
 ) -> Result<(), StdioError>
 where
     R: AsyncRead + Send + Unpin + 'static,
     W: tokio::io::AsyncWrite + Send + Unpin + 'static,
 {
     let closed = session.closed();
-    let (reader, writer) = transport;
     let (left, ended) = tokio::sync::oneshot::channel();
     let transport = (
         Watched {
@@ -284,11 +283,8 @@ impl ServerHandler for Server {
         };
         let result = match outcome {
             Ok(output) => output.to_mcp_json(),
-            Err(ToolError::UnknownTool) => {
-                return Err(ErrorData::invalid_params(
-                    ToolError::UnknownTool.to_string(),
-                    None,
-                ));
+            Err(error @ ToolError::UnknownTool) => {
+                return Err(ErrorData::invalid_params(error.to_string(), None));
             }
             Err(error) => error.to_mcp_json(),
         };

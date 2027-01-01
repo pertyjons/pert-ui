@@ -3,6 +3,8 @@
 //! A tool thread knows components by the numbers that inspection reports. The
 //! helpers here take such a number, find the component on the UI thread and
 //! operate it, and each test holds one assumption the adapter builds on.
+mod common;
+
 use pert_ui::host::HostIntegration;
 use pert_ui::{
     Capacity, Mailbox, ModalScope, PressTarget, SendError, UiSender, inspection::*, parameter::*,
@@ -31,11 +33,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         ui.set_capture_support(true);
         let (level, host) = ui.parameter(
             ParameterId::new(1, 1, "level")?,

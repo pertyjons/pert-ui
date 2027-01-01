@@ -1,8 +1,12 @@
 //! `ui_diff`: what has changed since an earlier look at the same components.
 
 use super::{
-    Arguments, Deadline, header,
+    Arguments, Deadline,
+    arguments::required,
+    header,
     inspect::{self, Observation, Seeing, Seen, Tree},
+    invalid,
+    schema::{observation, properties},
     values,
 };
 use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
@@ -51,16 +55,14 @@ const FIELDS: [&str; 21] = [
 const DIFFERENCES: usize = 40;
 
 pub(super) fn schema() -> Value {
-    let mut properties = inspect::pages();
-    for (name, property) in [
+    let mut fields = inspect::pages();
+    fields.append(&mut properties([
         (
             "since",
-            json!({
-                "type": "integer",
-                "minimum": 1,
-                "description": "`observation` of the answer to compare with. The \
-                                latest answers are kept, and those in use."
-            }),
+            observation(
+                "`observation` of the answer to compare with. The latest answers are kept, and \
+                 those in use.",
+            ),
         ),
         (
             "ignore",
@@ -79,12 +81,10 @@ pub(super) fn schema() -> Value {
                                 live meters."
             }),
         ),
-    ] {
-        properties.insert(name.into(), property);
-    }
+    ]));
     json!({
         "type": "object",
-        "properties": properties,
+        "properties": fields,
         "additionalProperties": false,
         // `since` or `cursor`. Clients do not take a schema that says so.
         "minProperties": 1
@@ -100,28 +100,24 @@ struct Ignored {
 
 impl Ignored {
     fn read(arguments: &mut Arguments) -> Result<Self, ToolError> {
-        let invalid = |message: &str| ToolError::InvalidArguments(message.into());
         let mut fields = BTreeSet::new();
         for field in arguments.list("ignore")?.unwrap_or_default() {
-            match field.as_str().filter(|field| FIELDS.contains(field)) {
-                Some("geometry") => {
-                    fields.extend(["bounds", "visible_bounds"].map(str::to_owned));
-                }
-                Some("path") => fields.extend(["path", "path_too_long"].map(str::to_owned)),
-                Some("items") => fields.extend(
-                    [
-                        "items",
-                        "item_count",
-                        "matching_items",
-                        "matching_item_count",
-                    ]
-                    .map(str::to_owned),
-                ),
-                Some(field) => {
-                    fields.insert(field.to_owned());
-                }
-                None => return Err(invalid("`ignore` must list fields of `ui_inspect`")),
-            }
+            let field = field.as_str().filter(|field| FIELDS.contains(field));
+            let field =
+                field.ok_or_else(|| invalid("`ignore` must list fields of `ui_inspect`"))?;
+            // As an answer reports them.
+            let reported: &[&str] = match field {
+                "geometry" => &["bounds", "visible_bounds"],
+                "path" => &["path", "path_too_long"],
+                "items" => &[
+                    "items",
+                    "item_count",
+                    "matching_items",
+                    "matching_item_count",
+                ],
+                field => &[field],
+            };
+            fields.extend(reported.iter().copied().map(str::to_owned));
         }
         let ids = arguments.list("ignore_ids")?.unwrap_or_default();
         let ids: Option<_> = ids.iter().map(Value::as_u64).collect();
@@ -273,7 +269,11 @@ impl Kind {
 }
 
 /// One entry of the answer, about a component that is or was there.
-fn entry(kind: Kind, seen: &Seen, more: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+fn entry<const N: usize>(
+    kind: Kind,
+    seen: &Seen,
+    more: [(&'static str, Value); N],
+) -> (Kind, Value) {
     let mut entry = Map::new();
     entry.insert("change".into(), kind.name().into());
     entry.insert("id".into(), seen.id.into());
@@ -285,7 +285,7 @@ fn entry(kind: Kind, seen: &Seen, more: impl IntoIterator<Item = (&'static str, 
     for (name, value) in more {
         entry.insert(name.into(), value);
     }
-    entry.into()
+    (kind, entry.into())
 }
 
 /// The changes from `old` to `new`, and what is left of `old`: components that
@@ -300,10 +300,8 @@ fn compare<'a>(
     // The components that are gone, by a place that only one of them had.
     let mut places: BTreeMap<u64, Option<&'a Seen>> = BTreeMap::new();
     for seen in old.iter().filter(|seen| !now.contains(&seen.id)) {
-        let shared = places.insert(seen.place, Some(seen)).is_some();
-        if shared {
-            places.insert(seen.place, None);
-        }
+        let only = places.entry(seen.place);
+        only.and_modify(|only| *only = None).or_insert(Some(seen));
     }
     let mut taken: BTreeMap<u64, usize> = BTreeMap::new();
     for seen in new.iter().filter(|seen| !before.contains_key(&seen.id)) {
@@ -315,8 +313,7 @@ fn compare<'a>(
         if let Some(before) = before.get(&seen.id) {
             let fields = differences(before, seen, ignored);
             if !fields.is_empty() {
-                let more = [("fields", fields.into())];
-                changes.push((Kind::Changed, entry(Kind::Changed, seen, more)));
+                changes.push(entry(Kind::Changed, seen, [("fields", fields.into())]));
             }
             continue;
         }
@@ -326,11 +323,11 @@ fn compare<'a>(
                 replaced.insert(was.id);
                 let fields = differences(was, seen, ignored).into();
                 let more = [("was", was.id.into()), ("fields", fields)];
-                changes.push((Kind::Replaced, entry(Kind::Replaced, seen, more)));
+                changes.push(entry(Kind::Replaced, seen, more));
             }
             None => {
                 let more = [("component", seen.value.clone())];
-                changes.push((Kind::Appeared, entry(Kind::Appeared, seen, more)));
+                changes.push(entry(Kind::Appeared, seen, more));
             }
         }
     }
@@ -349,9 +346,7 @@ pub(super) fn run(
     if let Some(page) = inspect::later_page(session, &mut arguments, limit, true)? {
         return Ok(page);
     }
-    let since = arguments
-        .observation("since")?
-        .ok_or_else(|| ToolError::InvalidArguments("`since` is missing".into()))?;
+    let since = required(arguments.observation("since")?, "since")?;
     let ignored = Ignored::read(&mut arguments)?;
     arguments.finish()?;
     let baseline = session.kept(since).ok_or(ToolError::ExpiredObservation)?;
@@ -362,7 +357,8 @@ pub(super) fn run(
 
     // Everything at once: what matches, where it is, and what else is there.
     let reply = deadline.reply(&session.host.inspection.snapshot()?)?;
-    let mut header = header(session, &reply);
+    let id = session.observe();
+    let mut header = header(id, &reply);
     let tree = Tree::new(&reply.value.components);
     let found = seeing.filter.pick(&reply.value.components, &tree);
     let (seen, matched) = (inspect::see(seeing, &found, &tree), found.len());
@@ -375,12 +371,11 @@ pub(super) fn run(
     let (mut changes, gone) = compare(&old, &new, &ignored.fields);
     for was in gone {
         changes.push(match tree.get(was.id) {
-            None => (Kind::Disappeared, entry(Kind::Disappeared, was, [])),
+            None => entry(Kind::Disappeared, was, []),
             Some(record) => {
                 let now = seeing.see(record, &tree);
                 let fields = differences(was, &now, &ignored.fields).into();
-                let entry = entry(Kind::NoLongerMatches, &now, [("fields", fields)]);
-                (Kind::NoLongerMatches, entry)
+                entry(Kind::NoLongerMatches, &now, [("fields", fields)])
             }
         });
     }
@@ -395,7 +390,7 @@ pub(super) fn run(
     header.insert("same".into(), changes.is_empty().into());
     header.insert("counts".into(), json!(counts));
     let observation = Observation {
-        id: header["observation"].as_u64().unwrap_or_default(),
+        id,
         header,
         seeing: seeing.clone(),
         seen,

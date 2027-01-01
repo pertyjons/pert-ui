@@ -1,4 +1,6 @@
 //! What `ui_check` says of controls and texts that do not fit where they are.
+mod common;
+
 use pert_ui::{
     EdgeMode, PointerKind, ToolEdge, ToolWindow, ToolWindowController, ToolWindowLayout, Viewport,
     prelude::*, testing::Driver,
@@ -18,11 +20,7 @@ struct Page {
 
 impl Page {
     fn new(content: impl FnOnce(&mut Runtime) -> Checked<Element>) -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         let content = content(&mut ui)?;
         ui.mount_tree(content)?;
         ui.flush(Duration::ZERO)?;

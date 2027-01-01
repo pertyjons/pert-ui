@@ -1,6 +1,6 @@
 //! `ui_resize`: the size and scale of an application without windows.
 
-use super::{Arguments, Deadline, clock::order, values};
+use super::{Arguments, Deadline, clock::order, invalid, values};
 use crate::{ToolError, ToolOutput, call::Slot, headless::Order, session::SessionShared};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -50,11 +50,9 @@ pub(super) fn run(
 ) -> Result<ToolOutput, ToolError> {
     let mut within = |name: &str, least: f32, most: f32| {
         let expected = format!("a number from {least} to {most}");
-        arguments.any(name, &expected, |value| {
-            let value = value.as_f64()?;
-            (f64::from(least)..=f64::from(most))
-                .contains(&value)
-                .then_some(value)
+        let allowed = f64::from(least)..=f64::from(most);
+        arguments.take(name, &expected, |value| {
+            value.as_f64().filter(|value| allowed.contains(value))
         })
     };
     let width = within("width", 1.0, SIDE)?;
@@ -62,8 +60,7 @@ pub(super) fn run(
     let scale = within("scale", *SCALES.start(), *SCALES.end())?;
     arguments.finish()?;
     if width.is_none() && height.is_none() && scale.is_none() {
-        let message = "give `width`, `height` or `scale`".to_owned();
-        return Err(ToolError::InvalidArguments(message));
+        return Err(invalid("give `width`, `height` or `scale`"));
     }
     let resize = Order::Resize {
         width: width.map(|width| width as f32),

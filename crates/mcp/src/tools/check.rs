@@ -3,7 +3,12 @@
 
 mod fit;
 
-use super::{Arguments, Deadline, header, inspect::Tree, values};
+use super::{
+    Arguments, Deadline, header,
+    inspect::Tree,
+    schema::{flag, id, observation},
+    values,
+};
 use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
 use pert_ui::inspection::{ValidationIssue, ValidationSeverity};
 use serde_json::{Value, json};
@@ -34,20 +39,11 @@ pub(super) fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "advisories": {
-                "type": "boolean",
-                "description": "Also list advice about usability and consistency, and shortened texts."
-            },
-            "within": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Only problems of the component with this id and what is inside it."
-            },
-            "since": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "`observation` of an earlier `ui_check` to compare with."
-            }
+            "advisories": flag(
+                "Also list advice about usability and consistency, and shortened texts."
+            ),
+            "within": id("Only problems of the component with this id and what is inside it."),
+            "since": observation("`observation` of an earlier `ui_check` to compare with.")
         },
         "additionalProperties": false
     })
@@ -74,6 +70,7 @@ impl Finding {
             message: issue.message.clone(),
         }
     }
+
     fn is_error(&self) -> bool {
         self.severity == ValidationSeverity::Error
     }
@@ -146,7 +143,8 @@ pub(super) fn run(
     };
     // What was found, and what was where at that moment.
     let reply = deadline.reply(&session.host.inspection.snapshot()?)?;
-    let mut answer = header(session, &reply);
+    let observation = session.observe();
+    let mut answer = header(observation, &reply);
     let report = &reply.value.validation;
     let tree = Tree::new(&reply.value.components);
     let mut issues: Vec<_> = report.issues.iter().map(Finding::of).collect();
@@ -154,7 +152,7 @@ pub(super) fn run(
     let concerned = issues.iter().flat_map(|issue| &issue.components);
     let around = concerned.map(|id| (*id, tree.around(*id).collect()));
     let now = Checked {
-        id: answer["observation"].as_u64().unwrap_or_default(),
+        id: observation,
         pending: report.pending,
         around: around.collect(),
         issues,

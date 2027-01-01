@@ -13,8 +13,7 @@ const FINISHED: u8 = 2;
 const GIVEN_UP: u8 = 3;
 
 /// What became of a request that its caller no longer waits for.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum GivenUp {
+enum GivenUp {
     /// It had not started and never will.
     Withdrawn,
     /// It is being carried out.
@@ -50,14 +49,14 @@ impl Ticket {
 
     /// Whether the caller still waits and has time left.
     pub(crate) fn is_wanted(&self) -> bool {
-        !self.call.is_settled() && !self.deadline.left().is_zero()
+        !self.call.is_settled() && !self.is_late()
     }
 
     /// On the UI thread, before the first effect: whether to carry it out. A
     /// call that is cancelled and a session that closes do so either before
     /// this or after it.
     pub(crate) fn start(&self) -> bool {
-        let in_time = || !self.deadline.left().is_zero() && self.advance(QUEUED, STARTED);
+        let in_time = || !self.is_late() && self.advance(QUEUED, STARTED);
         self.call.while_waiting(|| self.session.while_open(in_time))
     }
 
@@ -67,7 +66,7 @@ impl Ticket {
     }
 
     /// Whether there was no time left for it to start.
-    pub(crate) fn is_late(&self) -> bool {
+    fn is_late(&self) -> bool {
         self.deadline.left().is_zero()
     }
 
@@ -102,7 +101,7 @@ impl Ticket {
     }
 
     /// Says that the caller stops waiting.
-    pub(crate) fn give_up(&self) -> GivenUp {
+    fn give_up(&self) -> GivenUp {
         if self.advance(QUEUED, GIVEN_UP) {
             GivenUp::Withdrawn
         } else if self.advance(STARTED, GIVEN_UP) {

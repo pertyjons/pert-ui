@@ -1,6 +1,10 @@
 //! `ui_clock`: the clock of an application without windows.
 
-use super::{Arguments, Deadline, values};
+use super::{
+    Arguments, Deadline, invalid,
+    schema::{flag, whole},
+    values,
+};
 use crate::{
     ToolError, ToolOutput,
     call::Slot,
@@ -28,16 +32,8 @@ pub(super) fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "paused": {
-                "type": "boolean",
-                "description": "Whether the clock stands still afterwards. As before when missing."
-            },
-            "advance_ms": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": ADVANCE,
-                "description": "How far to move the clock on."
-            }
+            "paused": flag("Whether the clock stands still afterwards. As before when missing."),
+            "advance_ms": whole(0, ADVANCE, "How far to move the clock on.")
         },
         "additionalProperties": false
     })
@@ -65,8 +61,7 @@ pub(super) fn run(
     let advance = arguments.number("advance_ms")?.unwrap_or(0);
     arguments.finish()?;
     if advance > ADVANCE {
-        let message = format!("`advance_ms` must be at most {ADVANCE}");
-        return Err(ToolError::InvalidArguments(message));
+        return Err(invalid(format!("`advance_ms` must be at most {ADVANCE}")));
     }
     let advance = Duration::from_millis(advance);
     let clock = Order::Clock {

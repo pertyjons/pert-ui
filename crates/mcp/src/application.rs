@@ -3,11 +3,12 @@
 use crate::{
     ToolDescription, ToolError, ToolGrants, ToolHost, ToolOutput,
     call::Slot,
+    error::not_sent,
     session::SessionShared,
     ticket::Ticket,
-    tools::{Arguments, Deadline, no_such_argument},
+    tools::{Arguments, Deadline, missing, no_such_argument},
 };
-use pert_ui::{ApplicationError, Capacity, Mailbox, Runtime, RuntimeError, SendError, UiSender};
+use pert_ui::{ApplicationError, Capacity, Mailbox, Runtime, RuntimeError, UiSender};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -470,9 +471,8 @@ impl Shape {
 
     fn check(&self, arguments: &Value) -> Result<(), ToolError> {
         let sent = |name: &String| arguments.get(name).is_some();
-        if let Some(missing) = self.required.iter().find(|name| !sent(name)) {
-            let message = format!("`{missing}` is missing");
-            return Err(ToolError::InvalidArguments(message));
+        if let Some(name) = self.required.iter().find(|name| !sent(name)) {
+            return Err(missing(name));
         }
         if let (Some(names), Some(fields)) = (&self.names, arguments.as_object())
             && let Some(unknown) = fields.keys().find(|name| !names.contains(name))
@@ -574,14 +574,7 @@ pub(crate) fn run(
         ticket: ticket.clone(),
         reply,
     };
-    session
-        .host
-        .application
-        .send(order)
-        .map_err(|error| match error {
-            SendError::Full(_) => ToolError::Busy,
-            SendError::Closed(_) => ToolError::Closed,
-        })?;
+    session.host.application.send(order).map_err(not_sent)?;
     let outcome = ticket.wait(&answer, tool.description.read_only)?;
     let answer = match outcome.map_err(ToolError::Application)? {
         Answer::Now(answer) => answer,

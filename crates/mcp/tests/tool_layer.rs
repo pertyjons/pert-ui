@@ -1,6 +1,9 @@
 //! The tools as a transport of the application's own uses them: from other
 //! threads, with the public tool layer and nothing from the `stdio` feature.
-use pert_ui::{Viewport, inspection::InspectValue, prelude::*};
+mod common;
+
+use common::CloseOnDrop;
+use pert_ui::{inspection::InspectValue, prelude::*};
 use pert_ui_mcp::{
     HostKind, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, ToolOutput, ToolSession,
     run_headless,
@@ -21,11 +24,7 @@ type Checked<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const SECRET: &str = "correct horse";
 
 fn interface() -> Checked<Runtime> {
-    let mut ui = Runtime::with_fonts(FontSource::fixed(
-        FontData::from_static(pert_ui_noto::SANS),
-        FontData::from_static(pert_ui_noto::SANS_MONO),
-    )?);
-    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+    let mut ui = common::runtime(400.0, 300.0, 1.0)?;
     let (volume, secret) = (ui.signal(3_i64), ui.signal(SECRET.to_owned()));
     let mut rows = vec![
         Element::new("save", Button::new("Save", |_| Ok(()))),
@@ -65,14 +64,6 @@ fn with_transport<T: Send + 'static>(
     drop(host);
     ui.shutdown();
     thread.join().map_err(|_| "the transport panicked")?
-}
-
-struct CloseOnDrop(ToolClient);
-impl Drop for CloseOnDrop {
-    fn drop(&mut self) {
-        // It may have closed already.
-        let _ = self.0.request_close();
-    }
 }
 
 fn options() -> ToolOptions {

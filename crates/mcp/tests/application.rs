@@ -1,5 +1,7 @@
 //! Tools of the application's own.
-use pert_ui::{ApplicationError, Viewport, prelude::*};
+mod common;
+
+use pert_ui::{ApplicationError, prelude::*};
 use pert_ui_mcp::{
     ApplicationTool, HostKind, ToolCall, ToolClient, ToolDefinitionError, ToolError, ToolFailure,
     ToolGrants, ToolHost, ToolOptions, ToolSession, ToolWork,
@@ -29,11 +31,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(timeout: Duration) -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         let level = ui.signal(3_i64);
         let input = Element::new("level", IntegerInput::new(level.clone()));
         ui.mount_tree(input)?;

@@ -382,42 +382,20 @@ impl Headless<'_> {
     /// Carries out what tools have asked for.
     fn obey(&mut self, control: &Control) {
         while !self.is_closed() {
-            let next = {
+            let (request, clock_runs) = {
                 let mut state = control.state();
                 (state.requests.pop_front(), state.paused_by.is_empty())
             };
             // The sessions that had stopped the clock may have closed.
-            self.run_clock(next.1);
-            let Some(request) = next.0 else {
+            self.run_clock(clock_runs);
+            let Some(request) = request else {
                 return;
             };
             if !request.ticket.start() {
                 continue;
             }
             let before = self.now();
-            let done = match request.order {
-                Order::Clock {
-                    paused,
-                    advance,
-                    effort,
-                } => {
-                    if let Some(paused) = paused {
-                        control.pause(paused, &request.ticket.session);
-                    }
-                    let done = if advance.is_zero() {
-                        Ok(true)
-                    } else {
-                        self.advance(advance, effort, &request.ticket)
-                    };
-                    self.run_clock(control.is_paused() != Some(true));
-                    done
-                }
-                Order::Resize {
-                    width,
-                    height,
-                    scale,
-                } => self.resize(width, height, scale).map(|()| true),
-            };
+            let done = self.carry_out(request.order, &request.ticket, control);
             let now = self.now();
             let viewport = self.main_viewport();
             let obeyed = done.and_then(|complete| {
@@ -432,6 +410,38 @@ impl Headless<'_> {
             request.ticket.finish();
             // Without a receiver, the caller has given up.
             let _ = request.reply.send(obeyed);
+        }
+    }
+
+    /// Returns whether all of `order` was done.
+    fn carry_out(
+        &mut self,
+        order: Order,
+        ticket: &Ticket,
+        control: &Control,
+    ) -> Result<bool, RuntimeError> {
+        match order {
+            Order::Clock {
+                paused,
+                advance,
+                effort,
+            } => {
+                if let Some(paused) = paused {
+                    control.pause(paused, &ticket.session);
+                }
+                let done = if advance.is_zero() {
+                    Ok(true)
+                } else {
+                    self.advance(advance, effort, ticket)
+                };
+                self.run_clock(control.is_paused() != Some(true));
+                done
+            }
+            Order::Resize {
+                width,
+                height,
+                scale,
+            } => self.resize(width, height, scale).map(|()| true),
         }
     }
 

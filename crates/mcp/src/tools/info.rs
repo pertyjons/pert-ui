@@ -22,7 +22,7 @@ pub(super) fn run(
     let host = &session.host;
     let query = InspectionQuery::new().windows().application();
     let reply = deadline.reply(&host.inspection.query(query)?)?;
-    let mut answer = header(session, &reply);
+    let mut answer = header(session.observe(), &reply);
     let windows = reply.value.windows.unwrap_or_default();
     let windows: Vec<_> = windows
         .iter()

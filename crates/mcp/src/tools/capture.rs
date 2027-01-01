@@ -9,6 +9,7 @@ use super::{
     hit_test::ask,
     input::brief,
     inspect::{self, Tree},
+    schema::{flag, id, numbers, path},
     values,
 };
 use crate::{
@@ -51,29 +52,11 @@ pub(super) fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "id": { "type": "integer", "minimum": 0, "description": "A component's id." },
-            "path": {
-                "type": "array",
-                "items": { "type": "string" },
-                "minItems": 1,
-                "description": "A component's key path."
-            },
-            "region": {
-                "type": "array",
-                "items": { "type": "number" },
-                "minItems": 4,
-                "maxItems": 4,
-                "description": "[x, y, width, height] in the window's logical pixels."
-            },
-            "window": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "A window's id. The main window when missing."
-            },
-            "overlay": {
-                "type": "boolean",
-                "description": "Include a development overlay, if one is shown."
-            },
+            "id": id("A component's id."),
+            "path": path("A component's key path."),
+            "region": numbers(4, "[x, y, width, height] in the window's logical pixels."),
+            "window": id("A window's id. The main window when missing."),
+            "overlay": flag("Include a development overlay, if one is shown."),
             "marks": {
                 "type": ["boolean", "array"],
                 "items": { "type": "integer", "minimum": 0 },
@@ -103,7 +86,7 @@ fn read_marks(arguments: &mut Arguments) -> Result<Option<Wanted>, ToolError> {
         }
         _ => None,
     };
-    let marks = arguments.any("marks", "true, false or a list of ids", read)?;
+    let marks = arguments.take("marks", "true, false or a list of ids", read)?;
     Ok(marks.flatten())
 }
 
@@ -131,6 +114,53 @@ fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     along(0) && along(1)
 }
 
+fn bounds(record: &ComponentInspection) -> Option<[f32; 4]> {
+    record.details.box_model.border_box
+}
+
+/// The area that an image of `target` shows, unless it is a whole window.
+fn area_of(target: &CaptureTarget, all: &[ComponentInspection]) -> Option<[f32; 4]> {
+    match target {
+        CaptureTarget::Region {
+            x,
+            y,
+            width,
+            height,
+            ..
+        } => Some([*x, *y, *width, *height]),
+        CaptureTarget::Component(id) => all.iter().find(|record| record.id == *id).and_then(bounds),
+        CaptureTarget::Path(path) => {
+            let is = |record: &&ComponentInspection| record.path.as_ref() == Some(path);
+            all.iter().find(is).and_then(bounds)
+        }
+        _ => None,
+    }
+}
+
+/// The controls in `shown` that a press in the middle of them reaches.
+fn reachable(
+    ui: &mut Runtime,
+    all: &[ComponentInspection],
+    shown: Vec<Shown>,
+) -> Result<Vec<Shown>, input::Stop> {
+    let tree = Tree::new(all);
+    let mut reached = Vec::new();
+    for shown in shown {
+        let hit = reaches(ui, shown.bounds)?;
+        if hit.is_some_and(|hit| hit == shown.id || tree.is_inside(hit, shown.id)) {
+            reached.push(shown);
+        }
+    }
+    // Of a control and the part it consists of, the part, which is later.
+    let boxes: Vec<_> = reached.iter().map(|shown| shown.bounds).collect();
+    let mut index = 0;
+    reached.retain(|shown| {
+        index += 1;
+        !boxes[index..].contains(&shown.bounds)
+    });
+    Ok(reached)
+}
+
 /// The components in `window` that `wanted` means, all at one moment, and of
 /// the controls those in the image of `target`.
 fn look(
@@ -151,22 +181,6 @@ fn look(
         f64::from(extent.width()) / f64::from(viewport.width()),
         f64::from(extent.height()) / f64::from(viewport.height()),
     ];
-    let bounds = |record: &ComponentInspection| record.details.box_model.border_box;
-    let region = match target {
-        CaptureTarget::Region {
-            x,
-            y,
-            width,
-            height,
-            ..
-        } => Some([*x, *y, *width, *height]),
-        CaptureTarget::Component(id) => all.iter().find(|record| record.id == *id).and_then(bounds),
-        CaptureTarget::Path(path) => {
-            let is = |record: &&ComponentInspection| record.path.as_ref() == Some(path);
-            all.iter().find(is).and_then(bounds)
-        }
-        _ => None,
-    };
     let is_wanted = |record: &&ComponentInspection| match wanted {
         Wanted::Controls => input::operable(record),
         Wanted::These(ids) => ids.contains(&record.id),
@@ -175,7 +189,7 @@ fn look(
     let shown = records.filter(|record| record.visible && !inspect::closed(record));
     let mut shown: Vec<_> = shown
         .filter_map(|record| {
-            let bounds = record.details.box_model.border_box?;
+            let bounds = bounds(record)?;
             let bounds = record.details.validation.clip.unwrap_or(bounds);
             (bounds[2] > 0.0 && bounds[3] > 0.0).then(|| Shown {
                 id: record.id,
@@ -191,28 +205,13 @@ fn look(
             scale,
         });
     }
-    if let Some(region) = region {
-        shown.retain(|shown| overlap(shown.bounds, region));
+    if let Some(area) = area_of(target, &all) {
+        shown.retain(|shown| overlap(shown.bounds, area));
     }
     let more = shown.len().saturating_sub(LOOKED_AT);
     shown.truncate(LOOKED_AT);
-    let tree = Tree::new(&all);
-    let mut reached = Vec::new();
-    for shown in shown {
-        let hit = reaches(ui, shown.bounds)?;
-        if hit.is_some_and(|hit| hit == shown.id || tree.is_inside(hit, shown.id)) {
-            reached.push(shown);
-        }
-    }
-    // Of a control and the part it consists of, the part, which is later.
-    let boxes: Vec<_> = reached.iter().map(|shown| shown.bounds).collect();
-    let mut index = 0;
-    reached.retain(|shown| {
-        index += 1;
-        !boxes[index..].contains(&shown.bounds)
-    });
     Ok(Looked {
-        shown: reached,
+        shown: reachable(ui, &all, shown)?,
         more,
         scale,
     })
@@ -394,7 +393,7 @@ pub(super) fn run(
         looked,
         exact,
     } = capture(session, &request, wanted.as_ref(), deadline, call)?;
-    let mut answer = header(session, &reply);
+    let mut answer = header(session.observe(), &reply);
     let capture = reply.value.map_err(ToolError::Capture)?;
     let (width, height) = (capture.image.width(), capture.image.height());
     let too_large = |bytes| ToolError::ImageTooLarge {

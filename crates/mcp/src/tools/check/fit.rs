@@ -55,6 +55,11 @@ fn has_area([_, _, width, height]: Area) -> bool {
     width > 0.0 && height > 0.0
 }
 
+/// Whether two areas have the same edge at `side`, an index of [`edges`].
+fn meet(a: Area, b: Area, side: usize) -> bool {
+    (edges(a)[side] - edges(b)[side]).abs() < PIXEL
+}
+
 /// A control that is partly or wholly outside what shows it, where
 /// nothing scrolls that could bring it into view.
 fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Finding> {
@@ -68,37 +73,24 @@ fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Findi
     if hidden || !has_area(whole) {
         return None;
     }
-    let mut scrolling = around(record, tree).filter(|outer| scrolls(outer));
+    // Only looked through when something is cut off, which is seldom.
+    let scrolling = || around(record, tree).filter(|outer| scrolls(outer));
     // Scrolling moves what is cut at the edge of what scrolls, and not what
     // something inside it has cut already. Where both have the same edge, and
     // for what is wholly out of view, it cannot be told, and is taken to scroll:
     // a client should be able to trust an error.
     let (by, part) = if has_area(seen) {
-        let (full, cut_at) = (edges(whole), edges(seen));
-        // The sides where something is missing.
-        let sides = (0..4).filter(|side| (full[*side] - cut_at[*side]).abs() >= PIXEL);
-        let sides: Vec<usize> = sides.collect();
-        if sides.is_empty() {
-            return None;
-        }
-        let meets = |area: Option<Area>, side: usize| {
-            area.is_some_and(|area| (edges(area)[side] - cut_at[side]).abs() < PIXEL)
-        };
+        // The sides where something is missing, which can be none.
+        let sides: Vec<usize> = (0..4).filter(|side| !meet(whole, seen, *side)).collect();
         // A table scrolls sideways and the list in it up and down, so each side
         // is looked for on its own.
-        let scrolling: Vec<_> = scrolling.collect();
-        let moves = |side: usize| {
-            scrolling.iter().any(|outer| {
-                let behind = side == 0
-                    && frozen_edge(outer).is_some_and(|edge| (edge - cut_at[0]).abs() < PIXEL);
-                behind || meets(in_view(outer), side)
-            })
-        };
-        if sides.iter().all(|side| moves(*side)) {
+        let scrolls_back = |side: &usize| scrolling().any(|outer| moves(outer, seen, *side));
+        if sides.iter().all(scrolls_back) {
             return None;
         }
-        let by =
-            around(record, tree).find(|outer| sides.iter().any(|side| meets(bounds(outer), *side)));
+        let by = around(record, tree).find(|outer| {
+            bounds(outer).is_some_and(|area| sides.iter().any(|side| meet(area, seen, *side)))
+        });
         let part = format!(
             "only {} x {} of its {} x {} pixels are in view",
             seen[2].round(),
@@ -108,7 +100,7 @@ fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Findi
         );
         (by, part)
     } else {
-        if scrolling.next().is_some() {
+        if scrolling().next().is_some() {
             return None;
         }
         (None, "none of it is in view".to_owned())
@@ -125,6 +117,12 @@ fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Findi
             called(record)
         ),
     })
+}
+
+/// Whether scrolling `outer` moves what is cut off at `side` of `seen`.
+fn moves(outer: &ComponentInspection, seen: Area, side: usize) -> bool {
+    let behind = side == 0 && frozen_edge(outer).is_some_and(|edge| (edge - seen[0]).abs() < PIXEL);
+    behind || in_view(outer).is_some_and(|area| meet(area, seen, side))
 }
 
 /// Whether there is more in a component than it shows, and a person can scroll

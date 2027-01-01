@@ -1,9 +1,9 @@
 //! What a session holds between its calls, and when it is let go of.
 
-use super::hand::Grasp;
+use super::{Message, hand::Grasp};
 use crate::{ToolError, session::SessionShared};
 use pert_ui::{
-    Modifiers, Point, PointerButton, PressTarget, Runtime, SendError, UiSender,
+    KeyCode, Modifiers, Point, PointerButton, PressTarget, Runtime, SendError, UiSender,
     host::HostIntegration,
 };
 use std::{
@@ -11,8 +11,6 @@ use std::{
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     time::{Duration, Instant},
 };
-
-use super::Message;
 
 /// How the interface has taken the button that is held.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -128,7 +126,7 @@ impl Held {
 pub(crate) struct Holding {
     pub(crate) window: u64,
     pub(crate) button: Option<PointerButton>,
-    pub(crate) keys: Vec<pert_ui::KeyCode>,
+    pub(crate) keys: Vec<KeyCode>,
     /// How long, unless another step comes.
     pub(crate) time: Duration,
 }
@@ -197,31 +195,29 @@ impl Watch {
         let mut due = self.due();
         // What is held when the host ends is let go of first.
         while !due.ended || due.at.is_some() {
-            let pause = match due.at {
-                None => {
-                    let waited = self.changed.wait(due);
-                    due = waited.unwrap_or_else(PoisonError::into_inner);
-                    continue;
-                }
-                Some(at) => at.saturating_duration_since(Instant::now()),
+            let Some(at) = due.at else {
+                let waited = self.changed.wait(due);
+                due = waited.unwrap_or_else(PoisonError::into_inner);
+                continue;
             };
-            if pause.is_zero() {
-                // One reminder is enough: whoever gets it sets the next time.
-                due.at = None;
-                drop(due);
-                let sent = self.input.send(Message::LetGo);
-                due = self.due();
-                match sent {
-                    Ok(()) => {}
-                    Err(SendError::Full(_)) => {
-                        due.at.get_or_insert_with(|| Instant::now() + AGAIN);
-                    }
-                    Err(SendError::Closed(_)) => return,
-                }
+            let pause = at.saturating_duration_since(Instant::now());
+            if !pause.is_zero() {
+                let waited = self.changed.wait_timeout(due, pause);
+                due = waited.unwrap_or_else(PoisonError::into_inner).0;
                 continue;
             }
-            let waited = self.changed.wait_timeout(due, pause);
-            due = waited.unwrap_or_else(PoisonError::into_inner).0;
+            // One reminder is enough: whoever gets it sets the next time.
+            due.at = None;
+            drop(due);
+            let sent = self.input.send(Message::LetGo);
+            due = self.due();
+            match sent {
+                Ok(()) => {}
+                Err(SendError::Full(_)) => {
+                    due.at.get_or_insert_with(|| Instant::now() + AGAIN);
+                }
+                Err(SendError::Closed(_)) => return,
+            }
         }
     }
 

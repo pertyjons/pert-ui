@@ -1,6 +1,8 @@
 //! `ui_diff` and `ui_check` before and after a change, over components that
 //! change, move out of view, go away and are replaced.
-use pert_ui::{Viewport, prelude::*};
+mod common;
+
+use pert_ui::prelude::*;
 use pert_ui_mcp::{HostKind, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -33,11 +35,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+        let mut ui = common::runtime(400.0, 300.0, 1.0)?;
         let (on, generation) = (ui.signal(false), ui.signal(0));
         let (meter, notes) = (ui.signal("0 dB".to_owned()), ui.signal(String::new()));
         let (mode, piled) = (ui.signal(0), ui.signal(false));

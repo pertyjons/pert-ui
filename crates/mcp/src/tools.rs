@@ -10,6 +10,7 @@ mod info;
 mod input;
 mod inspect;
 mod resize;
+mod schema;
 mod values;
 mod wait;
 
@@ -17,7 +18,8 @@ use crate::{
     HostKind, ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot,
     session::SessionShared,
 };
-pub(crate) use arguments::{Arguments, no_such_argument};
+use arguments::invalid;
+pub(crate) use arguments::{Arguments, missing, no_such_argument};
 pub(crate) use check::Checked;
 pub(crate) use inspect::Observation;
 use pert_ui::inspection::{InspectionReply, Pending};
@@ -131,7 +133,7 @@ impl Tool {
             name: self.name().into(),
             description: description.into(),
             input_schema,
-            read_only: !matches!(self, Self::Input | Self::Clock | Self::Resize),
+            read_only: !self.grant().allows_input(),
             open_world: Some(false),
         }
     }
@@ -161,11 +163,11 @@ impl Tool {
     }
 }
 
-/// An answer's first fields: the number of the observation, and the error of
+/// An answer's first fields: the number of the `observation`, and the error of
 /// the flush that answered, which leaves the values valid.
-fn header<T>(session: &SessionShared, reply: &InspectionReply<T>) -> Map<String, Value> {
+fn header<T>(observation: u64, reply: &InspectionReply<T>) -> Map<String, Value> {
     let mut header = Map::new();
-    header.insert("observation".into(), session.observe().into());
+    header.insert("observation".into(), observation.into());
     if let Some(error) = &reply.flush_error {
         header.insert("flush_error".into(), values::text(&error.to_string()));
     }

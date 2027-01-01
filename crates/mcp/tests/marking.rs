@@ -1,5 +1,7 @@
 //! `ui_capture` with marks: which controls are framed, and that the numbers are
 //! those that other tools take.
+mod common;
+
 use pert_ui::{
     UiZoom, Viewport, cpu::CpuRenderer, host::HostIntegration, inspection::CaptureError, prelude::*,
 };
@@ -34,11 +36,7 @@ impl pert_ui::Component for Fragile {
 
 impl Fixture {
     fn new() -> Checked<Self> {
-        let mut ui = Runtime::with_fonts(FontSource::fixed(
-            FontData::from_static(pert_ui_noto::SANS),
-            FontData::from_static(pert_ui_noto::SANS_MONO),
-        )?);
-        ui.set_viewport(Viewport::new(300.0, 200.0, 2.0)?)?;
+        let mut ui = common::runtime(300.0, 200.0, 2.0)?;
         ui.set_capture_support(true);
         let mode = ui.signal(0);
         let dialog = DialogController::new(&ui);
