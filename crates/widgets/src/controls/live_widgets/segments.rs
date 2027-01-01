@@ -2,8 +2,8 @@
 use super::{LevelMeter, position};
 use crate::shared::{axis::Axis, scale_gradient::color_at};
 use crate::{
-    ColorRole, DrawError, Gradient, Length, MotionPreference, Painter, Point, Rect, RuntimeError,
-    ScaleGradient, Shape, Size, UpdateContext,
+    ColorRole, DrawError, Gradient, Length, MotionPreference, PaintPart, Painter, Point, Rect,
+    RuntimeError, ScaleGradient, Shape, Size, UpdateContext,
 };
 use std::time::Duration;
 
@@ -169,7 +169,14 @@ impl LevelMeter {
             };
             let from = index * pitch + gap / 2.;
             let part = self.part(size, thickness, [from, from + pitch - gap])?;
-            painter.fill_shape(part, Shape::rounded(round), color)?;
+            let paint_part = if lit {
+                PaintPart::Fill
+            } else {
+                PaintPart::Track
+            };
+            painter.with_part(paint_part, |p| {
+                p.fill_shape(part, Shape::rounded(round), color)
+            })?;
         }
         Ok(())
     }

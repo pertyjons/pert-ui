@@ -260,15 +260,17 @@ impl Component for ColorSwatch {
         let shape = control_shape(painter)?;
         if self.color.alpha() < 1.0 {
             // One clip around both, so the edge is covered once.
-            painter.with_shape_clip(rect, shape, |painter| -> Result<(), DrawError> {
-                paint_checkerboard(painter, rect)?;
-                if self.color.alpha() > 0.0 {
-                    painter.fill_rect(rect, self.color);
-                }
-                Ok(())
+            painter.with_part(PaintPart::Frame, |p| {
+                p.with_shape_clip(rect, shape, |painter| -> Result<(), DrawError> {
+                    paint_checkerboard(painter, rect)?;
+                    if self.color.alpha() > 0.0 {
+                        painter.fill_rect(rect, self.color);
+                    }
+                    Ok(())
+                })
             })?;
         } else {
-            painter.fill_shape(rect, shape, self.color)?;
+            painter.with_part(PaintPart::Frame, |p| p.fill_shape(rect, shape, self.color))?;
         }
         if self.press.focused() && self.interactive() {
             // Focus replaces the resting outline over any application color.
@@ -283,12 +285,14 @@ impl Component for ColorSwatch {
             } else {
                 ColorRole::Outline
             };
-            painter.stroke_shape(
-                rect,
-                shape,
-                Length::new(painter.metric(MetricRole::BorderWidth))?,
-                painter.color(role),
-            )?;
+            painter.with_part(PaintPart::Frame, |p| {
+                p.stroke_shape(
+                    rect,
+                    shape,
+                    Length::new(p.metric(MetricRole::BorderWidth))?,
+                    p.color(role),
+                )
+            })?;
         }
         self.painted.set(
             (self.color.alpha() > 0. && size.width() > 0. && size.height() > 0.)

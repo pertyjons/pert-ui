@@ -19,6 +19,7 @@ mod fader;
 mod font;
 mod gauge;
 mod knob;
+mod paint_parts;
 #[cfg(feature = "plot")]
 mod plot;
 #[cfg(feature = "plot")]

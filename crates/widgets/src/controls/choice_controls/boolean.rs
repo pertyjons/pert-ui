@@ -68,7 +68,7 @@ impl BooleanControl {
             let square = Rect::new(x, y, side, side)?;
             let shape = rounded(p.metric(MetricRole::CornerRadius).min(side / 4.0))?;
             if checked {
-                p.fill_shape(square, shape, color)?;
+                p.with_part(PaintPart::Frame, |p| p.fill_shape(square, shape, color))?;
                 p.icon(
                     Icon::Check,
                     Rect::new(
@@ -80,7 +80,9 @@ impl BooleanControl {
                     on_color,
                 )?;
             } else {
-                p.stroke_shape(square, shape, Length::new(stroke)?, color)?;
+                p.with_part(PaintPart::Frame, |p| {
+                    p.stroke_shape(square, shape, Length::new(stroke)?, color)
+                })?;
             }
         }
         Ok(())

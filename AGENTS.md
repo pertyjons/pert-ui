@@ -173,7 +173,11 @@ and public signatures.
 
 ## Verification and review
 
-Use the smallest gate covering the change. [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+During active development, run only targeted tests covering what you changed or
+added; do not run full workspace gates on every edit. Before pushing, run the
+full gates required for the change from [`scripts/gate.sh`](scripts/gate.sh)
+(at least `scripts/gate.sh dev-local`, plus the applicable profiles in the
+table below). [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 and [`scripts/gate.sh`](scripts/gate.sh) are the shared authoritative gates
 (local script prerequisites: Bash, Python 3 and `ast-grep`).
 

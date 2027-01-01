@@ -400,7 +400,9 @@ impl Plot {
             return Ok(());
         };
         let area = a.area;
-        p.fill_rect(area, p.color(ColorRole::SurfaceContainer));
+        p.with_part(PaintPart::Frame, |p| {
+            p.fill_rect(area, p.color(ColorRole::SurfaceContainer));
+        });
 
         let mut cache = self.cache.borrow_mut();
         let c = self.prepared(p, &a, &mut cache)?;

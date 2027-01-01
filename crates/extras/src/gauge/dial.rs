@@ -38,24 +38,27 @@ impl Gauge {
             let arc = PathBuilder::new()
                 .arc(center, Length::new(radius)?, START, SWEEP)
                 .build()?;
-            p.stroke_path(&arc, ring, ramp)?;
+            p.with_part(PaintPart::Track, |p| p.stroke_path(&arc, ring, ramp))?;
         } else {
             // A narrow opening separates neighboring bands.
             let opening = 1.5 / (std::f32::consts::PI * radius);
-            for (from, to, role) in self.zones() {
-                let end = if to < 1. { to - opening } else { to };
-                if end > from {
-                    let arc = PathBuilder::new()
-                        .arc(
-                            center,
-                            Length::new(radius)?,
-                            START + SWEEP * from,
-                            SWEEP * (end - from),
-                        )
-                        .build()?;
-                    p.stroke_path(&arc, ring, p.color(role))?;
+            p.with_part(PaintPart::Track, |p| -> Result<(), DrawError> {
+                for (from, to, role) in self.zones() {
+                    let end = if to < 1. { to - opening } else { to };
+                    if end > from {
+                        let arc = PathBuilder::new()
+                            .arc(
+                                center,
+                                Length::new(radius)?,
+                                START + SWEEP * from,
+                                SWEEP * (end - from),
+                            )
+                            .build()?;
+                        p.stroke_path(&arc, ring, p.color(role))?;
+                    }
                 }
-            }
+                Ok(())
+            })?;
         }
         let ink = p.color(ColorRole::OnSurface);
         let tick = StrokeStyle::new(Length::new(mark_width(p))?);

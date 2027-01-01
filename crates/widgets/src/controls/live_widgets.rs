@@ -14,9 +14,9 @@ use crate::shared::{
 };
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, InspectValue,
-    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Orientation, Painter,
-    ParameterSpec, ReadSignal, Rect, RuntimeError, ScaleGradient, SemanticRole, SemanticValue,
-    Semantics, SeriesSource, Size, UpdateContext,
+    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Orientation, PaintPart,
+    Painter, ParameterSpec, ReadSignal, Rect, RuntimeError, ScaleGradient, SemanticRole,
+    SemanticValue, Semantics, SeriesSource, Size, UpdateContext,
 };
 use std::{collections::BTreeMap, num::NonZeroU16, time::Duration};
 
@@ -422,12 +422,16 @@ impl Component for LevelMeter {
         };
         if remainder > gap {
             let track = self.part(size, thickness, [filled + gap, length])?;
-            painter.fill_rect(track, painter.color(ColorRole::Outline));
+            painter.with_part(PaintPart::Track, |p| {
+                p.fill_rect(track, p.color(ColorRole::Outline));
+            });
         }
         if let Some(gradient) = self.gradient.as_ref().filter(|_| self.available) {
-            self.paint_gradient(painter, gradient, level, thickness)?;
+            painter.with_part(PaintPart::Fill, |p| {
+                self.paint_gradient(p, gradient, level, thickness)
+            })?;
         } else {
-            self.paint_zones(painter, level, thickness)?;
+            painter.with_part(PaintPart::Fill, |p| self.paint_zones(p, level, thickness))?;
         }
         if let Some(held) = held {
             let stroke = mark_thickness(painter, 1.0);

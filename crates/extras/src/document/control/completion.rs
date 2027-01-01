@@ -676,7 +676,9 @@ impl List {
             return Ok(());
         };
         let b = menu.bounds;
-        p.fill_rect(b, p.color(ColorRole::Outline));
+        p.with_part(PaintPart::Frame, |p| {
+            p.fill_rect(b, p.color(ColorRole::Outline));
+        });
         for (row, (text, icon)) in menu.rows.iter().enumerate() {
             let index = menu.first + row;
             let area = Rect::new(

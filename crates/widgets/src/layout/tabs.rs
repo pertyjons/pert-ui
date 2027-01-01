@@ -965,14 +965,14 @@ impl Tabs {
         let mut opening = None;
         if away {
             // An emptied slot reads as static content, not as a tab.
-            painter.draw_shape(
-                rect,
-                strip.shape,
-                ShapeStyle::fill(painter.color(ColorRole::SurfaceContainer)).with_border(
-                    Length::new(strip.border)?,
-                    painter.color(ColorRole::PanelBorder),
-                ),
-            )?;
+            painter.with_part(PaintPart::Frame, |p| {
+                p.draw_shape(
+                    rect,
+                    strip.shape,
+                    ShapeStyle::fill(p.color(ColorRole::SurfaceContainer))
+                        .with_border(Length::new(strip.border)?, p.color(ColorRole::PanelBorder)),
+                )
+            })?;
         } else if selected {
             Self::paint_selected(painter, strip, open)?;
             // The baseline ends at the outline's outer edges, which snap as its
@@ -982,7 +982,9 @@ impl Tabs {
             let to = (rect.x() + rect.width()).min(strip.inset + strip.width);
             opening = (to > from).then_some((from, to));
         } else if hovered {
-            painter.fill_shape(rect, strip.shape, painter.color(ColorRole::SurfaceHover))?;
+            painter.with_part(PaintPart::Frame, |p| {
+                p.fill_shape(rect, strip.shape, p.color(ColorRole::SurfaceHover))
+            })?;
         }
         let (text, marker) = if away {
             (ColorRole::Muted, ColorRole::Primary)
@@ -1012,14 +1014,13 @@ impl Tabs {
     /// below, and the accent along its upper edge.
     fn paint_selected(painter: &mut Painter, strip: Strip, open: Rect) -> Result<(), DrawError> {
         if strip.border > 0.0 {
-            painter.draw_shape(
-                open,
-                strip.shape,
-                ShapeStyle::border(
-                    Length::new(strip.border)?,
-                    painter.color(ColorRole::Divider),
-                ),
-            )?;
+            painter.with_part(PaintPart::Frame, |p| {
+                p.draw_shape(
+                    open,
+                    strip.shape,
+                    ShapeStyle::border(Length::new(strip.border)?, p.color(ColorRole::Divider)),
+                )
+            })?;
         }
         let accent = painter.metric(MetricRole::FocusWidth).min(strip.base());
         if accent > 0.0 {

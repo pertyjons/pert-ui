@@ -834,14 +834,18 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
             let color = p.color(mark_role(mode, checked));
             let stroke = mark_thickness(p, 2.0).min(side / 2.0);
-            p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)?;
+            p.with_part(PaintPart::Frame, |p| {
+                p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)
+            })?;
             if checked {
                 let dot = side / 2.0;
-                p.fill_shape(
-                    Rect::new(x + (side - dot) / 2.0, top + (h - dot) / 2.0, dot, dot)?,
-                    rounded(dot / 2.0)?,
-                    color,
-                )?;
+                p.with_part(PaintPart::Fill, |p| {
+                    p.fill_shape(
+                        Rect::new(x + (side - dot) / 2.0, top + (h - dot) / 2.0, dot, dot)?,
+                        rounded(dot / 2.0)?,
+                        color,
+                    )
+                })?;
             }
             let text_x = x + side + p.metric(MetricRole::IconGap);
             let right = (size.width() - x).max(text_x);

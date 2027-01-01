@@ -371,7 +371,9 @@ impl Component for MenuTitle {
             ColorRole::OnSurface
         };
         if let Some(fill) = fill {
-            p.fill_shape(bounds, control_shape(p)?, p.color(fill))?;
+            p.with_part(PaintPart::Frame, |p| {
+                p.fill_shape(bounds, control_shape(p)?, p.color(fill))
+            })?;
         }
         if let Some(text) = self.text.borrow().as_ref() {
             text.paint(
@@ -953,10 +955,10 @@ impl Component for MenuBar {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         let row = self.row.get().min(size.height());
-        p.fill_rect(
-            rect(0.0, 0.0, size.width(), row)?,
-            p.color(ColorRole::Surface),
-        );
+        let bar = rect(0.0, 0.0, size.width(), row)?;
+        p.with_part(PaintPart::Frame, |p| {
+            p.fill_rect(bar, p.color(ColorRole::Surface));
+        });
         let line = p.metric(MetricRole::BorderWidth).min(row);
         p.fill_line(
             rect(0.0, row - line, size.width(), line)?,

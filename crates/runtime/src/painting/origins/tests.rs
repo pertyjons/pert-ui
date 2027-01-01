@@ -600,6 +600,40 @@ fn origins_follow_reordered_removed_and_returning_components() -> Outcome {
 }
 
 #[test]
+fn widget_id_matches_presented_component_and_inspection() -> Result<(), Box<dyn Error>> {
+    struct Focusable;
+    impl Component for Focusable {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn focusable(&self) -> bool {
+            true
+        }
+    }
+
+    let mut ui = Runtime::with_fonts(FontSource::none());
+    ui.set_viewport(Viewport::new(100.0, 40.0, 1.0)?)?;
+    let widget = ui.mount_tree(Element::new("focusable", Focusable))?;
+    ui.flush(Duration::ZERO)?;
+    ui.focus(&widget)?;
+    ui.flush(Duration::ZERO)?;
+    let focused = ui.focused().ok_or("expected focused widget")?;
+    assert_eq!(focused.id(), widget.id());
+
+    let (_, origins) = ui.paint_attributed()?;
+    let presented = origins
+        .component(focused.id())
+        .ok_or("focused widget must be in PaintOrigins")?;
+    assert_eq!(presented.id, widget.id());
+    assert_eq!(id(&ui, "focusable"), widget.id());
+
+    ui.unmount(&widget)?;
+    let replacement = ui.mount_tree(Element::new("focusable", Focusable))?;
+    assert_ne!(replacement.id(), widget.id());
+    Ok(())
+}
+
+#[test]
 fn origins_can_be_shared_between_threads() {
     fn shared<T: Clone + std::fmt::Debug + PartialEq + Send + Sync + 'static>() {}
     shared::<PaintOrigins>();

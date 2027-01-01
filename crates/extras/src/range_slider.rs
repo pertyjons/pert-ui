@@ -937,13 +937,13 @@ impl Component for RangeSlider {
             (ColorRole::OnSurface, ColorRole::Surface)
         };
         let ink = p.color(ink);
-        p.fill_shape(
-            Rect::new(t.left, y - h / 2., t.span, h)?,
-            shape,
-            p.color(ColorRole::Outline),
-        )?;
+        let track_rect = Rect::new(t.left, y - h / 2., t.span, h)?;
+        p.with_part(PaintPart::Track, |p| {
+            p.fill_shape(track_rect, shape, p.color(ColorRole::Outline))
+        })?;
         if b > a {
-            p.fill_shape(Rect::new(a, y - h / 2., b - a, h)?, shape, ink)?;
+            let fill_rect = Rect::new(a, y - h / 2., b - a, h)?;
+            p.with_part(PaintPart::Fill, |p| p.fill_shape(fill_rect, shape, ink))?;
         }
         for endpoint in [self.active.other(), self.active] {
             let x = match endpoint {
@@ -953,11 +953,8 @@ impl Component for RangeSlider {
             // The picking radius and travel stay fixed as focus changes.
             let r = t.diameter / 2.;
             let thumb = (r - crate::focus_clearance(p)).max(r * 0.5);
-            p.fill_shape(
-                Rect::new(x - thumb, y - breadth / 2., 2. * thumb, breadth)?,
-                shape,
-                ink,
-            )?;
+            let thumb_rect = Rect::new(x - thumb, y - breadth / 2., 2. * thumb, breadth)?;
+            p.with_part(PaintPart::Handle, |p| p.fill_shape(thumb_rect, shape, ink))?;
             if self.focused
                 && (endpoint == self.active || self.drag.is_some_and(|d| d.part == Part::Band))
             {

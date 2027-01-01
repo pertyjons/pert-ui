@@ -125,8 +125,10 @@ impl DragFace for Dial {
             } else {
                 0.67
             };
-        disc(p, center, face_radius, rim)?;
-        disc(p, center, face_radius - stroke * 0.55, face)?;
+        p.with_part(PaintPart::Handle, |p| -> Result<(), DrawError> {
+            disc(p, center, face_radius, rim)?;
+            disc(p, center, face_radius - stroke * 0.55, face)
+        })?;
         // The marks around the scale, those the value has passed lit.
         let steps = |count: u8| (0..=count).map(move |i| (i, f32::from(i) / f32::from(count)));
         let lit = |t: f32| n != origin && (origin.min(n)..=origin.max(n)).contains(&t);
@@ -140,26 +142,48 @@ impl DragFace for Dial {
         };
         match self.variant {
             KnobVariant::Orbit => {
-                arc(p, 0.82, (0.0, 1.0), stroke * 0.45, outline)?;
-                arc(p, 0.82, (n.min(origin), n.max(origin)), stroke, active)?;
-                disc(p, at(n, 0.82)?, stroke.min(radius * 0.17), active)?;
+                p.with_part(PaintPart::Track, |p| {
+                    arc(p, 0.82, (0.0, 1.0), stroke * 0.45, outline)
+                })?;
+                p.with_part(PaintPart::Fill, |p| {
+                    arc(p, 0.82, (n.min(origin), n.max(origin)), stroke, active)
+                })?;
+                p.with_part(PaintPart::Handle, |p| {
+                    disc(p, at(n, 0.82)?, stroke.min(radius * 0.17), active)
+                })?;
             }
             KnobVariant::Diode => {
                 for (_, t) in steps(18) {
-                    let r = stroke * if lit(t) { 0.52 } else { 0.35 };
-                    disc(p, at(t, 0.86)?, r.min(radius * 0.082), color(t))?;
+                    let is_lit = lit(t);
+                    let r = stroke * if is_lit { 0.52 } else { 0.35 };
+                    let part = if is_lit {
+                        PaintPart::Fill
+                    } else {
+                        PaintPart::Track
+                    };
+                    p.with_part(part, |p| {
+                        disc(p, at(t, 0.86)?, r.min(radius * 0.082), color(t))
+                    })?;
                 }
                 pointer(p, 0.20)?;
             }
             KnobVariant::Bakelite => {
                 for (i, t) in steps(20) {
+                    let is_lit = lit(t);
                     let outer = if i % 5 == 0 { 0.98 } else { 0.92 };
-                    let width = stroke * if lit(t) { 0.66 } else { 0.40 };
-                    p.stroke_polyline(
-                        &[at(t, 0.81)?, at(t, outer)?],
-                        StrokeStyle::new(Length::new(width)?),
-                        color(t),
-                    )?;
+                    let width = stroke * if is_lit { 0.66 } else { 0.40 };
+                    let part = if is_lit {
+                        PaintPart::Fill
+                    } else {
+                        PaintPart::Track
+                    };
+                    p.with_part(part, |p| {
+                        p.stroke_polyline(
+                            &[at(t, 0.81)?, at(t, outer)?],
+                            StrokeStyle::new(Length::new(width)?),
+                            color(t),
+                        )
+                    })?;
                 }
                 pointer(p, 0.08)?;
             }

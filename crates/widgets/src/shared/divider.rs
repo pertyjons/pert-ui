@@ -148,7 +148,9 @@ pub(crate) fn paint_divider_grip(
         ),
         (width, grip),
     )?;
-    painter.fill_shape(area, control_shape(painter)?, color)
+    painter.with_part(crate::PaintPart::Handle, |p| {
+        p.fill_shape(area, control_shape(p)?, color)
+    })
 }
 
 #[cfg(test)]

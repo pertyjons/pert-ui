@@ -1211,3 +1211,37 @@ fn vector_rasterizer_passes_external_textures_through_unchanged() {
     let lowered_all = rasterizer.prepare(&scene).unwrap();
     assert_eq!(lowered_all.commands(), &[cmd]);
 }
+
+#[test]
+fn vector_geometry_content_key_distinguishes_styles() -> Result<(), Box<dyn std::error::Error>> {
+    use std::collections::HashSet;
+
+    let path = Path::polygon([
+        Point::new(0.0, 0.0)?,
+        Point::new(16.0, 0.0)?,
+        Point::new(16.0, 16.0)?,
+        Point::new(0.0, 16.0)?,
+    ])?;
+    let base_stroke = StrokeStyle::new(Length::new(2.0)?);
+    let styles = [
+        VectorStyle::Fill(FillRule::NonZero),
+        VectorStyle::Fill(FillRule::EvenOdd),
+        VectorStyle::Stroke(base_stroke),
+        VectorStyle::Stroke(StrokeStyle::new(Length::new(4.0)?)),
+        VectorStyle::Stroke(base_stroke.with_cap(LineCap::Round)),
+        VectorStyle::Stroke(base_stroke.with_join(LineJoin::Bevel)),
+        VectorStyle::Stroke(base_stroke.with_miter_limit(8.0)?),
+    ];
+    let geometries: Vec<_> = styles
+        .into_iter()
+        .map(|style| VectorGeometry::new(path.clone(), style))
+        .collect();
+    let keys: HashSet<_> = geometries.iter().map(VectorGeometry::content_key).collect();
+    assert_eq!(keys.len(), geometries.len());
+
+    // Equal geometry and style produce the same key.
+    let same = VectorGeometry::new(path, VectorStyle::Stroke(base_stroke));
+    assert_eq!(same, geometries[2]);
+    assert_eq!(same.content_key(), geometries[2].content_key());
+    Ok(())
+}

@@ -1397,7 +1397,9 @@ impl Component for PickPanel {
         if let Some(frame) = self.frame.get() {
             let shape = control_shape(p)?;
             let shadow = if modal { DIALOG_SHADOW } else { POPUP_SHADOW };
-            p.shadow_shape(frame, shape, shadow, p.color(ColorRole::Shadow));
+            p.with_part(PaintPart::Frame, |p| {
+                p.shadow_shape(frame, shape, shadow, p.color(ColorRole::Shadow));
+            });
         }
         Ok(())
     }

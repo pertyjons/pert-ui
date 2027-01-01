@@ -88,10 +88,10 @@ impl DragFace for TrackFace {
         if span > 0.0 {
             let track = width.min(3.0);
             let left = center - track * 0.5;
-            p.fill_rect(
-                Rect::new(left, top, track, span)?,
-                p.color(ColorRole::Outline),
-            );
+            let track_rect = Rect::new(left, top, track, span)?;
+            p.with_part(PaintPart::Track, |p| {
+                p.fill_rect(track_rect, p.color(ColorRole::Outline));
+            });
             let origin = match self.origin {
                 FaderOrigin::Minimum => 0.0,
                 FaderOrigin::Default => state.default_position,
@@ -104,10 +104,9 @@ impl DragFace for TrackFace {
                 } else {
                     state.accent
                 };
-                p.fill_rect(
-                    Rect::new(left, start.min(current), track, (start - current).abs())?,
-                    p.color(role),
-                );
+                let fill_rect =
+                    Rect::new(left, start.min(current), track, (start - current).abs())?;
+                p.with_part(PaintPart::Fill, |p| p.fill_rect(fill_rect, p.color(role)));
             }
             let mark = width.min(14.0);
             for position in &self.markers {
@@ -140,16 +139,16 @@ impl DragFace for TrackFace {
         } else {
             state.accent
         };
-        p.fill_shape(
-            Rect::new(
-                center - handle_w * 0.5,
-                current - handle_h * 0.5,
-                handle_w,
-                handle_h,
-            )?,
-            Shape::rounded(Length::new(2.0_f32.min(handle_w.min(handle_h) * 0.5))?),
-            p.color(handle),
-        )
+        let handle_rect = Rect::new(
+            center - handle_w * 0.5,
+            current - handle_h * 0.5,
+            handle_w,
+            handle_h,
+        )?;
+        let handle_shape = Shape::rounded(Length::new(2.0_f32.min(handle_w.min(handle_h) * 0.5))?);
+        p.with_part(PaintPart::Handle, |p| {
+            p.fill_shape(handle_rect, handle_shape, p.color(handle))
+        })
     }
 }
 

@@ -1225,18 +1225,22 @@ impl Component for ToastStack {
         let prepared = self.prepared.borrow();
         let shape = control_shape(p)?;
         let shadow_color = p.color(ColorRole::Shadow);
-        for t in prepared.iter().take(self.items.len()) {
-            p.shadow_shape(t.rect, shape, POPUP_SHADOW, shadow_color);
-        }
+        p.with_part(PaintPart::Frame, |p| {
+            for t in prepared.iter().take(self.items.len()) {
+                p.shadow_shape(t.rect, shape, POPUP_SHADOW, shadow_color);
+            }
+        });
         for (item, t) in self.items.iter().zip(prepared.iter()) {
-            p.draw_shape(
-                t.rect,
-                shape,
-                ShapeStyle::fill(p.color(ColorRole::Surface)).with_border(
-                    Length::new(p.metric(MetricRole::BorderWidth))?,
-                    p.color(ColorRole::PanelBorder),
-                ),
-            )?;
+            p.with_part(PaintPart::Frame, |p| {
+                p.draw_shape(
+                    t.rect,
+                    shape,
+                    ShapeStyle::fill(p.color(ColorRole::Surface)).with_border(
+                        Length::new(p.metric(MetricRole::BorderWidth))?,
+                        p.color(ColorRole::PanelBorder),
+                    ),
+                )
+            })?;
             let pad = p
                 .metric(MetricRole::ControlPaddingX)
                 .min(t.rect.width() / 2.0);

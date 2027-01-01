@@ -907,7 +907,9 @@ impl Control {
             .filter(|batch| self.composition.is_none() && batch.matches(doc));
         let margin = Rect::new(0., 0., v.margin, v.size.height())?;
         if v.margin > 0. {
-            p.fill_rect(margin, p.color(ColorRole::SurfaceContainer));
+            p.with_part(PaintPart::Frame, |p| {
+                p.fill_rect(margin, p.color(ColorRole::SurfaceContainer));
+            });
         }
         self.paint_lines(p, v, marks)?;
         if v.margin > 0. {
@@ -935,7 +937,7 @@ impl Control {
             } else {
                 ColorRole::ScrollbarThumb
             };
-            p.fill_rect(rect, p.color(role));
+            p.with_part(PaintPart::Handle, |p| p.fill_rect(rect, p.color(role)));
         }
         if let Some(list) = self.list.borrow().as_ref() {
             list.paint(p)?;

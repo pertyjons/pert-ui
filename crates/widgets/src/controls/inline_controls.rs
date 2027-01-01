@@ -527,7 +527,7 @@ impl Component for InlineToggle {
         };
         if let Some(role) = fill {
             let style = self.surface(p, role)?;
-            p.draw_shape(rect, shape, style)?;
+            p.with_part(PaintPart::Frame, |p| p.draw_shape(rect, shape, style))?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
             let color = p.color(match (mode, checked) {

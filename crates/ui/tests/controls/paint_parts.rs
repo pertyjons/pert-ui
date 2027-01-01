@@ -15,7 +15,7 @@ const HANDLE: Option<PaintPart> = Some(PaintPart::Handle);
 
 /// Flushes and paints, and checks that the scene is the ordinary one.
 fn painted(ui: &mut Runtime) -> Result<(DisplayList, PaintOrigins), DrawError> {
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let (scene, origins) = ui.paint_attributed()?;
     assert_eq!(scene, ui.paint()?);
     Ok((scene, origins))
@@ -134,13 +134,15 @@ fn a_progress_bar_that_scrolling_cuts_keeps_its_whole_fill() -> Outcome {
 }
 
 #[test]
-fn a_toggle_marks_its_track_and_handle_and_a_checkbox_nothing() -> Outcome {
-    let mut ui = sized_runtime(200.0, 100.0);
+fn a_toggle_marks_track_and_handle_and_checkbox_and_radio_mark_their_parts() -> Outcome {
+    let mut ui = sized_runtime(240.0, 180.0);
     let on = ui.signal(false);
+    let choice = ui.signal(1);
     ui.mount_tree(
         Column::new([
             Toggle::new(on.clone(), "Power").key("toggle"),
             Checkbox::new(on.clone(), "Check").key("check"),
+            RadioGroup::new(choice, [Choice::new(1, "One"), Choice::new(2, "Two")])?.key("radio"),
         ])
         .key("root"),
     )?;
@@ -150,8 +152,12 @@ fn a_toggle_marks_its_track_and_handle_and_a_checkbox_nothing() -> Outcome {
         assert_eq!(marked(&toggle), [TRACK, HANDLE]);
         assert!(toggle.len() > 2, "the label is no part");
         assert!(area(&toggle, TRACK).contains_rect(area(&toggle, HANDLE)));
-        assert_eq!(marked(&drawn(&mut ui, "check")?), []);
+        let check = drawn(&mut ui, "check")?;
+        assert_eq!(marked(&check), [FRAME]);
+        assert!(check.len() > 1, "the label and check icon are not parts");
     }
+    let radio = drawn(&mut ui, "radio")?;
+    assert_eq!(marked(&radio), [FRAME, FILL, FRAME]);
     Ok(())
 }
 
@@ -299,6 +305,60 @@ fn an_open_popup_is_a_surface_and_every_drawing_has_an_owner_in_it() -> Outcome 
         assert!(open.component(run.component_id).is_some());
     }
     assert!(open.runs().iter().any(|run| inside(run.component_id)));
+    Ok(())
+}
+
+#[test]
+fn tabs_scrollbars_split_pane_menu_bar_and_meter_mark_their_parts() -> Outcome {
+    let mut ui = sized_runtime(360.0, 260.0);
+    let tabs = Tabs::new([
+        Tab::new("first", "First", Label::new("One").key("one")),
+        Tab::new("second", "Second", Label::new("Two").key("two")),
+    ]);
+    let scrolled = ScrollArea::new(
+        Container::new(Label::new("Tall").key("tall"))
+            .size_limits(SizeLimits::at_least(Size::new(80.0, 400.0)?))
+            .key("inner"),
+    )
+    .key("scroll");
+    let split = SplitPane::new(
+        SplitAxis::LeftRight,
+        Label::new("Left").key("left"),
+        Label::new("Right").key("right"),
+    )
+    .key("split");
+    let config = SeriesConfig::new(Capacity::new(8)?);
+    let (mut producer, input) = series_bridge(config);
+    let source = ui.series_source(input, Delivery::Polled);
+    let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
+    let meter = LevelMeter::new(source, scale).key("meter");
+    let menu_bar =
+        MenuBar::new(&ui, vec![MenuItem::new("file", "File", |_| Ok(()))])?.key("menu_bar");
+    ui.mount_tree(
+        Column::new([
+            menu_bar,
+            tabs.key("tabs"),
+            Container::new(scrolled)
+                .size_limits(SizeLimits::exact(Size::new(160.0, 60.0)?))
+                .key("scroll_box"),
+            Container::new(split)
+                .size_limits(SizeLimits::at_least(Size::new(200.0, 40.0)?))
+                .key("split_box"),
+            meter,
+        ])
+        .key("root"),
+    )?;
+    ui.flush(Duration::ZERO)?;
+    while ui.next_deadline() == Some(Duration::ZERO) {
+        ui.flush(Duration::ZERO)?;
+    }
+    let _ = producer.publish(0.5_f32, Timestamp::new(1));
+    ui.flush(Duration::from_millis(20))?;
+    assert_eq!(marked(&drawn(&mut ui, "menu_bar")?), [FRAME]);
+    assert!(marked(&drawn(&mut ui, "tabs")?).contains(&FRAME));
+    assert_eq!(marked(&drawn(&mut ui, "scroll")?), [HANDLE]);
+    assert_eq!(marked(&drawn(&mut ui, "split")?), [HANDLE]);
+    assert_eq!(marked(&drawn(&mut ui, "meter")?), [TRACK, FILL]);
     Ok(())
 }
 

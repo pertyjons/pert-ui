@@ -45,7 +45,16 @@ impl VectorGeometry {
                 hash_f32(p.y(), &mut hash);
             }
         }
-        // Style equality is checked on each hit; the path digest selects a bucket.
+        std::mem::discriminant(&style).hash(&mut hash);
+        match style {
+            VectorStyle::Fill(rule) => rule.hash(&mut hash),
+            VectorStyle::Stroke(stroke) => {
+                hash_f32(stroke.width().get(), &mut hash);
+                stroke.cap().hash(&mut hash);
+                stroke.join().hash(&mut hash);
+                hash_f32(stroke.miter_limit(), &mut hash);
+            }
+        }
         Self {
             path,
             style,
@@ -60,8 +69,8 @@ impl VectorGeometry {
     pub const fn style(&self) -> VectorStyle {
         self.style
     }
-    /// Process-local cache bucket key. Confirm hits with equality; collisions and
-    /// different styles sharing a path are possible. Never persist it.
+    /// Process-local cache bucket key combining the path and style. Confirm
+    /// hits with equality; hash collisions are possible. Never persist it.
     pub const fn content_key(&self) -> u64 {
         self.key
     }

@@ -135,7 +135,9 @@ impl ScrollbarGeometry {
     }
     /// Draws the standard thumb. Set `active` while hovering or dragging.
     pub fn paint(&self, painter: &mut Painter, active: bool) {
-        painter.fill_rect(self.thumb, thumb_color(painter, active));
+        painter.with_part(crate::PaintPart::Handle, |p| {
+            p.fill_rect(self.thumb, thumb_color(p, active));
+        });
     }
     /// Starts a grab at a point in the track. Pressing beside the thumb
     /// centers it on the pointer when the offset is first evaluated.

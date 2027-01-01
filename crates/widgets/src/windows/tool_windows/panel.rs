@@ -761,21 +761,24 @@ impl Component for Panel {
                 (Some(FramePart::Title), _) => {
                     if let Some(paint) = p.resolve_paint(PaintRole::FloatingTitleHover, bar) {
                         let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
-                        p.fill_shape(bar, Shape::rounded_top(radius), paint)?;
+                        p.with_part(PaintPart::Frame, |p| {
+                            p.fill_shape(bar, Shape::rounded_top(radius), paint)
+                        })?;
                     }
                 }
                 _ => {}
             }
         } else {
-            p.fill_rect(Rect::new(0.0, 0.0, w, h)?, p.color(ColorRole::Surface));
-            p.fill_rect(
-                bar,
-                p.color(if self.focus_within {
-                    ColorRole::SurfaceHover
-                } else {
-                    ColorRole::SurfaceContainer
-                }),
-            );
+            let panel = Rect::new(0.0, 0.0, w, h)?;
+            let header_role = if self.focus_within {
+                ColorRole::SurfaceHover
+            } else {
+                ColorRole::SurfaceContainer
+            };
+            p.with_part(PaintPart::Frame, |p| {
+                p.fill_rect(panel, p.color(ColorRole::Surface));
+                p.fill_rect(bar, p.color(header_role));
+            });
         }
         let line = p.metric(MetricRole::BorderWidth).min(header.height);
         p.fill_line(

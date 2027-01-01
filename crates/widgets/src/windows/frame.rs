@@ -170,13 +170,17 @@ pub(crate) fn paint_frame(
     title_paint: Option<Paint>,
 ) -> Result<(), DrawError> {
     let (frame, shape) = (Rect::from_size(size), control_shape(p)?);
-    p.shadow_shape(frame, shape, DIALOG_SHADOW, p.color(ColorRole::Shadow));
-    p.fill_shape(frame, shape, p.color(ColorRole::Surface))?;
-    let bar = Rect::new(0.0, 0.0, size.width(), header)?;
-    if let Some(paint) = title_paint.or_else(|| p.resolve_paint(PaintRole::FloatingTitle, bar)) {
-        let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
-        p.fill_shape(bar, Shape::rounded_top(radius), paint)?;
-    }
+    p.with_part(PaintPart::Frame, |p| -> Result<(), DrawError> {
+        p.shadow_shape(frame, shape, DIALOG_SHADOW, p.color(ColorRole::Shadow));
+        p.fill_shape(frame, shape, p.color(ColorRole::Surface))?;
+        let bar = Rect::new(0.0, 0.0, size.width(), header)?;
+        if let Some(paint) = title_paint.or_else(|| p.resolve_paint(PaintRole::FloatingTitle, bar))
+        {
+            let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
+            p.fill_shape(bar, Shape::rounded_top(radius), paint)?;
+        }
+        Ok(())
+    })?;
     let border = Length::new(p.metric(MetricRole::BorderWidth))?;
     p.clip_children_shape(LayerClip::new(frame, shape).with_inset(border));
     Ok(())
@@ -184,26 +188,30 @@ pub(crate) fn paint_frame(
 
 /// Paints the grip under the pointer.
 pub(crate) fn paint_grip_hover(p: &mut Painter, grip: Rect) -> Result<(), DrawError> {
-    p.fill_shape(
-        grip,
-        control_shape(p)?,
-        p.color(ColorRole::ResizeHandleHover),
-    )
+    p.with_part(PaintPart::Handle, |p| {
+        p.fill_shape(
+            grip,
+            control_shape(p)?,
+            p.color(ColorRole::ResizeHandleHover),
+        )
+    })
 }
 
 /// Paints a frame's border, over the content, so its square corners do not cut
 /// it.
 pub(crate) fn paint_border(p: &mut Painter, size: Size, focused: bool) -> Result<(), DrawError> {
-    p.stroke_shape(
-        Rect::from_size(size),
-        control_shape(p)?,
-        Length::new(p.metric(MetricRole::BorderWidth))?,
-        p.color(if focused {
-            ColorRole::Primary
-        } else {
-            ColorRole::PanelBorder
-        }),
-    )
+    p.with_part(PaintPart::Frame, |p| {
+        p.stroke_shape(
+            Rect::from_size(size),
+            control_shape(p)?,
+            Length::new(p.metric(MetricRole::BorderWidth))?,
+            p.color(if focused {
+                ColorRole::Primary
+            } else {
+                ColorRole::PanelBorder
+            }),
+        )
+    })
 }
 
 /// Draws a small triangle inside the existing corner hit area.
@@ -222,11 +230,9 @@ pub(crate) fn paint_corner_triangle(painter: &mut Painter, grip: Rect) -> Result
         Point::new(right, bottom - leg)?,
         Point::new(right, bottom)?,
     ])?;
-    painter.fill_path(
-        &triangle,
-        FillRule::NonZero,
-        painter.color(ColorRole::Muted),
-    )
+    painter.with_part(PaintPart::Handle, |p| {
+        p.fill_path(&triangle, FillRule::NonZero, p.color(ColorRole::Muted))
+    })
 }
 
 #[cfg(test)]

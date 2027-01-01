@@ -409,7 +409,7 @@ impl Component for Chip {
                 painter.color(ColorRole::FocusRing),
             );
         }
-        painter.draw_shape(rect, shape, style)?;
+        painter.with_part(PaintPart::Frame, |p| p.draw_shape(rect, shape, style))?;
         let foreground = if self.remove.is_some() && !self.is_enabled() {
             painter.color(ColorRole::Muted)
         } else {
