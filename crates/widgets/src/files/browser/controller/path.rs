@@ -7,8 +7,8 @@ use crate::{
     Icon, PickChoice, PickItem, PickPending, PickStatus, QuickPickController, RuntimeError, Signal,
     StateOwner, StringRole,
     files::browser::{
-        DirectoryEntry, FileBrowserError, ListingErrorKind, parent_folder, path_is_valid_folder,
-        paths_equivalent, view::visible_name,
+        DirectoryEntry, FileBrowserError, ListingErrorKind, named, parent_folder,
+        path_is_valid_folder, paths_equivalent, view::visible_name,
     },
 };
 use std::{
@@ -74,8 +74,21 @@ impl PathEntry {
 }
 
 /// The path `text` names, seen from `current`. `.` and `..` are resolved in
-/// the text, as the parent folder is everywhere in the browser.
+/// the text, as the parent folder is everywhere in the browser; what is above
+/// the start of a relative path stays `..`.
+///
+/// Empty for a Windows network path that has no share yet, which the platform
+/// would read as a folder of the current drive.
 fn resolve(text: &str, current: &Path, home: Option<&Path>) -> PathBuf {
+    let network = cfg!(windows) && text.chars().take_while(|at| is_separator(*at)).count() > 1;
+    if network
+        && !matches!(
+            Path::new(text).components().next(),
+            Some(Component::Prefix(_))
+        )
+    {
+        return PathBuf::new();
+    }
     let from_home = home.zip(text.strip_prefix('~')).and_then(|(home, rest)| {
         let below = rest
             .strip_prefix(is_separator)
@@ -87,13 +100,18 @@ fn resolve(text: &str, current: &Path, home: Option<&Path>) -> PathBuf {
     for component in path.components() {
         match component {
             Component::CurDir => {}
-            Component::ParentDir => {
-                if let Some(Component::Normal(_)) = resolved.components().next_back() {
+            Component::ParentDir => match resolved.components().next_back() {
+                Some(Component::Normal(_)) => {
                     resolved.pop();
                 }
-            }
+                None | Some(Component::ParentDir) => resolved.push(component),
+                Some(_) => {}
+            },
             component => resolved.push(component),
         }
+    }
+    if resolved.as_os_str().is_empty() {
+        resolved.push(Component::CurDir);
     }
     resolved
 }
@@ -137,9 +155,11 @@ impl FileBrowserController {
             return Ok(());
         }
         self.stop_going()?;
-        // A name that is not UTF-8 cannot be edited as text.
+        // A name that is not UTF-8 cannot be edited as text, and a relative
+        // path would be read from the current folder.
         let current = self.0.current.get()?;
-        let mut text = current.to_str().unwrap_or_default().to_owned();
+        let absolute = current.to_str().filter(|_| current.has_root());
+        let mut text = absolute.unwrap_or_default().to_owned();
         if !text.is_empty() && !text.ends_with(is_separator) {
             text.push(MAIN_SEPARATOR);
         }
@@ -175,7 +195,9 @@ impl FileBrowserController {
         let current = self.0.current.get()?;
         let home = path.home.borrow();
         let resolve = |text| resolve(text, &current, home.as_deref());
-        let typed = (!text.trim().is_empty()).then(|| resolve(text));
+        let typed = (!text.trim().is_empty())
+            .then(|| resolve(text))
+            .filter(|typed| path_is_valid_folder(typed));
         let (above, name) = text.split_at(text.rfind(is_separator).map_or(0, |at| at + 1));
         let folder = resolve(above);
         path.text.replace(text.to_owned());
@@ -195,7 +217,9 @@ impl FileBrowserController {
         let continues = |entry: &&DirectoryEntry| {
             entry.opens_as_directory()
                 && (hidden || !entry.is_hidden())
-                && typed.as_deref() != Some(entry.path())
+                && !typed
+                    .as_deref()
+                    .is_some_and(|typed| paths_equivalent(typed, entry.path()))
                 && entry
                     .name()
                     .to_string_lossy()
@@ -254,6 +278,12 @@ impl FileBrowserController {
         });
         Ok(PickChoice::Pending(pending))
     }
+    /// Closes the picker and gives up what it was about to do.
+    pub(in crate::files::browser) fn stop_typing(&self) -> Result<(), RuntimeError> {
+        self.stop_going()?;
+        self.0.path.picker.close()?;
+        self.dispatch()
+    }
     /// Gives up a chosen path that has not been answered: the user or the
     /// application went on without it.
     pub(in crate::files) fn stop_going(&self) -> Result<(), RuntimeError> {
@@ -303,9 +333,13 @@ impl FileBrowserController {
             }
         };
         if let Some(file) = wait.file {
-            let Some(entry) = find(&entries, &file) else {
+            let named = file.file_name().map(|name| named(&entries, name));
+            let Some(&[entry]) = named.as_deref() else {
                 return self.gone(Err(self.message(StringRole::FileBrowserPathMissing)?));
             };
+            if let Some(error) = entry.error() {
+                return self.gone(Err(error.message().to_owned()));
+            }
             let predicate = self.0.parts.predicate.borrow().clone();
             if predicate.is_some_and(|passes| !passes(entry)) {
                 return self.gone(Err(self.message(StringRole::FileBrowserPathLeftOut)?));
@@ -321,19 +355,6 @@ impl FileBrowserController {
         }
         self.gone(Ok(()))
     }
-}
-
-/// The entry at `path`, or the only one whose path differs just in case, which
-/// a file system may ignore.
-fn find<'a>(entries: &'a [DirectoryEntry], path: &Path) -> Option<&'a DirectoryEntry> {
-    let exact = entries.iter().find(|entry| entry.path() == path);
-    exact.or_else(|| {
-        let name = path.file_name()?.to_string_lossy().to_lowercase();
-        let mut alike = entries
-            .iter()
-            .filter(|entry| entry.name().to_string_lossy().to_lowercase() == name);
-        alike.next().filter(|_| alike.next().is_none())
-    })
 }
 
 #[cfg(test)]

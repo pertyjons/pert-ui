@@ -27,7 +27,7 @@ impl Find {
     /// Adds `text`, and returns what a row has to start with and whether the
     /// active row may be the one. `None` when nothing is searched for.
     fn extend(&mut self, text: &str, now: Duration) -> Option<(&str, bool)> {
-        if !self.offered || text.chars().any(char::is_control) {
+        if !self.offered || text.is_empty() || text.chars().any(char::is_control) {
             return None;
         }
         if !self.is_running(now) {

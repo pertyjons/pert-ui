@@ -1744,6 +1744,18 @@ fn the_search_stops_when_the_user_goes_elsewhere() {
 }
 
 #[test]
+fn the_search_stops_when_the_user_lists_the_folder_again() -> TestResult {
+    let mut stage = stage_with(&remembering("/r/a/b"));
+    stage.open(folder_in("project"));
+    refresh(&mut stage.ui)?;
+    for _ in 0..2 {
+        stage.fail("/r/a/b", ListingErrorKind::NotFound);
+        assert_eq!(stage.current(), PathBuf::from("/r/a/b"));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_reopened_dialog_is_not_moved_by_the_earlier_sessions_search() {
     let mut stage = stage_with(&remembering("/r/a/b"));
     stage.open(folder_in("project"));
@@ -3009,18 +3021,20 @@ fn a_dialog_opens_with_its_folder_in_view_in_the_tree() {
     );
 }
 
+/// The platform's key for listing the folder again.
+fn refresh(ui: &mut Runtime) -> TestResult {
+    if cfg!(target_os = "macos") {
+        ui.key_input(KeyCode::primary(), KeyAction::Press)?;
+        press(ui, KeyCode::KeyR);
+        ui.key_input(KeyCode::primary(), KeyAction::Release)?;
+    } else {
+        press(ui, KeyCode::F5);
+    }
+    Ok(())
+}
+
 #[test]
 fn the_refresh_key_lists_the_folder_again_from_every_part() -> TestResult {
-    fn refresh(ui: &mut Runtime) -> TestResult {
-        if cfg!(target_os = "macos") {
-            ui.key_input(KeyCode::primary(), KeyAction::Press)?;
-            press(ui, KeyCode::KeyR);
-            ui.key_input(KeyCode::primary(), KeyAction::Release)?;
-        } else {
-            press(ui, KeyCode::F5);
-        }
-        Ok(())
-    }
     let waiting = |stage: &Stage| {
         let requests = stage.requests.borrow();
         let root = |request: &&DirectoryRequest| request.directory() == Path::new("/r");
@@ -3323,6 +3337,80 @@ fn a_late_answer_to_a_typed_path_leaves_a_closed_dialog_alone() -> TestResult {
         settle(&mut stage.ui);
         assert_eq!(stage.current(), PathBuf::from("/r"));
         assert!(!stage.says("late"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_question_gives_the_typed_path_up_and_a_folder_being_named_does_not() -> TestResult {
+    let mut stage = stage_built(Viewport::new(900., 700., 1.)?, |_, dialog| {
+        dialog.on_file_operation(|_| Ok(())).unwrap()
+    });
+    stage.open(request(FileDialogMode::SaveFile));
+    stage.answer("/r", dotted());
+    let goes = |stage: &mut Stage, path: &str| {
+        type_path(stage, path);
+        press(&mut stage.ui, KeyCode::Enter);
+        settle(&mut stage.ui);
+    };
+    // Back from the question, the answer is too late.
+    stage.type_name("b.txt");
+    goes(&mut stage, "/x");
+    assert!(!stage.confirm(), "it asks before replacing");
+    let back = stage.part("cancel");
+    pert_ui::testing::Driver::new(&mut stage.ui).click(&back)?;
+    settle(&mut stage.ui);
+    let late = stage.take_request(Path::new("/x"));
+    assert_eq!(
+        stage.dialog.deliver(late.respond(Ok(Vec::new())))?,
+        ListingDelivery::Stale
+    );
+    assert_eq!(stage.current(), PathBuf::from("/r"));
+    // Starting to name a folder gives a path up too, but one typed after that
+    // leaves the folder, and with it the name.
+    goes(&mut stage, "/x");
+    let button = stage.part("new-folder");
+    pert_ui::testing::Driver::new(&mut stage.ui).click(&button)?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.fail("/x", ListingErrorKind::NotFound),
+        ListingDelivery::Stale
+    );
+    goes(&mut stage, "/x");
+    stage.answer("/x", Vec::new());
+    settle(&mut stage.ui);
+    assert_eq!(stage.current(), PathBuf::from("/x"));
+    assert!(!stage.shows("folder-name"));
+    Ok(())
+}
+
+#[test]
+fn a_narrow_dialog_keeps_its_buttons_and_the_path_field_inside_the_window() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(520., 400., 1.)?)?;
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let queue = requests.clone();
+    let dialog =
+        FileDialogController::new(&ui, ["/r"], move |request| queue.borrow_mut().push(request))?;
+    let described = FileDialog::in_window(&ui, &dialog, Element::new("view", Label::new("View")))
+        .size(Size::from([480, 320]))?;
+    let root = ui.mount_tree(Element::new("open", described))?;
+    let mut stage = Stage {
+        ui,
+        dialog,
+        requests,
+        root,
+    };
+    stage.opened(request(FileDialogMode::OpenFile));
+    type_path(
+        &mut stage,
+        "/a/long/path/that/is/wider/than/the/field/it/is/typed/in",
+    );
+    for part in ["type-path", "show-hidden", "refresh", "search"] {
+        let id = widget(&stage.ui, &stage.root, part);
+        let bounds = stage.ui.bounds(&id)?.ok_or(part)?;
+        let right = bounds.x() + bounds.width();
+        assert!(bounds.x() >= 0. && right <= 520., "{part}: {bounds:?}");
     }
     Ok(())
 }

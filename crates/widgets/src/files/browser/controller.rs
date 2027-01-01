@@ -404,14 +404,17 @@ impl RowParts {
                     .to_lowercase()
                     .contains(&needle)
         };
+        let mut left_out = false;
         let mut passing: Vec<DirectoryEntry> = listing
             .iter()
             .filter(|entry| predicate.as_ref().is_none_or(|passes| passes(entry)) && named(entry))
+            .filter(|entry| {
+                let shown = query.hidden || !entry.hidden;
+                left_out |= !shown;
+                shown
+            })
             .cloned()
             .collect();
-        let found = passing.len();
-        passing.retain(|entry| query.hidden || !entry.hidden);
-        let left_out = passing.len() < found;
         // The listing's own allocation when the list shows it unchanged.
         if passing.len() == listing.len() && query.sort == EntrySort::default() {
             return (EntryList(listing.clone()), left_out);
@@ -812,7 +815,8 @@ impl FileBrowserController {
     }
     /// The entries the entry list shows, in display order: the current
     /// folder's entries that pass the entry predicate and the filter text,
-    /// ordered by [`Self::sort`].
+    /// without hidden ones unless [`Self::show_hidden`], ordered by
+    /// [`Self::sort`].
     /// Empty while the folder is loading or failed, when it is empty and when
     /// nothing matches; placeholder rows are not entries.
     ///
@@ -845,8 +849,8 @@ impl FileBrowserController {
     ) -> Result<(), RuntimeError> {
         self.install(&self.0.parts.predicate, Some(Rc::new(predicate)))
     }
-    /// Removes the entry predicate, so the entry list shows every entry the
-    /// filter text matches.
+    /// Removes the entry predicate, so only the filter text and
+    /// [`Self::show_hidden`] decide which entries the entry list shows.
     ///
     /// # Errors
     /// Same as [`Self::set_entry_predicate`].
@@ -1030,18 +1034,14 @@ impl FileBrowserController {
     }
     /// Makes `directory` the current folder, asking for nothing.
     fn enter(&self, directory: &Path) -> Result<(), RuntimeError> {
-        let left = self.0.current.get()?;
-        if left == directory {
+        if self.0.current.get()? == directory {
             return Ok(());
         }
         self.0.selection.clear()?;
         self.0.filter.set(String::new())?;
         self.0.current.set(directory.to_owned())?;
-        // The tree shows other hidden folders when the ones above the current
-        // folder differ.
-        if !self.0.show_hidden.get()?
-            && self.hidden_above(&left)? != self.hidden_above(directory)?
-        {
+        // Of the hidden folders the tree shows the ones above the current one.
+        if !self.0.show_hidden.get()? {
             self.update_tree()?;
         }
         self.select_in_tree(directory)
@@ -1097,6 +1097,10 @@ impl FileBrowserController {
             return Ok(ListingDelivery::Stale);
         }
         let directory = ticket.key().clone();
+        if !self.wants()?(&directory) {
+            self.0.requests.cancel(&directory);
+            return Ok(ListingDelivery::Stale);
+        }
         let listing = Listing::new(&directory, listing);
         let present = self.present_keys(&directory, &listing)?;
         let mut map = (*self.0.listings.get()?.0).clone();
@@ -1127,20 +1131,6 @@ impl FileBrowserController {
             .tree
             .set_source(self.0.parts.folders(listings, hidden))
     }
-    /// The hidden folders listed on the way from a root to `directory`, which
-    /// may be one itself.
-    fn hidden_above(&self, directory: &Path) -> Result<Vec<PathBuf>, RuntimeError> {
-        let listings = self.0.listings.get()?;
-        let root = root_of(directory, self.roots());
-        let hidden = |folder: &&Path| {
-            let listing = parent_folder(folder).and_then(|parent| listings.0.get(parent));
-            matches!(listing, Some(Listing::Loaded { folders, .. })
-                if folders.iter().any(|listed| listed.hidden && listed.path == **folder))
-        };
-        let folders = folders_up(directory, root).filter(hidden);
-        Ok(folders.map(Path::to_owned).collect())
-    }
-
     /// The row keys a new listing of `directory` shows, when it is the
     /// current folder: every entry's key for a loaded listing, none for a
     /// failed one. `None` when the listing is for another folder.
@@ -1241,6 +1231,28 @@ impl FileBrowserController {
         Ok(ticket)
     }
 
+    /// Whether the listing of a folder is wanted: while it is the current
+    /// folder, while a typed path waits for it, and while the tree shows it
+    /// expanded, which it does when every folder above it, up to its root, is
+    /// expanded too.
+    fn wants(&self) -> Result<impl Fn(&Path) -> bool, RuntimeError> {
+        let expanded = self.0.tree.expanded().get()?;
+        let current = self.0.current.get()?;
+        Ok(move |path: &Path| {
+            if super::paths_equivalent(&current, path) || self.0.path.wants(path) {
+                return true;
+            }
+            let Some(root) = root_of(path, self.roots()) else {
+                return false;
+            };
+            let paths = self.0.parts.paths.borrow();
+            folders_up(path, Some(root)).all(|folder| {
+                let key = paths.known_key(folder);
+                key.is_some_and(|key| expanded.contains(&key))
+            })
+        })
+    }
+
     /// Requests the expanded folders the tree showed without a listing, forgets
     /// pending requests for directories no longer wanted, and hands queued
     /// requests to the host. Called from the controller's methods and the
@@ -1252,30 +1264,11 @@ impl FileBrowserController {
     /// `Exhausted` is returned, so a folder never waits silently for a request
     /// that was never made.
     pub(in crate::files) fn dispatch(&self) -> Result<(), RuntimeError> {
-        let expanded = self.0.tree.expanded().get()?;
-        let current = self.0.current.get()?;
+        let wants = self.wants()?;
         let listings = self.0.listings.get()?;
-        // A folder's listing is wanted while it is the current folder, or
-        // while the tree shows it expanded: it and every folder above it, up
-        // to its root, are expanded. A folder left expanded under a collapsed
-        // ancestor is hidden and not wanted. A typed path may wait for any
-        // folder.
-        let wanted_here = |path: &Path, paths: &Paths| {
-            if super::paths_equivalent(&current, path) || self.0.path.wants(path) {
-                return true;
-            }
-            let Some(root) = root_of(path, self.roots()) else {
-                return false;
-            };
-            folders_up(path, Some(root)).all(|folder| {
-                let key = paths.known_key(folder);
-                key.is_some_and(|key| expanded.contains(&key))
-            })
-        };
         let missing: Vec<PathBuf> = {
-            let paths = self.0.parts.paths.borrow();
             let mut wanted = self.0.parts.wanted.borrow_mut();
-            wanted.retain(|path| wanted_here(path, &paths));
+            wanted.retain(|path| wants(path));
             wanted
                 .iter()
                 .filter(|path| !listings.0.contains_key(*path) && !self.0.requests.is_pending(path))
@@ -1287,10 +1280,7 @@ impl FileBrowserController {
         let requested = missing
             .into_iter()
             .try_for_each(|directory| self.request(directory).map(drop));
-        {
-            let paths = self.0.parts.paths.borrow();
-            self.0.requests.retain(|path| wanted_here(path, &paths));
-        }
+        self.0.requests.retain(|path| wants(path));
         // A request made while the callback runs waits in the queue for the
         // loop, so a reentrant call never runs the callback twice at once.
         while let Ok(mut request) = self.0.request.try_borrow_mut() {

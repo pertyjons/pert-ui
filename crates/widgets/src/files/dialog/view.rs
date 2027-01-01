@@ -59,9 +59,10 @@ enum Scope {
 /// buttons. Escape cancels; Enter and double click on an entry, and Enter in
 /// the name field, confirm; Backspace inside the browser opens the parent
 /// folder. Hidden files are left out until the user shows them, with the switch
-/// beside the path or Ctrl+H (Cmd+Shift+. on macOS). The button beside it, or F5
-/// (Cmd+R on macOS), lists the folder again. Both keys work anywhere in the
-/// dialog. Before an existing file is replaced, the content shows the
+/// beside the path or Ctrl+H (Cmd+Shift+. on macOS). The buttons around it, or
+/// their keys, open a field to type a path in (Ctrl+L, Cmd+L on macOS), which
+/// Escape closes without closing the dialog, and list the folder again (F5,
+/// Cmd+R on macOS). The keys work anywhere in the dialog. Before an existing file is replaced, the content shows the
 /// question in place of the browser, with Back and Replace; a request that
 /// [replaces no file](crate::FileDialogRequest::replace_existing) refuses the name.
 ///

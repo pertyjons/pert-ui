@@ -1480,6 +1480,7 @@ impl Component for Tree {
             && (cross.is_some() || Axis::Vertical.arrow(control).is_some())
             && event.transition.is_down()
         {
+            self.list.end_find();
             self.move_by_key(cx, control)?;
             return Ok(InputOutcome::Handled);
         }

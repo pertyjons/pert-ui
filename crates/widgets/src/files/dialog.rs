@@ -6,7 +6,9 @@
 //! [`FileDialogOutcome`] until the application takes it. [`FileDialog`]
 //! presents it inside the owner's window. Like the browser, the dialog
 //! performs no filesystem I/O: the host answers its [`DirectoryRequest`]s.
-use crate::files::browser::{display_name, parent_folder, path_is_valid_folder, paths_equivalent};
+use crate::files::browser::{
+    display_name, named, parent_folder, path_is_valid_folder, paths_equivalent,
+};
 use crate::shared::handler_slot::HandlerSlot;
 use crate::{
     CurrentListing, DialogController, DialogOutcome, DialogStatus, DirectoryEntry,
@@ -810,28 +812,6 @@ impl Facts<'_> {
             FileDialogMode::SaveFile => self.save(),
         }
     }
-    /// The listed entries called `name`, on Windows and macOS without regard to
-    /// case when none is called exactly that.
-    fn named(&self, name: &str) -> Vec<&DirectoryEntry> {
-        let exact: Vec<&DirectoryEntry> = self
-            .listing
-            .iter()
-            .filter(|entry| entry.name() == OsStr::new(name))
-            .collect();
-        if !exact.is_empty() || !cfg!(any(windows, target_os = "macos")) {
-            return exact;
-        }
-        // A name that is not valid Unicode equals no typed text, even folded:
-        // its lossy form would tie the text to another file.
-        let folded = name.to_lowercase();
-        self.listing
-            .iter()
-            .filter(|entry| {
-                let listed = entry.name().to_str();
-                listed.is_some_and(|listed| listed.to_lowercase() == folded)
-            })
-            .collect()
-    }
     fn save(&self) -> Decision {
         if self.name.is_empty() {
             return Decision::Unavailable;
@@ -842,7 +822,7 @@ impl Facts<'_> {
         if !valid_name(self.name) {
             return Decision::Refuse(Refusal::InvalidName);
         }
-        if let [folder] = self.named(self.name)[..]
+        if let [folder] = named(self.listing, OsStr::new(self.name))[..]
             && is_folder(folder)
         {
             return Decision::Navigate(folder.path().to_owned());
@@ -854,7 +834,7 @@ impl Facts<'_> {
             Some(extension) if incomplete => format!("{}.{extension}", self.name),
             _ => self.name.to_owned(),
         };
-        match self.named(&resolved)[..] {
+        match named(self.listing, OsStr::new(&resolved))[..] {
             // The completed name is judged as the typed one was.
             [] if !valid_name(&resolved) => Decision::Refuse(Refusal::InvalidName),
             [] => Decision::Accept(vec![self.current.join(resolved)]),
@@ -1592,6 +1572,7 @@ impl FileDialogController {
         inner.message.set(None)?;
         inner.step.set(Step::Naming)?;
         inner.waits.search.forget();
+        inner.browser.stop_going()?;
         Ok(())
     }
     /// Leaves folder creation: a request the host still holds becomes stale.
@@ -1832,9 +1813,9 @@ impl FileDialogController {
     /// it answers this controller's latest request for a directory the
     /// browser still wants, and is otherwise [`ListingDelivery::Stale`]. A
     /// response that arrives after its session ended is ordinary browser
-    /// data under that rule; it never ends or accepts a session, and it
-    /// moves one only as the search for a remembered folder that the type
-    /// describes.
+    /// data under that rule; it never ends or accepts a session. It moves an
+    /// open one only as the search for a remembered folder that the type
+    /// describes, or to a path the user typed.
     ///
     /// # Errors
     /// Same as [`FileBrowserController::deliver`].
@@ -1847,8 +1828,8 @@ impl FileDialogController {
             )
         });
         let inner = &self.0;
-        if !self.is_open()? || inner.step.get()? != Step::Choosing {
-            // A path typed before this must not move the browser any more.
+        if !self.is_open()? {
+            // A path typed in the session must not move the browser any more.
             inner.browser.stop_going()?;
         }
         let delivery = inner.browser.deliver(response)?;
@@ -2038,6 +2019,7 @@ impl FileDialogController {
             }
             Decision::Ask(candidate) => {
                 inner.message.set(None)?;
+                inner.browser.stop_going()?;
                 inner.step.set(Step::Asked(candidate))?;
             }
             Decision::Accept(paths) => return self.finish(paths),

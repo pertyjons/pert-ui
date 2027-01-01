@@ -7,7 +7,7 @@ use super::{
 };
 use crate::shared::adopt::adopt_source;
 use crate::*;
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 type KeyReport = Box<dyn FnMut(&mut EventContext, SearchKey) -> Result<(), RuntimeError>>;
 
@@ -140,10 +140,9 @@ pub struct SearchField {
     /// Asks for `deliver_notifications`, kept from the first update so that
     /// `reconcile` can request it.
     notifier: Option<crate::Notifier>,
-    /// Holds a text of its own rather than a query ([`Self::text_entry`]).
-    text_entry: bool,
-    /// Focus came to a text entry whose text is to be selected.
-    select_all: bool,
+    /// Holds a text of its own rather than a query ([`Self::text_entry`]);
+    /// whether the next focus is to select it.
+    text_entry: Option<Rc<Cell<bool>>>,
 }
 description_debug!(SearchField);
 
@@ -167,16 +166,15 @@ impl SearchField {
             drop_deadline: false,
             rearm: false,
             notifier: None,
-            text_entry: false,
-            select_all: false,
+            text_entry: None,
         }
     }
     /// Makes the field hold a text to edit, such as a path: no search icon,
-    /// Escape is left to the owner, and focus that comes to a text nobody has
-    /// edited yet selects it.
-    pub(crate) fn text_entry(mut self) -> Self {
+    /// Escape is left to the owner, and focus that comes while `select` is set
+    /// selects the text and clears it.
+    pub(crate) fn text_entry(mut self, select: Rc<Cell<bool>>) -> Self {
         self.editor.leading = None;
-        self.text_entry = true;
+        self.text_entry = Some(select);
         self
     }
     /// Overrides the default body typography using a bundled semantic style.
@@ -430,7 +428,7 @@ impl SearchField {
                 if !fresh {
                     return Ok(None);
                 }
-                if !self.text_entry && self.has_query() && self.editor.accepts_edits() {
+                if self.text_entry.is_none() && self.has_query() && self.editor.accepts_edits() {
                     self.clear(cx)?;
                     cx.release_pointer();
                     return Ok(Some(InputOutcome::Handled));
@@ -492,6 +490,7 @@ impl Component for SearchField {
                 notifier.request();
             }
         }
+        self.text_entry = next.text_entry;
         self.debounce = next.debounce;
         self.editor.deferred = self.debounce.is_some();
         self.report = next.report;
@@ -642,12 +641,12 @@ impl Component for SearchField {
         Ok(outcome)
     }
     fn focus_gained(&mut self, _: &mut EventContext) {
-        let caret = self.editor.selection.get();
-        if self.text_entry && caret == crate::TextSelection::default() {
-            self.select_all = true;
-            if let Some(notifier) = &self.notifier {
-                notifier.request();
-            }
+        // The text may be newer than what the field shows, so it is selected
+        // after the update.
+        if self.text_entry.is_some()
+            && let Some(notifier) = &self.notifier
+        {
+            notifier.request();
         }
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
@@ -667,7 +666,10 @@ impl Component for SearchField {
         {
             cx.set_timer(delay)?;
         }
-        if std::mem::take(&mut self.select_all) && cx.focused() {
+        if let Some(select) = &self.text_entry
+            && cx.focused()
+            && select.take()
+        {
             self.editor.command(cx, TextCommand::SelectAll)?;
         }
         Ok(())

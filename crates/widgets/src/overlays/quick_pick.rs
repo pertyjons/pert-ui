@@ -487,6 +487,8 @@ pub struct QuickPickController {
     choices: Rc<Cell<u64>>,
     /// The session whose picker unmounted while it was presented.
     orphaned: Rc<Cell<u64>>,
+    /// Opened with a text that the search field is to select.
+    select_text: Rc<Cell<bool>>,
 }
 /// Shows the status, or the error reading it after runtime shutdown.
 impl std::fmt::Debug for QuickPickController {
@@ -515,6 +517,7 @@ impl QuickPickController {
             generation: Rc::new(Cell::new(0)),
             choices: Rc::new(Cell::new(0)),
             orphaned: Rc::new(Cell::new(0)),
+            select_text: Rc::default(),
         }
     }
     fn same(&self, other: &Self) -> bool {
@@ -543,6 +546,7 @@ impl QuickPickController {
         self.start_session(items)?;
         self.query.set(query)?;
         self.highlight.set(None)?;
+        self.select_text.set(true);
         self.phase.set(Phase::Open { message: None })
     }
     /// Lists `items` in the open session, keeping the query and, while its item
@@ -1448,7 +1452,7 @@ impl PickContent {
             .placeholder(config.placeholder.clone())
             .on_key(move |cx, key| shared.on_key(cx, key));
         if config.text_entry {
-            field = field.text_entry();
+            field = field.text_entry(self.shared.controller.select_text.clone());
         }
         let mut children = vec![
             Element::new("search", field)

@@ -994,10 +994,10 @@ fn the_file_browser_page_goes_to_a_typed_file_and_leaves_hidden_ones_out() {
     let file = std::path::Path::new(crate::pages::data::files::ROOT)
         .join("Drums")
         .join("loop-120.wav");
-    assert_eq!(
-        text(&ui, "selected"),
-        [format!("Selected: {}", file.display())]
-    );
+    // Compared as a path: the separators are those of the typed one.
+    let selected = text(&ui, "selected");
+    let selected = selected[0].strip_prefix("Selected: ").unwrap();
+    assert_eq!(std::path::Path::new(selected), file);
     assert!(ui.validation_report().issues.is_empty());
 }
 

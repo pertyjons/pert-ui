@@ -407,8 +407,6 @@ impl Component for FileBrowser {
 struct PathBar {
     controller: FileBrowserController,
     shown: Option<PathBuf>,
-    /// The text last seen in the picker over this path.
-    typed: String,
     notifier: Option<crate::Notifier>,
 }
 impl PathBar {
@@ -416,7 +414,6 @@ impl PathBar {
         Self {
             controller: controller.clone(),
             shown: None,
-            typed: String::new(),
             notifier: None,
         }
     }
@@ -447,12 +444,10 @@ impl Component for PathBar {
             cx.request_layout();
             self.shown = Some(current);
         }
-        // Following the text writes the suggestions, which an update may not.
-        let typed = cx.read_paint(&self.controller.path_picker().query())?;
-        if self.typed != typed {
-            self.typed = typed;
-            self.notifier.get_or_insert_with(|| cx.notifier()).request();
-        }
+        // Following the text in the picker over this path writes the
+        // suggestions, which an update may not.
+        let _ = cx.read_paint(&self.controller.path_picker().query())?;
+        self.notifier.get_or_insert_with(|| cx.notifier()).request();
         Ok(())
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {

@@ -1,9 +1,9 @@
 //! The actions beside the path: their buttons and their keys.
 use super::FileBrowserController;
 use crate::{
-    Button, Component, Dynamic, Element, Icon, InlineToggle, InputOutcome, Invalidation, KeyCode,
-    KeyEvent, KeyTransition, KeyboardState, MeasureContext, Modifiers, Permission, Presence, Row,
-    RuntimeError, SizeLimits, StringRole, Tooltip, UpdateContext,
+    Button, Component, Dynamic, Element, EventContext, Icon, InlineToggle, InputOutcome,
+    Invalidation, KeyCode, KeyEvent, KeyTransition, KeyboardState, MeasureContext, Modifiers,
+    Permission, Presence, Row, RuntimeError, SizeLimits, StringRole, Tooltip, UpdateContext,
     shared::{adopt::adopt_source, support::only_child_limits},
 };
 
@@ -27,16 +27,17 @@ impl Action {
             shift: true,
             ..Modifiers::PRIMARY
         };
+        let key = keyboard.control_key(event);
         // On macOS Cmd+H hides the application.
         if cfg!(target_os = "macos") {
-            return match event.code {
+            return match key {
                 KeyCode::KeyL if primary => Some(Self::TypePath),
                 KeyCode::KeyR if primary => Some(Self::Refresh),
                 KeyCode::Period if modifiers == shifted => Some(Self::ShowHidden),
                 _ => None,
             };
         }
-        match keyboard.control_key(event) {
+        match key {
             KeyCode::F5 if plain => Some(Self::Refresh),
             KeyCode::KeyH if primary => Some(Self::ShowHidden),
             KeyCode::KeyL if primary => Some(Self::TypePath),
@@ -58,9 +59,11 @@ fn hidden_switch(controller: &FileBrowserController) -> Element {
     let switch = Dynamic::new(controller.show_hidden(), move |_, &shown| {
         let name = switched.text(StringRole::FileBrowserShowHidden);
         let acting = switched.clone();
-        let toggle =
-            InlineToggle::controlled(shown, name, move |_, shown| acting.set_show_hidden(shown));
-        Element::new("show-hidden", toggle.icon(Icon::Visibility))
+        let toggle = InlineToggle::controlled(shown, name.clone(), move |_, shown| {
+            acting.set_show_hidden(shown)
+        });
+        let toggle = Element::new("show-hidden", toggle.icon(Icon::Visibility));
+        Element::new("show-hidden-tip", Tooltip::new(toggle, name)).structural()
     });
     Element::new("hidden", switch).structural()
 }
@@ -100,6 +103,8 @@ pub(super) struct Actions {
     buttons: Option<Element>,
     offered: Permission,
     shown: bool,
+    controller: FileBrowserController,
+    notifier: Option<crate::Notifier>,
 }
 impl Actions {
     pub(super) fn new(controller: &FileBrowserController, offered: Permission) -> Self {
@@ -123,6 +128,8 @@ impl Actions {
             buttons: Some(Element::new("buttons", Row::new(buttons)).structural()),
             offered,
             shown: true,
+            controller: controller.clone(),
+            notifier: None,
         }
     }
 }
@@ -135,7 +142,18 @@ impl Component for Actions {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.shown = self.offered.read(cx)?;
+        if !self.shown {
+            // The path field is beside the buttons and goes with them; closing
+            // it writes signals, which an update may not.
+            self.notifier.get_or_insert_with(|| cx.notifier()).request();
+        }
         Ok(())
+    }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        if self.shown {
+            return Ok(());
+        }
+        self.controller.stop_typing()
     }
     fn presence(&self, children: &[Presence]) -> Presence {
         if self.shown {

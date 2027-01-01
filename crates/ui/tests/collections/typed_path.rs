@@ -16,6 +16,11 @@ fn file(path: &str) -> DirectoryEntry {
     DirectoryEntry::new(path, EntryKind::File)
 }
 
+/// `path` with the platform's separators, as the browser writes a path.
+fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 struct Stage {
     ui: Runtime,
     files: FileBrowserController,
@@ -25,6 +30,9 @@ struct Stage {
 impl Stage {
     /// A browser of `/r`, which is listed, with its entry list focused.
     fn new() -> Self {
+        Self::offering(|_| true.into())
+    }
+    fn offering(actions: impl FnOnce(&Runtime) -> Permission) -> Self {
         let mut ui = support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
             .unwrap();
@@ -35,7 +43,9 @@ impl Stage {
             queue.borrow_mut().push(request);
         })
         .unwrap();
-        let browser = FileBrowser::new(&files, 24.0).unwrap().actions(true);
+        let browser = FileBrowser::new(&files, 24.0)
+            .unwrap()
+            .actions(actions(&ui));
         let browser = Element::new("browser", browser).with_grow(1);
         let root = Column::new([browser]);
         let browser = ui.mount_tree(Element::new("root", root)).unwrap();
@@ -156,9 +166,15 @@ fn the_field_starts_with_the_current_folder_and_escape_closes_it() {
     let mut stage = Stage::new();
     let focused = stage.ui.focused();
     stage.open();
-    assert_eq!(stage.field().as_deref(), Some("/r/"));
+    assert_eq!(
+        stage.field(),
+        Some(format!("/r{}", std::path::MAIN_SEPARATOR))
+    );
     // The folder itself, and the ones it holds; hidden ones are shown here.
-    assert_eq!(stage.rows(), ["*/r", ".cache", "docs", "Downloads", "src"]);
+    assert_eq!(
+        stage.rows(),
+        [&*native("*/r"), ".cache", "docs", "Downloads", "src"]
+    );
     // The same key again leaves what is typed.
     stage.ui.text_input("x").unwrap();
     assert_eq!(stage.field().as_deref(), Some("x"), "the text was selected");
@@ -174,7 +190,21 @@ fn the_field_starts_with_the_current_folder_and_escape_closes_it() {
     let button = widget(&stage.ui, &stage.browser, "type-path");
     testing::Driver::new(&mut stage.ui).click(&button).unwrap();
     settle(&mut stage.ui);
-    assert_eq!(stage.field().as_deref(), Some("/r/"));
+    assert_eq!(
+        stage.field(),
+        Some(format!("/r{}", std::path::MAIN_SEPARATOR))
+    );
+    press(&mut stage.ui, KeyCode::Escape);
+    // The text is selected again the next time, wherever the caret was left.
+    for _ in 0..2 {
+        stage.types("/etc");
+        assert_eq!(stage.field().as_deref(), Some("/etc"));
+        press(&mut stage.ui, KeyCode::Escape);
+        stage.open();
+        press(&mut stage.ui, KeyCode::ArrowRight);
+        press(&mut stage.ui, KeyCode::Escape);
+        settle(&mut stage.ui);
+    }
 }
 
 #[test]
@@ -182,7 +212,7 @@ fn folders_that_continue_the_text_are_suggested() {
     let mut stage = Stage::new();
     stage.files.set_show_hidden(false).unwrap();
     stage.types("d");
-    assert_eq!(stage.rows(), ["*/r/d", "docs", "Downloads"]);
+    assert_eq!(stage.rows(), [&*native("*/r/d"), "docs", "Downloads"]);
     // A hidden folder is suggested once its dot is typed, or when they show.
     stage.types("");
     press(&mut stage.ui, KeyCode::Backspace);
@@ -190,11 +220,11 @@ fn folders_that_continue_the_text_are_suggested() {
     assert_eq!(stage.rows(), ["*docs", "Downloads", "src"]);
     stage.ui.text_input(".").unwrap();
     settle(&mut stage.ui);
-    assert_eq!(stage.rows(), ["*/r", ".cache"]);
+    assert_eq!(stage.rows(), [&*native("*/r"), ".cache"]);
     // Down and Enter go to a suggestion.
     press(&mut stage.ui, KeyCode::ArrowDown);
     settle(&mut stage.ui);
-    assert_eq!(stage.rows(), ["/r", "*.cache"]);
+    assert_eq!(stage.rows(), [&*native("/r"), "*.cache"]);
     press(&mut stage.ui, KeyCode::Enter);
     settle(&mut stage.ui);
     assert_eq!(stage.field(), None);
@@ -208,7 +238,7 @@ fn a_folder_that_is_not_listed_is_asked_for_once() {
     let mut stage = Stage::new();
     stage.types("src/");
     assert_eq!(stage.asked(), [PathBuf::from("/r/src")]);
-    assert_eq!(stage.rows(), ["*/r/src"]);
+    assert_eq!(stage.rows(), [native("*/r/src")]);
     stage.ui.text_input("d").unwrap();
     settle(&mut stage.ui);
     assert_eq!(stage.asked().len(), 1);
@@ -216,7 +246,7 @@ fn a_folder_that_is_not_listed_is_asked_for_once() {
     // The answer keeps the text, and the browser where it is.
     let listing = vec![dir("/r/src/data"), dir("/r/src/Deep"), file("/r/src/d.rs")];
     stage.answer("/r/src", Ok(listing));
-    assert_eq!(stage.rows(), ["*/r/src/d", "data", "Deep"]);
+    assert_eq!(stage.rows(), [&*native("*/r/src/d"), "data", "Deep"]);
     assert_eq!(stage.field().as_deref(), Some("src/d"));
     assert_eq!(stage.current(), Path::new("/r"));
     // A folder that cannot be listed suggests nothing and is not asked again.
@@ -226,13 +256,12 @@ fn a_folder_that_is_not_listed_is_asked_for_once() {
     stage.ui.text_input("y").unwrap();
     settle(&mut stage.ui);
     assert!(stage.asked().is_empty());
-    assert_eq!(stage.rows(), ["*/r/src/dx/y"]);
+    assert_eq!(stage.rows(), [native("*/r/src/dx/y")]);
     // One that is no longer typed is not waited for.
     stage.ui.text_input("/").unwrap();
     settle(&mut stage.ui);
     press(&mut stage.ui, KeyCode::Escape);
     settle(&mut stage.ui);
-    stage.files.refresh().unwrap();
     let late = stage.answer("/r/src/dx/y", Ok(Vec::new()));
     assert_eq!(late, ListingDelivery::Stale);
 }
@@ -270,6 +299,10 @@ fn a_typed_file_is_made_active_in_its_folder() -> TestResult {
             file("/r/src/main.rs"),
             file("/r/src/.env").with_hidden(true),
             file("/r/src/b.bin"),
+            DirectoryEntry::unreadable(
+                "/r/src/bad",
+                ListingError::new(ListingErrorKind::Other, "cannot be read"),
+            ),
         ])
     };
     let not_a_folder = || error(ListingErrorKind::NotADirectory, "not a directory");
@@ -285,6 +318,20 @@ fn a_typed_file_is_made_active_in_its_folder() -> TestResult {
     stage.answer("/r/src", listing());
     assert_eq!(stage.selected(), [PathBuf::from("/r/src/.env")]);
     assert!(stage.files.show_hidden().get()?);
+    // Nor is another file gone to when the typed one is missing, or one that
+    // cannot be read.
+    for (name, message) in [
+        ("main2.rs", "No such file or folder"),
+        ("bad", "cannot be read"),
+    ] {
+        stage.goes(&format!("/r/src/{name}"));
+        stage.answer(&format!("/r/src/{name}"), not_a_folder());
+        stage.answer("/r/src", listing());
+        assert!(stage.says(message), "{message}");
+        press(&mut stage.ui, KeyCode::Escape);
+        settle(&mut stage.ui);
+        assert_eq!(stage.selected(), [PathBuf::from("/r/src/.env")]);
+    }
     // A file the list leaves out is not gone to.
     stage
         .files
@@ -305,7 +352,16 @@ fn a_path_that_cannot_be_opened_brings_the_field_back() {
     assert_eq!(stage.field().as_deref(), Some("nope"));
     assert!(stage.says("no nope"));
     assert_eq!(stage.current(), Path::new("/r"));
-    // The text goes on where it was, without the message.
+    // The text goes on where it was, without the message, also at its start.
+    press(&mut stage.ui, KeyCode::Home);
+    press(&mut stage.ui, KeyCode::Enter);
+    settle(&mut stage.ui);
+    stage.answer("/r/nope", error(ListingErrorKind::NotFound, "no nope"));
+    stage.ui.text_input("a").unwrap();
+    settle(&mut stage.ui);
+    assert_eq!(stage.field().as_deref(), Some("anope"));
+    press(&mut stage.ui, KeyCode::Backspace);
+    press(&mut stage.ui, KeyCode::End);
     stage.ui.text_input("2").unwrap();
     settle(&mut stage.ui);
     assert_eq!(stage.field().as_deref(), Some("nope2"));
@@ -370,4 +426,62 @@ fn a_name_that_is_not_utf_8_stays_the_same_path() {
     stage.open();
     assert_eq!(stage.field().as_deref(), Some(""));
     assert_eq!(stage.current(), odd);
+}
+
+#[test]
+fn a_browser_with_a_relative_root_takes_paths_from_its_folder() {
+    let mut ui = support::noto_runtime();
+    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
+        .unwrap();
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let queue = requests.clone();
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    let files = FileBrowserController::new(&ui, selection, ["projects"], move |request| {
+        queue.borrow_mut().push(request);
+    })
+    .unwrap();
+    let browser = FileBrowser::new(&files, 24.0).unwrap().actions(true);
+    let browser = ui.mount_tree(Element::new("browser", browser)).unwrap();
+    settle(&mut ui);
+    let mut stage = Stage {
+        ui,
+        files,
+        requests,
+        browser,
+    };
+    stage.answer("projects", Ok(vec![dir("projects/a")]));
+    let entries = widget(&stage.ui, &stage.browser, "entries");
+    stage.ui.focus(&entries).unwrap();
+    stage.open();
+    assert_eq!(stage.field().as_deref(), Some(""));
+    assert_eq!(stage.rows(), ["*a"]);
+    stage.ui.text_input("a/b").unwrap();
+    settle(&mut stage.ui);
+    press(&mut stage.ui, KeyCode::Enter);
+    settle(&mut stage.ui);
+    stage.answer("projects/a/b", Ok(Vec::new()));
+    assert_eq!(stage.current(), Path::new("projects/a/b"));
+}
+
+#[test]
+fn a_withdrawn_permission_closes_the_field_and_gives_its_path_up() -> TestResult {
+    let mut offered = None;
+    let mut stage = Stage::offering(|ui| {
+        let permission = ui.signal(true);
+        offered = Some(permission.clone());
+        permission.read_only().into()
+    });
+    let offered = offered.ok_or("a permission")?;
+    stage.types("/etc");
+    offered.set(false)?;
+    settle(&mut stage.ui);
+    assert_eq!(stage.field(), None);
+    offered.set(true)?;
+    settle(&mut stage.ui);
+    stage.goes("/etc");
+    offered.set(false)?;
+    settle(&mut stage.ui);
+    assert_eq!(stage.answer("/etc", Ok(Vec::new())), ListingDelivery::Stale);
+    assert_eq!(stage.current(), Path::new("/r"));
+    Ok(())
 }

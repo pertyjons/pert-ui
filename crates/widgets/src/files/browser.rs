@@ -6,7 +6,7 @@
 //! [`FileBrowserController::deliver`] on the UI thread, typically through a
 //! [`Mailbox`](crate::Mailbox). [`list_directory`] is an optional helper the host
 //! can call on its worker.
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -812,6 +812,28 @@ fn folders_up<'a>(path: &'a Path, root: Option<&'a Path>) -> impl Iterator<Item 
 pub(crate) fn parent_folder(path: &Path) -> Option<&Path> {
     path.parent()
         .filter(|parent| !parent.as_os_str().is_empty())
+}
+
+/// The `entries` called `name`, on Windows and macOS without regard to case when
+/// none is called exactly that.
+pub(super) fn named<'a>(entries: &'a [DirectoryEntry], name: &OsStr) -> Vec<&'a DirectoryEntry> {
+    let exact: Vec<&DirectoryEntry> = entries
+        .iter()
+        .filter(|entry| entry.name() == name)
+        .collect();
+    if !exact.is_empty() || !cfg!(any(windows, target_os = "macos")) {
+        return exact;
+    }
+    // A name that is not valid Unicode equals no other, even folded: its lossy
+    // form would tie it to another file.
+    let folded = |name: &OsStr| name.to_str().map(str::to_lowercase);
+    let Some(name) = folded(name) else {
+        return exact;
+    };
+    entries
+        .iter()
+        .filter(|entry| folded(entry.name()).is_some_and(|listed| listed == name))
+        .collect()
 }
 
 /// Shows a path's last component, or the whole path when it has none.

@@ -709,6 +709,9 @@ impl Component for VirtualList {
         self.row_press = next.row_press;
         self.on_text = next.on_text;
         self.find.offered = next.find.offered;
+        if !self.find.offered {
+            self.find.end();
+        }
         self.reorder = next.reorder;
         self.placer = next.placer;
         self.drag_operations = next.drag_operations;
