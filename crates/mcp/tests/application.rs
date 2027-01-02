@@ -13,7 +13,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::{RecvTimeoutError, channel},
+        mpsc::{Receiver, RecvTimeoutError, channel},
     },
     time::{Duration, Instant},
 };
@@ -60,6 +60,17 @@ impl Fixture {
             }
             std::thread::yield_now();
         }
+    }
+
+    /// Drives the interface until some work tells that it has begun.
+    fn wait_for(&mut self, begins: &Receiver<()>) -> Checked {
+        let started = Instant::now();
+        while begins.try_recv().is_err() {
+            assert!(started.elapsed() < LIMIT);
+            self.ui.flush(self.ui.now())?;
+            std::thread::yield_now();
+        }
+        Ok(())
     }
 
     fn call(
@@ -581,18 +592,9 @@ fn work_that_nobody_waits_for_does_not_begin() -> Checked {
     });
     fixture.host.add_tool(tool)?;
     let session = fixture.session()?;
-    let mut call = session.call("leave", Value::Null);
+    let call = session.call("leave", Value::Null);
     open.replace(Some(session));
-    let started = Instant::now();
-    let result = loop {
-        fixture.ui.flush(fixture.ui.now())?;
-        if let Some(result) = call.try_result() {
-            break result;
-        }
-        assert!(started.elapsed() < LIMIT);
-        std::thread::yield_now();
-    };
-    assert_eq!(result.map(drop), Err(ToolError::Closed));
+    assert_eq!(fixture.answer(call)?, Err(ToolError::Closed));
     // Nothing is sent before the work is dropped.
     assert_eq!(
         drops.recv_timeout(LIMIT),
@@ -623,12 +625,7 @@ fn cancelled_work_counts_until_it_ends() -> Checked {
     let session = fixture.session()?;
     let start = |fixture: &mut Fixture| {
         let call = session.call("hold", Value::Null);
-        let started = Instant::now();
-        while begins.try_recv().is_err() {
-            assert!(started.elapsed() < LIMIT);
-            fixture.ui.flush(fixture.ui.now())?;
-            std::thread::yield_now();
-        }
+        fixture.wait_for(&begins)?;
         Checked::Ok(call)
     };
     for _ in 0..ToolHost::MAX_CALLS {
@@ -671,12 +668,7 @@ fn work_that_nobody_waits_for_can_end() -> Checked {
     for end in ["cancel", "close", "shut down"] {
         let session = fixture.session()?;
         let call = session.call("slow", Value::Null);
-        let started = Instant::now();
-        while begins.try_recv().is_err() {
-            assert!(started.elapsed() < LIMIT);
-            fixture.ui.flush(fixture.ui.now())?;
-            std::thread::yield_now();
-        }
+        fixture.wait_for(&begins)?;
         match end {
             "cancel" => drop(call),
             "close" => session.close(),

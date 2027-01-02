@@ -17,19 +17,17 @@ const SIDE: f32 = 10_000.0;
 const SCALES: std::ops::RangeInclusive<f32> = 0.25..=8.0;
 
 pub(super) fn schema() -> Value {
-    let side = |description: &str| {
-        json!({
-            "type": "number",
-            "minimum": 1,
-            "maximum": SIDE,
-            "description": description
-        })
-    };
+    let side = json!({
+        "type": "number",
+        "minimum": 1,
+        "maximum": SIDE,
+        "description": "In logical pixels, before the user's zoom."
+    });
     json!({
         "type": "object",
         "properties": {
-            "width": side("In logical pixels, before the user's zoom."),
-            "height": side("In logical pixels, before the user's zoom."),
+            "width": side,
+            "height": side,
             "scale": {
                 "type": "number",
                 "minimum": SCALES.start(),

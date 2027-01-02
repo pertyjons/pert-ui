@@ -2,10 +2,10 @@
 //! wrong on the way.
 mod common;
 
-use common::CloseOnDrop;
+use common::{CloseOnDrop, Fragile, ask, open};
 use pert_ui::{Capacity, component::*, prelude::*};
 use pert_ui_mcp::{
-    HostKind, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession, run_headless,
+    HostKind, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, run_headless,
 };
 use serde_json::{Value, json};
 use std::{
@@ -20,17 +20,6 @@ use std::{
 };
 
 type Checked<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-
-/// A component whose update fails while its signal is set.
-struct Fragile(ReadSignal<bool>);
-impl Component for Fragile {
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        match cx.read(&self.0)? {
-            true => Err(ApplicationError::from("the disk is full").into()),
-            false => Ok(()),
-        }
-    }
-}
 
 struct Fixture {
     ui: Runtime,
@@ -76,14 +65,6 @@ impl Fixture {
         let done = thread.join().unwrap_or_else(|_| Err("it panicked".into()));
         (done, ended)
     }
-}
-
-fn open(client: &ToolClient) -> Checked<ToolSession> {
-    Ok(client.open_session(client.grants())?)
-}
-
-fn ask(session: &ToolSession, tool: &str, arguments: Value) -> Result<Value, ToolError> {
-    Ok(session.call(tool, arguments).wait()?.structured)
 }
 
 /// Counts how often it is woken.

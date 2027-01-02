@@ -33,14 +33,9 @@ impl Page {
         })
     }
     fn check(&mut self, arguments: Value) -> Checked<Value> {
-        let mut call = self.session.call("ui_check", arguments);
-        loop {
-            self.ui.flush(self.ui.now())?;
-            if let Some(result) = call.try_result() {
-                return Ok(result?.structured);
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
+        let call = self.session.call("ui_check", arguments);
+        let flush = || self.ui.flush(self.ui.now()).map(drop);
+        Ok(common::answer(call, flush)??)
     }
 }
 

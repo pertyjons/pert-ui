@@ -124,6 +124,11 @@ struct Loop {
     paused_by: Vec<usize>,
 }
 
+/// What tells an open session from the others.
+fn address(session: &SessionShared) -> usize {
+    std::ptr::from_ref(session) as usize
+}
+
 /// How tools reach the loop that [`run_headless`] runs.
 #[derive(Default)]
 pub(crate) struct Control(Mutex<Loop>);
@@ -161,8 +166,8 @@ impl Control {
     }
 
     /// Stops the clock for `session`, or lets it run for everyone.
-    fn pause(&self, paused: bool, session: &Arc<SessionShared>) {
-        let by = Arc::as_ptr(session) as usize;
+    fn pause(&self, paused: bool, session: &SessionShared) {
+        let by = address(session);
         {
             let mut state = self.state();
             if !paused {
@@ -173,16 +178,17 @@ impl Control {
         }
         // One that closed before that did not find anything to release.
         if session.is_closed() {
-            self.release(Arc::as_ptr(session));
+            self.release(session);
         }
     }
 
     /// Lets the clock run again if only `session`, which has closed, had
     /// stopped it.
-    pub(crate) fn release(&self, session: *const SessionShared) {
+    pub(crate) fn release(&self, session: &SessionShared) {
+        let ended = address(session);
         let mut state = self.state();
         let stopped = state.paused_by.len();
-        state.paused_by.retain(|by| *by != session as usize);
+        state.paused_by.retain(|by| *by != ended);
         if state.paused_by.len() < stopped
             && let Some(wake) = &state.wake
         {

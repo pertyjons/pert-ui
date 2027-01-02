@@ -396,7 +396,7 @@ impl fmt::Debug for ToolSession {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ToolSession")
             .field("grants", &self.shared.grants)
-            .field("closed", &self.shared.state().closed)
+            .field("closed", &self.is_closed())
             .finish_non_exhaustive()
     }
 }

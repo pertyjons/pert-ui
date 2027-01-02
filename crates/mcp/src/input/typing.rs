@@ -15,7 +15,7 @@ const ROUNDS: usize = 16;
 /// key does before it looks for its recipient. What is checked after this holds
 /// when the key is sent. An interface that never comes to rest takes keys too,
 /// so after so many rounds the focus is taken to be where it stays.
-pub(super) fn settle(hand: &mut Hand<'_>) -> Result<(), Stop> {
+fn settle(hand: &mut Hand<'_>) -> Result<(), Stop> {
     for _ in 0..ROUNDS {
         let settled = hand.ui.flush_windows(hand.ui.now()).map(drop);
         settled.map_err(|error| hand.failed(error))?;
@@ -40,7 +40,7 @@ fn focus_in(ui: &Runtime, id: u64) -> Result<ComponentInspection, Stop> {
 
 /// Refuses keys and text in a window that waits for a dialog in another one.
 /// The runtime says so of every point that is outside the dialog.
-pub(super) fn admits_keys(ui: &Runtime) -> Result<(), Stop> {
+fn admits_keys(ui: &Runtime) -> Result<(), Stop> {
     let window = ui.current_window();
     let Ok(PressTarget::Blocked { surface, .. }) = ui.press_target(&window, Point::default())
     else {
@@ -64,15 +64,23 @@ pub(super) fn key_recipient(
     }
 }
 
+/// The same once everything has come to rest and the window takes keys.
+pub(super) fn ready_recipient(
+    hand: &mut Hand<'_>,
+    focus: Option<u64>,
+) -> Result<Option<ComponentInspection>, Stop> {
+    settle(hand)?;
+    admits_keys(hand.ui)?;
+    key_recipient(hand.ui, focus)
+}
+
 pub(super) fn type_key(
     hand: &mut Hand<'_>,
     key: Key,
     count: u8,
     focus: Option<u64>,
 ) -> Result<Sent, Stop> {
-    settle(hand)?;
-    admits_keys(hand.ui)?;
-    let recipient = key_recipient(hand.ui, focus)?;
+    let recipient = ready_recipient(hand, focus)?;
     hand.holding(key.modifiers, |hand| {
         for _ in 0..count {
             // An earlier one, or a modifier, can have moved the focus.
@@ -80,7 +88,7 @@ pub(super) fn type_key(
                 settle(hand)?;
                 focus_in(hand.ui, id)?;
             }
-            hand.tap(key).map_err(|error| hand.failed(error))?;
+            hand.tap(key)?;
         }
         Ok(())
     })?;
@@ -88,9 +96,7 @@ pub(super) fn type_key(
 }
 
 pub(super) fn type_text(hand: &mut Hand<'_>, focus: Option<u64>, text: &str) -> Result<Sent, Stop> {
-    settle(hand)?;
-    admits_keys(hand.ui)?;
-    let editor = key_recipient(hand.ui, focus)?.ok_or(InputRefusal::NothingFocused)?;
+    let editor = ready_recipient(hand, focus)?.ok_or(InputRefusal::NothingFocused)?;
     let id = focus.unwrap_or(editor.id);
     if disabled(&editor) {
         return Err(InputRefusal::Disabled { id }.into());
@@ -110,12 +116,11 @@ pub(super) fn type_text(hand: &mut Hand<'_>, focus: Option<u64>, text: &str) -> 
     let concealed = is(|semantics| semantics.protected);
     let to = hand.ui.focused();
     let to = to.ok_or(InputRefusal::NotFocused { id })?;
-    if !hand.text(&to, text).map_err(|error| hand.failed(error))? {
+    if !hand.text(&to, text)? {
         return Err(InputRefusal::NotFocused { id }.into());
     }
     if !active && !concealed {
-        let begun = hand.ui.flush(hand.ui.now()).map(drop);
-        begun.map_err(|error| hand.failed(error))?;
+        hand.flush()?;
         let begun = edits(hand) && focus_in(hand.ui, id).is_ok();
         // One without an editor may have taken the text all the same.
         let same = || record(hand.ui, editor.id).is_some_and(|now| now.details == editor.details);

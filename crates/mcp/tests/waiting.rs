@@ -91,14 +91,9 @@ fn id(session: &ToolSession, key: &str) -> Checked<Value> {
 }
 
 /// Answers `call` by flushing by hand.
-fn answer(ui: &mut Runtime, mut call: ToolCall) -> Checked<Result<Value, ToolError>> {
-    loop {
-        ui.flush_windows(ui.now())?;
-        if let Some(result) = call.try_result() {
-            return Ok(result.map(|output| output.structured));
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
+fn answer(ui: &mut Runtime, call: ToolCall) -> Checked<Result<Value, ToolError>> {
+    let flush = || ui.flush_windows(ui.now()).map(drop);
+    Ok(common::answer(call, flush)?)
 }
 
 /// A tool window beside an editor, with a bar that draws the row "Render" for it.

@@ -20,8 +20,8 @@ pub(crate) use hold::{Holding, Watch};
 pub(crate) use keys::{HeldKey, Key, held_keys, modifiers};
 use operator::Operator;
 use pert_ui::{
-    Capacity, GeometryError, Mailbox, Modifiers, NativeWindowId, Point, PointerButton, Runtime,
-    RuntimeError, UiSender,
+    Capacity, GeometryError, Mailbox, Modifiers, Point, PointerButton, Runtime, RuntimeError,
+    UiSender,
     host::HostIntegration,
     inspection::{ComponentInspection, Detail, InspectionQuery, Selector, SemanticAction},
 };
@@ -314,8 +314,7 @@ impl Desk {
 
     fn close_if_done(&self) {
         if self.ended.get() && !self.holding.get() {
-            let mailbox = self.mailbox.take();
-            drop(mailbox);
+            drop(self.mailbox.take());
         }
     }
 }
@@ -370,10 +369,10 @@ fn visit<T>(
 }
 
 fn select(ui: &mut Runtime, window: u64) -> Result<(), Stop> {
-    let windows: Vec<NativeWindowId> = ui.native_windows();
-    let found = windows.iter().find(|found| found.id() == window);
-    let found = found.ok_or(InputRefusal::Gone)?;
-    ui.select_window(found).map_err(unsent)
+    let mut windows = ui.native_windows().into_iter();
+    let found = windows.find(|found| found.id() == window);
+    ui.select_window(&found.ok_or(InputRefusal::Gone)?)
+        .map_err(unsent)
 }
 
 fn focused(ui: &Runtime) -> Result<Option<ComponentInspection>, RuntimeError> {

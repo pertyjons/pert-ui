@@ -215,12 +215,12 @@ impl<R: AsyncRead + Unpin> AsyncRead for Watched<R> {
         cx: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        let before = (buffer.filled().len(), buffer.remaining());
+        let (filled, room) = (buffer.filled().len(), buffer.remaining());
         let read = Pin::new(&mut self.reader).poll_read(cx, buffer);
         // Nothing read into a buffer with room is the end.
         if matches!(read, Poll::Ready(Ok(())))
-            && before.1 > 0
-            && buffer.filled().len() == before.0
+            && room > 0
+            && buffer.filled().len() == filled
             && let Some(left) = self.left.take()
         {
             // Nobody listens once the server has ended.

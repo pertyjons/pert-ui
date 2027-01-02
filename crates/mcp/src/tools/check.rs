@@ -130,17 +130,15 @@ pub(super) fn run(
     let within = arguments.number("within")?;
     let since = arguments.observation("since")?;
     arguments.finish()?;
-    let earlier = match since {
-        None => None,
-        Some(since) => {
-            let earlier = session.kept_check(since);
-            let earlier = earlier.ok_or(ToolError::ExpiredObservation)?;
-            if earlier.pending {
-                return Err(ToolError::IncompleteObservation);
-            }
-            Some(earlier)
-        }
+    let kept = |since| {
+        session
+            .kept_check(since)
+            .ok_or(ToolError::ExpiredObservation)
     };
+    let earlier = since.map(kept).transpose()?;
+    if earlier.as_ref().is_some_and(|earlier| earlier.pending) {
+        return Err(ToolError::IncompleteObservation);
+    }
     // What was found, and what was where at that moment.
     let reply = deadline.reply(&session.host.inspection.snapshot()?)?;
     let observation = session.observe();

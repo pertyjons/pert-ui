@@ -7,7 +7,7 @@ use super::{
     hand::{Grasp, Hand},
     hold::{Grip, Held, Watch},
     observe, record, select,
-    typing::{admits_keys, key_recipient, settle, type_key, type_text},
+    typing::{key_recipient, ready_recipient, type_key, type_text},
     unsent, visit,
 };
 use crate::{InputRefusal, session::SessionShared};
@@ -322,27 +322,24 @@ impl Operator {
             Action::Press { aim, button } => {
                 let hit = self.reach(hand, aim, *button)?;
                 self.note(hand.ui, hit.at, *button);
-                hand.press(hit.at, *button)
-                    .map_err(|error| hand.failed(error))?;
+                hand.press(hit.at, *button)?;
                 Ok(hit.into())
             }
             Action::Move(to) => {
                 let (_, from) = hand.grasp.button.ok_or(InputRefusal::NothingHeld)?;
                 let end = onward(hand.ui, from, to)?;
-                glide(hand, from, end).map_err(|error| hand.failed(error))?;
+                glide(hand, from, end)?;
                 Ok(Sent::at(end))
             }
             Action::Release => {
                 let (_, at) = hand.grasp.button.ok_or(InputRefusal::NothingHeld)?;
-                hand.release().map_err(|error| hand.failed(error))?;
+                hand.release()?;
                 Ok(Sent::at(at))
             }
             Action::KeyDown { keys, focus, .. } => {
-                settle(hand)?;
-                admits_keys(hand.ui)?;
-                let recipient = key_recipient(hand.ui, *focus)?;
+                let recipient = ready_recipient(hand, *focus)?;
                 for &key in keys {
-                    hand.key_down(key).map_err(|error| hand.failed(error))?;
+                    hand.key_down(key)?;
                 }
                 Ok(Sent::to(recipient))
             }
@@ -352,7 +349,7 @@ impl Operator {
                 }
                 let recipient = key_recipient(hand.ui, None)?;
                 for &key in keys.iter().rev() {
-                    hand.key_up(key).map_err(|error| hand.failed(error))?;
+                    hand.key_up(key)?;
                 }
                 Ok(Sent::to(recipient))
             }
@@ -435,8 +432,7 @@ impl Operator {
                 if index == 0 {
                     self.note(hand.ui, hit.at, button);
                 }
-                hand.click(hit.at, button)
-                    .map_err(|error| hand.failed(error))?;
+                hand.click(hit.at, button)?;
             }
             Ok(())
         })?;
@@ -459,13 +455,12 @@ impl Operator {
         hand.holding(modifiers, |hand| {
             reached(hand.ui, aim, hit.at, Contact::Press)?;
             self.note(hand.ui, hit.at, button);
-            hand.press(hit.at, button)
-                .and_then(|()| glide(hand, hit.at, end))
-                .map_err(|error| hand.failed(error))?;
+            hand.press(hit.at, button)?;
+            glide(hand, hit.at, end)?;
             if let Destination::Place(to) = to {
                 takes_drop(hand.ui, to.id, end)?;
             }
-            hand.release().map_err(|error| hand.failed(error))
+            hand.release()
         })?;
         Ok(hit)
     }
@@ -497,23 +492,16 @@ fn reveal(ui: &mut Runtime, id: u64, before: Option<ComponentInspection>) -> Res
     // It is there, so only a drag preview is not found. That cannot be moved to.
     let target = ui.find_inspected(id);
     let target = target.ok_or(InputRefusal::NotRevealed { id })?;
-    let outcome = match ui.reveal(&target) {
-        Ok(outcome) => outcome,
-        // Its window is hidden, which only the application can change.
-        Err(RuntimeError::Hidden) => {
-            return Err(Stop::Broken(InputRefusal::NotRevealed { id }));
+    match ui.reveal(&target) {
+        Ok(RevealOutcome::Unmounted) => Err(Stop::Broken(InputRefusal::Gone)),
+        // Containers on the way that did open stay open. A window that is hidden
+        // can only be shown by the application.
+        Ok(RevealOutcome::Refused(_)) | Err(RuntimeError::Hidden) => {
+            Err(Stop::Broken(InputRefusal::NotRevealed { id }))
         }
-        Err(error) => return Err(Stop::Failed { sent: true, error }),
-    };
-    match outcome {
-        RevealOutcome::Unmounted => return Err(Stop::Broken(InputRefusal::Gone)),
-        // Containers on the way that did open stay open.
-        RevealOutcome::Refused(_) => {
-            return Err(Stop::Broken(InputRefusal::NotRevealed { id }));
-        }
-        _ => {}
+        Ok(_) => observe(ui, Some(id)).map(|seen| Done { before, ..seen }),
+        Err(error) => Err(Stop::Failed { sent: true, error }),
     }
-    observe(ui, Some(id)).map(|seen| Done { before, ..seen })
 }
 
 /// Sets a number without the pointer or the focus, as one edit.

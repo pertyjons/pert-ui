@@ -2,7 +2,7 @@
 
 use super::filter::rows;
 use crate::tools::values::{self, Matching};
-use pert_ui::inspection::{ComponentInspection, SemanticRole, SemanticValue};
+use pert_ui::inspection::{ComponentInspection, SemanticRole, SemanticValue, Semantics};
 use serde_json::{Map, Value};
 
 /// The most bytes of keys in a path.
@@ -42,6 +42,12 @@ fn placement(record: &ComponentInspection) -> &'static str {
     }
 }
 
+/// The value to tell of. A protected control reports none; this holds if one
+/// ever does.
+fn value(semantics: &Semantics) -> Option<&SemanticValue> {
+    semantics.value.as_ref().filter(|_| !semantics.protected)
+}
+
 /// What to report about each component besides the essentials.
 pub(super) struct Sections {
     pub(super) geometry: bool,
@@ -60,8 +66,7 @@ impl Sections {
     ) -> Vec<(&'static str, u64)> {
         let mut cut = Vec::new();
         if let Some(semantics) = &record.details.semantics {
-            let value = semantics.value.as_ref().filter(|_| !semantics.protected);
-            let values = match value {
+            let values = match value(semantics) {
                 Some(SemanticValue::Text(text)) => [Some(text), None],
                 Some(SemanticValue::Choice { label, group, .. }) => {
                     [label.as_ref(), group.as_ref()]
@@ -147,8 +152,7 @@ pub(super) fn describe(
                 fields.insert(name.into(), values::text(value));
             }
         }
-        // A protected control reports no value; this holds if one ever does.
-        if let Some(value) = semantics.value.as_ref().filter(|_| !semantics.protected) {
+        if let Some(value) = value(semantics) {
             fields.insert("value".into(), values::semantic(value));
         }
         for (name, state) in [

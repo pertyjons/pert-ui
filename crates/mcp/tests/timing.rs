@@ -2,7 +2,7 @@
 //! waiting and without a window.
 mod common;
 
-use common::CloseOnDrop;
+use common::{CloseOnDrop, ask, open};
 use pert_ui::{ClickCounter, TextOverflow, UiZoom, component::*, prelude::*};
 use pert_ui_mcp::{
     HostKind, InputRefusal, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession,
@@ -97,14 +97,6 @@ fn with_client(zoom: f64, tool: impl FnOnce(&ToolClient) -> Checked + Send + 'st
     });
     run_headless(&mut ui, &host)?;
     thread.join().map_err(|_| "the tool panicked")?
-}
-
-fn open(client: &ToolClient) -> Checked<ToolSession> {
-    Ok(client.open_session(client.grants())?)
-}
-
-fn ask(session: &ToolSession, tool: &str, arguments: Value) -> Result<Value, ToolError> {
-    Ok(session.call(tool, arguments).wait()?.structured)
 }
 
 fn probe(session: &ToolSession) -> Checked<Value> {

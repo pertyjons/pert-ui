@@ -2,7 +2,7 @@
 //! threads, with the public tool layer and nothing from the `stdio` feature.
 mod common;
 
-use common::CloseOnDrop;
+use common::{CloseOnDrop, Fragile};
 use pert_ui::{inspection::InspectValue, prelude::*};
 use pert_ui_mcp::{
     HostKind, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions, ToolOutput, ToolSession,
@@ -383,14 +383,8 @@ fn a_silent_interface_holds_nobody() -> Checked {
     }
 
     // It answers again once it runs.
-    let mut call = session.call("ui_info", Value::Null);
-    let outcome = loop {
-        ui.flush(ui.now())?;
-        if let Some(outcome) = call.try_result() {
-            break outcome;
-        }
-        std::thread::yield_now();
-    };
+    let call = session.call("ui_info", Value::Null);
+    let outcome = common::answer(call, || ui.flush(ui.now()).map(drop))?;
     assert!(outcome.is_ok(), "{outcome:?}");
 
     let waiting = session.call("ui_info", Value::Null);
@@ -402,17 +396,6 @@ fn a_silent_interface_holds_nobody() -> Checked {
     assert!(matches!(refused, Err(ToolError::Closed)));
     assert_eq!(client.request_close(), Err(ToolError::Closed));
     Ok(())
-}
-
-/// A component whose update fails while `broken` is set.
-struct Fragile(ReadSignal<bool>);
-impl pert_ui::Component for Fragile {
-    fn update(&mut self, cx: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
-        if cx.read(&self.0)? {
-            return Err(pert_ui::ApplicationError::from("the disk is full").into());
-        }
-        Ok(())
-    }
 }
 
 /// A failing update reaches the tool beside the values, and the caller of the

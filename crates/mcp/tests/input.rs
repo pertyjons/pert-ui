@@ -165,14 +165,9 @@ impl Fixture {
     }
 
     /// Answers `call` by flushing by hand.
-    fn answer(&mut self, mut call: ToolCall) -> Checked<Result<Value, ToolError>> {
-        loop {
-            self.ui.flush(self.ui.now())?;
-            if let Some(result) = call.try_result() {
-                return Ok(result.map(|output| output.structured));
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
+    fn answer(&mut self, call: ToolCall) -> Checked<Result<Value, ToolError>> {
+        let flush = || self.ui.flush(self.ui.now()).map(drop);
+        Ok(common::answer(call, flush)?)
     }
 
     /// Starts a call when no other is sending input, and returns once its step
@@ -542,15 +537,9 @@ fn what_is_mounted_later_is_revealed_too() -> Checked {
     let host = ToolHost::attach(&mut ui, options)?;
     let session = host.client().open_session(ToolGrants::new().input(true))?;
     let answer = |ui: &mut Runtime, tool: &str, arguments: Value| {
-        let mut call = session.call(tool, arguments);
-        loop {
-            // A mistake of the tool's own would fail the flush.
-            ui.flush(ui.now())?;
-            if let Some(result) = call.try_result() {
-                return Checked::Ok(result.map(|output| output.structured));
-            }
-            std::thread::yield_now();
-        }
+        // A mistake of the tool's own would fail the flush.
+        let flush = || ui.flush(ui.now()).map(drop);
+        common::answer(session.call(tool, arguments), flush)
     };
     let reveal = |id: &Value| json!({ "steps": [{ "do": "reveal", "id": id }] });
     let bring = |ui: &mut Runtime, name: &str| -> Checked<Value> {

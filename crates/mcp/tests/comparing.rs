@@ -101,14 +101,9 @@ impl Fixture {
     }
 
     fn try_ask(&mut self, tool: &str, arguments: Value) -> Checked<Result<Value, ToolError>> {
-        let mut call = self.session.call(tool, arguments);
-        loop {
-            self.ui.flush(self.ui.now())?;
-            if let Some(result) = call.try_result() {
-                return Ok(result.map(|output| output.structured));
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
+        let call = self.session.call(tool, arguments);
+        let flush = || self.ui.flush(self.ui.now()).map(drop);
+        Ok(common::answer(call, flush)?)
     }
 
     fn ask(&mut self, tool: &str, arguments: Value) -> Checked<Value> {

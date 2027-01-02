@@ -93,15 +93,12 @@ impl Fixture {
         tool: &str,
         arguments: Value,
     ) -> Checked<Result<Value, ToolError>> {
-        let mut call = session.call(tool, arguments);
-        loop {
+        let call = session.call(tool, arguments);
+        Ok(common::answer(call, || {
             // A step's error is the host's as well, and its call has it too.
             let _ = self.flush();
-            if let Some(result) = call.try_result() {
-                return Ok(result.map(|output| output.structured));
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
+            Ok(())
+        })?)
     }
 
     fn input(&mut self, session: &ToolSession, steps: Value) -> Checked<Result<Value, ToolError>> {

@@ -190,7 +190,7 @@ impl Drop for ToolCall {
 impl fmt::Debug for ToolCall {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ToolCall")
-            .field("settled", &self.slot.lock().settled)
+            .field("settled", &self.slot.is_settled())
             .finish()
     }
 }

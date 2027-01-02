@@ -2,6 +2,7 @@
 //! middle of it: what it reaches, and that nothing stays held.
 mod common;
 
+use common::Fragile;
 use pert_ui::{component::*, host::HostIntegration, prelude::*};
 use pert_ui_mcp::{
     HostKind, InputRefusal, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession,
@@ -90,17 +91,6 @@ impl Component for Pad {
         ComponentDetails {
             semantics: Some(semantics.action(SemanticAction::Activate)),
             ..ComponentDetails::default()
-        }
-    }
-}
-
-/// A component whose update fails while its signal is set.
-struct Fragile(ReadSignal<bool>);
-impl Component for Fragile {
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        match cx.read(&self.0)? {
-            true => Err(ApplicationError::from("the disk is full").into()),
-            false => Ok(()),
         }
     }
 }
@@ -224,15 +214,12 @@ impl Fixture {
         tool: &str,
         arguments: Value,
     ) -> Checked<Result<Value, ToolError>> {
-        let mut call = session.call(tool, arguments);
-        loop {
+        let call = session.call(tool, arguments);
+        Ok(common::answer(call, || {
             // The error of a step is that of its call too.
             let _ = self.flush();
-            if let Some(result) = call.try_result() {
-                return Ok(result.map(|output| output.structured));
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
+            Ok(())
+        })?)
     }
 
     fn input(&mut self, session: &ToolSession, steps: Value) -> Checked<Result<Value, ToolError>> {
@@ -255,6 +242,15 @@ impl Fixture {
         !(state.pointer_captured || state.pointer_buttons_claimed || state.dragging)
             && keyboard.pressed().count() == 0
             && keyboard.modifiers() == Modifiers::default()
+    }
+
+    fn flush_until_neutral(&mut self) -> Checked {
+        let started = Instant::now();
+        while !self.is_neutral() {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            self.flush()?;
+        }
+        Ok(())
     }
 
     /// Nothing is held, and an ordinary click arrives.
@@ -531,11 +527,7 @@ fn a_press_without_an_answer_is_let_go_of() -> Checked {
         answer,
         Err(ToolError::OutcomeUnknown { completed: Some(0) })
     );
-    let started = Instant::now();
-    while !f.is_neutral() {
-        assert!(started.elapsed() < Duration::from_secs(5));
-        f.flush()?;
-    }
+    f.flush_until_neutral()?;
     assert!(!f.events().contains(&("A", Event::Release)));
     Ok(())
 }
@@ -560,11 +552,7 @@ fn a_cancelled_call_lets_go() -> Checked {
     }
     call.cancel();
     assert_eq!(call.wait(), Err(ToolError::Cancelled));
-    let started = Instant::now();
-    while !f.is_neutral() {
-        assert!(started.elapsed() < Duration::from_secs(5));
-        f.flush()?;
-    }
+    f.flush_until_neutral()?;
     let presses = f.events();
     let presses = presses.iter().filter(|(_, event)| *event == Event::Press);
     assert_eq!(presses.count(), 1, "the other click never came");
@@ -610,14 +598,7 @@ fn a_click_waits_for_a_clock_that_is_slow_to_move() -> Checked {
         std::thread::sleep(Duration::from_micros(200));
     }
     f.stopped = None;
-    let answer = loop {
-        f.flush()?;
-        if let Some(answer) = call.try_result() {
-            break answer;
-        }
-        std::thread::sleep(Duration::from_micros(200));
-    };
-    answer?;
+    common::answer(call, || f.flush())??;
     let presses = f.events();
     let presses = presses.iter().filter(|(_, event)| *event == Event::Press);
     assert_eq!(presses.count(), 2);
@@ -776,18 +757,13 @@ fn a_key_waits_until_the_focus_has_come_to_rest() -> Checked {
         f.input(&session, json!([{ "do": "click", "id": a }]))??;
         f.events();
         let key = json!({ "steps": [{ "do": "key", "key": "K", "id": a }] });
-        let mut call = session.call("ui_input", key);
+        let call = session.call("ui_input", key);
         // It is in the queue.
         while f.ui.next_deadline().is_none_or(|due| due > f.ui.now()) {
             std::thread::yield_now();
         }
         later(&mut f.ui, rounds, b.clone())?;
-        let answer = loop {
-            f.flush()?;
-            if let Some(answer) = call.try_result() {
-                break answer.map(|output| output.structured);
-            }
-        };
+        let answer = common::answer(call, || f.flush())?;
         assert_eq!(refused(answer)?, "not_focused", "{rounds}");
         assert!(f.events().is_empty(), "{rounds}");
     }
@@ -808,11 +784,7 @@ fn a_host_that_goes_lets_go() -> Checked {
     assert!(!f.is_neutral());
     let options = ToolOptions::new("Next", HostKind::Headless);
     f.tools = ToolHost::attach(&mut f.ui, options)?;
-    let started = Instant::now();
-    while !f.is_neutral() {
-        assert!(started.elapsed() < Duration::from_secs(5));
-        f.flush()?;
-    }
+    f.flush_until_neutral()?;
     assert!(!f.events().contains(&("A", Event::Release)));
     Ok(())
 }

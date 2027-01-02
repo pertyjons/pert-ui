@@ -42,6 +42,11 @@ fn item<'a>(
     }
 }
 
+/// Whether a point is in an area or on its edge.
+fn includes([left, top, width, height]: [f32; 4], x: f32, y: f32) -> bool {
+    (left..=left + width).contains(&x) && (top..=top + height).contains(&y)
+}
+
 /// The point `aim` means, if it is in view.
 pub(super) fn locate(record: &ComponentInspection, place: &Place) -> Result<Point, Stop> {
     let id = record.id;
@@ -50,7 +55,8 @@ pub(super) fn locate(record: &ComponentInspection, place: &Place) -> Result<Poin
     let (Some(bounds), true) = (bounds, record.visible) else {
         return Err(hidden.into());
     };
-    let [left, top, width, height] = record.details.validation.clip.unwrap_or(bounds);
+    let view = record.details.validation.clip.unwrap_or(bounds);
+    let [left, top, width, height] = view;
     let (right, bottom) = (left + width, top + height);
     if width <= 0.0 || height <= 0.0 {
         return Err(hidden.into());
@@ -64,19 +70,19 @@ pub(super) fn locate(record: &ComponentInspection, place: &Place) -> Result<Poin
         Place::Item { index, name } => {
             let item = item(record, *index, name.as_deref());
             let item = item.ok_or(InputRefusal::NoSuchItem { id })?;
-            let [x, y, width, height] = item.bounds.ok_or(hidden.clone())?;
+            let row = item.bounds.ok_or(hidden.clone())?;
+            let [x, y, width, height] = row;
             // The middle of what is in view of the row.
             let across = x.max(left) + (x + width).min(right);
             let down = y.max(top) + (y + height).min(bottom);
-            let point = (across / 2.0, down / 2.0);
-            let inside = (x..=x + width).contains(&point.0) && (y..=y + height).contains(&point.1);
-            if !inside {
+            let (x, y) = (across / 2.0, down / 2.0);
+            if !includes(row, x, y) {
                 return Err(hidden.into());
             }
-            point
+            (x, y)
         }
     };
-    if !(left..=right).contains(&x) || !(top..=bottom).contains(&y) {
+    if !includes(view, x, y) {
         return Err(hidden.into());
     }
     // The far edges belong to the next component.
@@ -129,10 +135,8 @@ fn reached_in(
         // Another row can have come in its place since it was found.
         let item = item(&target, *index, name.as_deref());
         let item = item.ok_or(InputRefusal::NoSuchItem { id })?;
-        let is_there = item.bounds.is_some_and(|[x, y, width, height]| {
-            (x..=x + width).contains(&at.x()) && (y..=y + height).contains(&at.y())
-        });
-        if !is_there {
+        let is_there = |row| includes(row, at.x(), at.y());
+        if !item.bounds.is_some_and(is_there) {
             return Err(InputRefusal::NotInView { id }.into());
         }
         if contact == Contact::Press && item.disabled {
@@ -188,21 +192,22 @@ fn reached_in(
 /// passes may change under it.
 pub(super) fn approach(hand: &mut Hand<'_>, aim: &Aim, contact: Contact) -> Result<Hit, Stop> {
     let first = find(hand.ui, aim, contact)?;
-    hand.move_to(first.at).map_err(|error| hand.failed(error))?;
+    hand.move_to(first.at)?;
     let hit = find(hand.ui, aim, contact).map_err(|stop| hand.stopped(stop))?;
     if hit.at != first.at {
-        hand.move_to(hit.at).map_err(|error| hand.failed(error))?;
+        hand.move_to(hit.at)?;
         return reached(hand.ui, aim, hit.at, contact);
     }
     Ok(hit)
 }
 
 /// Moves the pointer in small steps, as a hand does.
-pub(super) fn glide(hand: &mut Hand<'_>, from: Point, to: Point) -> Result<(), RuntimeError> {
+pub(super) fn glide(hand: &mut Hand<'_>, from: Point, to: Point) -> Result<(), Stop> {
     for step in 1..=DRAG_MOVES {
         let part = f32::from(step) / f32::from(DRAG_MOVES);
         let between = |from: f32, to: f32| from + (to - from) * part;
-        let point = Point::new(between(from.x(), to.x()), between(from.y(), to.y()))?;
+        let point = Point::new(between(from.x(), to.x()), between(from.y(), to.y()));
+        let point = point.map_err(|error| hand.failed(error.into()))?;
         hand.move_to(if step == DRAG_MOVES { to } else { point })?;
     }
     Ok(())
@@ -266,7 +271,7 @@ pub(super) fn scroll(
     let hit = approach(hand, aim, Contact::Pass)?;
     hand.holding(modifiers, |hand| {
         reached(hand.ui, aim, hit.at, Contact::Pass)?;
-        hand.scroll(hit.at, by).map_err(|error| hand.failed(error))
+        hand.scroll(hit.at, by)
     })?;
     Ok(hit)
 }
