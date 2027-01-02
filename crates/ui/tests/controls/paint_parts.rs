@@ -157,7 +157,11 @@ fn a_toggle_marks_track_and_handle_and_checkbox_and_radio_mark_their_parts() -> 
         assert!(check.len() > 1, "the label and check icon are not parts");
     }
     let radio = drawn(&mut ui, "radio")?;
-    assert_eq!(marked(&radio), [FRAME, FILL, FRAME]);
+    assert_eq!(marked(&radio), [FRAME, FRAME]);
+    assert!(
+        radio.len() > 2,
+        "the selection dot and labels are not parts"
+    );
     Ok(())
 }
 
@@ -355,10 +359,119 @@ fn tabs_scrollbars_split_pane_menu_bar_and_meter_mark_their_parts() -> Outcome {
     let _ = producer.publish(0.5_f32, Timestamp::new(1));
     ui.flush(Duration::from_millis(20))?;
     assert_eq!(marked(&drawn(&mut ui, "menu_bar")?), [FRAME]);
-    assert!(marked(&drawn(&mut ui, "tabs")?).contains(&FRAME));
+    assert_eq!(marked(&drawn(&mut ui, "tabs")?), [FRAME]);
     assert_eq!(marked(&drawn(&mut ui, "scroll")?), [HANDLE]);
     assert_eq!(marked(&drawn(&mut ui, "split")?), [HANDLE]);
     assert_eq!(marked(&drawn(&mut ui, "meter")?), [TRACK, FILL]);
+    Ok(())
+}
+
+#[test]
+fn floating_window_marks_frame_handle_and_title_hover() -> Outcome {
+    let mut ui = sized_runtime(300.0, 200.0);
+    let window = FloatingWindow::new(&ui, "float", "Float", Label::new("Inside").key("inside"))
+        .position(Point::new(20.0, 20.0)?)?
+        .initial_size(Size::new(180.0, 120.0)?)?;
+    ui.mount_tree(WindowLayer::new([window]).key("layer"))?;
+
+    let float_before = marked(&drawn(&mut ui, "float")?);
+    let frames_before = float_before.iter().filter(|p| **p == FRAME).count();
+    assert!(
+        frames_before >= 3,
+        "expected frame parts, got {float_before:?}"
+    );
+    assert!(float_before.contains(&HANDLE));
+
+    // Hovering the floating window title adds its hover overlay as Frame.
+    let (_, origins) = painted(&mut ui)?;
+    let float_id = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "float")
+        .unwrap()
+        .id;
+    let float_bounds = origins.component(float_id).unwrap().bounds;
+    ui.pointer_input(PointerEvent::new(
+        Point::new(float_bounds.x() + 40.0, float_bounds.y() + 10.0)?,
+        PointerKind::Move,
+    ))?;
+    let float_hovered = marked(&drawn(&mut ui, "float")?);
+    let frames_hovered = float_hovered.iter().filter(|p| **p == FRAME).count();
+    assert_eq!(frames_hovered, frames_before + 1);
+    Ok(())
+}
+
+#[test]
+fn overlays_chrome_and_color_controls_mark_their_parts() -> Outcome {
+    use std::num::NonZeroU16;
+
+    let mut ui = sized_runtime(500.0, 400.0);
+    let on = ui.signal(true);
+    let color = ui.signal(Color::from_srgb8(40, 120, 220, 255));
+    let queue = ToastController::new(&ui);
+    let config = SeriesConfig::new(Capacity::new(8)?);
+    let (mut producer, input) = series_bridge(config);
+    let source = ui.series_source(input, Delivery::Polled);
+    let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
+    let toolbar = Toolbar::new(
+        &ui,
+        [ToolGroup::new(
+            "actions",
+            [Button::new("Run", |_| Ok(())).key("run")],
+        )],
+    )?
+    .key("toolbar");
+    let body = Column::new([
+        toolbar,
+        Row::new([
+            Chip::removable("Tag", |_| Ok(())).key("chip"),
+            ColorSwatch::new(Color::WHITE).key("swatch"),
+            InlineToggle::new(on, "M").key("inline_toggle"),
+        ])
+        .key("row"),
+        LevelMeter::new(source, scale)
+            .segments(NonZeroU16::new(4))
+            .key("segments"),
+        ColorPicker::new(color).key("picker"),
+    ])
+    .key("body");
+    let root = ToastHost::new(queue.clone(), body).key("host");
+    ui.mount_tree(root)?;
+    queue.push(Toast::new("Saved"))?;
+    ui.flush(Duration::ZERO)?;
+    while ui.next_deadline() == Some(Duration::ZERO) {
+        ui.flush(Duration::ZERO)?;
+    }
+    let _ = producer.publish(0.5_f32, Timestamp::new(1));
+    ui.flush(Duration::from_millis(20))?;
+
+    assert_eq!(marked(&drawn(&mut ui, "toolbar")?), [FRAME]);
+    assert_eq!(marked(&drawn(&mut ui, "chip")?), [FRAME]);
+    assert_eq!(marked(&drawn(&mut ui, "swatch")?), [FRAME, FRAME]);
+    assert_eq!(marked(&drawn(&mut ui, "inline_toggle")?), [FRAME]);
+    let segs = marked(&drawn(&mut ui, "segments")?);
+    assert!(segs.contains(&FILL) && segs.contains(&TRACK));
+
+    // Toast stack marks its toast shadow, card and dismiss button frame as Frame.
+    let (_, origins) = painted(&mut ui)?;
+    let toast_stack_id = origins
+        .components()
+        .iter()
+        .find(|c| c.surface == Some(SurfaceKind::Notification))
+        .unwrap()
+        .id;
+    let toast_parts: Vec<_> = origins
+        .runs()
+        .iter()
+        .filter(|run| run.component_id == toast_stack_id && run.part.is_some())
+        .flat_map(|run| std::iter::repeat_n(run.part, run.count as usize))
+        .collect();
+    assert_eq!(toast_parts, [FRAME, FRAME, FRAME]);
+
+    // ColorPicker parts emit Track, Handle and Frame.
+    let picker_has = |part: Option<PaintPart>| origins.runs().iter().any(|run| run.part == part);
+    assert!(picker_has(TRACK) && picker_has(HANDLE) && picker_has(FRAME));
     Ok(())
 }
 

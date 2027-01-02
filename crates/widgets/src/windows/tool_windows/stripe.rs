@@ -861,7 +861,9 @@ impl Component for Stripe {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = self.size.get();
-        p.fill_rect(Rect::from_size(size), p.color(ColorRole::Background));
+        p.with_part(PaintPart::Frame, |p| {
+            p.fill_rect(Rect::from_size(size), p.color(ColorRole::Background));
+        });
         // A rule along the side towards the panels.
         let line = p.metric(MetricRole::BorderWidth);
         let (axis, across) = (self.axis(), self.axis().across(size));
@@ -896,7 +898,9 @@ impl Component for Stripe {
                 (allowed && raised).then_some(ColorRole::SurfaceHover)
             };
             if let Some(fill) = fill {
-                p.fill_shape(face, shape, p.color(fill))?;
+                p.with_part(PaintPart::Frame, |p| {
+                    p.fill_shape(face, shape, p.color(fill))
+                })?;
             }
             let color = p.color(if !allowed {
                 ColorRole::Muted

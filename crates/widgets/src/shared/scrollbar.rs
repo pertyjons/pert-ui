@@ -133,7 +133,9 @@ impl ScrollbarGeometry {
     pub const fn thumb(self) -> Rect {
         self.thumb
     }
-    /// Draws the standard thumb. Set `active` while hovering or dragging.
+    /// Draws the standard thumb, marked as [`PaintPart::Handle`](crate::PaintPart::Handle)
+    /// (overriding any outer part set by the caller). Set `active` while
+    /// hovering or dragging.
     pub fn paint(&self, painter: &mut Painter, active: bool) {
         painter.with_part(crate::PaintPart::Handle, |p| {
             p.fill_rect(self.thumb, thumb_color(p, active));

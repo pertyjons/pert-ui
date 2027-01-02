@@ -1351,8 +1351,8 @@ impl Component for ColorPart {
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let bounds = Rect::from_size(size);
-        self.paint_fill(painter, bounds)?;
-        self.paint_thumb(painter, bounds)?;
+        painter.with_part(PaintPart::Track, |p| self.paint_fill(p, bounds))?;
+        painter.with_part(PaintPart::Handle, |p| self.paint_thumb(p, bounds))?;
         if self.focused && self.enabled() {
             return painter.focus_ring(bounds, Shape::RECTANGLE);
         }
@@ -1361,12 +1361,14 @@ impl Component for ColorPart {
         } else {
             ColorRole::Muted
         };
-        painter.stroke_shape(
-            bounds,
-            Shape::RECTANGLE,
-            Length::new(painter.metric(MetricRole::BorderWidth))?,
-            painter.color(role),
-        )
+        painter.with_part(PaintPart::Frame, |p| {
+            p.stroke_shape(
+                bounds,
+                Shape::RECTANGLE,
+                Length::new(p.metric(MetricRole::BorderWidth))?,
+                p.color(role),
+            )
+        })
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

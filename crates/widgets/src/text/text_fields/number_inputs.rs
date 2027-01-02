@@ -2267,12 +2267,14 @@ impl<T: Number> NumberEditor<T> {
         }
         let size = p.size();
         if self.draft().is_err() || self.refused.is_some() {
-            p.stroke_shape(
-                Rect::from_size(size),
-                control_shape(p)?,
-                Length::new(p.metric(MetricRole::FocusWidth))?,
-                p.color(ColorRole::Error),
-            )?;
+            p.with_part(PaintPart::Frame, |p| {
+                p.stroke_shape(
+                    Rect::from_size(size),
+                    control_shape(p)?,
+                    Length::new(p.metric(MetricRole::FocusWidth))?,
+                    p.color(ColorRole::Error),
+                )
+            })?;
         }
         Ok(())
     }

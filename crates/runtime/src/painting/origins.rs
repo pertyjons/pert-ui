@@ -17,16 +17,19 @@ use crate::{Rect, SemanticRole, SurfaceKind};
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
 pub enum PaintPart {
-    /// The body of a button, a field, a panel or a container: its fill, its
-    /// outline and its shadow. A control that shows focus or an error by the
-    /// color and width of its outline draws that as part of its frame.
+    /// The body of a button, a field, a checkbox or radio box, a tab, a bar, a
+    /// panel, a container or an annotation box: its fill, its outline and its
+    /// shadow. A control that shows focus or an error by the color and width of
+    /// its outline draws that as part of its frame.
     Frame,
-    /// The rail that a value moves along, as in a slider, a switch or a
-    /// progress bar.
+    /// The rail or scale that a value moves along, as in a slider, a fader, a
+    /// switch, a progress bar, a level meter, a knob, a gauge or a color strip.
     Track,
-    /// The part of a track that shows the value.
+    /// The part of a track or scale that shows the value.
     Fill,
-    /// What a person drags or a switch moves along its track.
+    /// What a person drags or a switch moves along its track: a slider or
+    /// scrollbar thumb, a fader handle, a knob dial, a color-picker thumb, a
+    /// resize grip or a switch thumb.
     Handle,
 }
 

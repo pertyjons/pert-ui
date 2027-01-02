@@ -82,6 +82,18 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
     while ui.next_deadline() == Some(Duration::ZERO) {
         ui.flush(Duration::ZERO)?;
     }
+    let unmarked_before: Vec<usize> = ["gauge_linear", "gauge_dial"]
+        .into_iter()
+        .map(|key| {
+            Ok::<_, DrawError>(
+                parts(&mut ui, key)?
+                    .into_iter()
+                    .filter(Option::is_none)
+                    .count(),
+            )
+        })
+        .collect::<Result<_, _>>()?;
+
     let _ = producer.publish(50.0_f32, Timestamp::new(1));
     ui.flush(Duration::from_millis(20))?;
 
@@ -98,7 +110,10 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
             "{key}"
         );
     }
-    for key in ["gauge_linear", "gauge_dial"] {
+    for (key, before) in ["gauge_linear", "gauge_dial"]
+        .into_iter()
+        .zip(unmarked_before)
+    {
         let all = parts(&mut ui, key)?;
         assert_eq!(
             all.iter()
@@ -108,9 +123,10 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
             [TRACK],
             "{key}"
         );
+        let unmarked_after = all.iter().filter(|part| part.is_none()).count();
         assert!(
-            all.iter().any(Option::is_none),
-            "{key}: live needle should draw unmarked"
+            unmarked_after > before,
+            "{key}: live needle should add unmarked commands ({before} -> {unmarked_after})"
         );
     }
 
@@ -125,8 +141,10 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
 
 #[cfg(feature = "plot")]
 #[test]
-fn plot_marks_its_data_frame() -> Outcome {
-    use pert_ui_extras::plot::{Plot, PlotAxis, PlotData, PlotLink, PlotSeries, PlotSeriesId};
+fn plot_marks_its_data_frame_and_annotation_box() -> Outcome {
+    use pert_ui_extras::plot::{
+        Plot, PlotAnnotation, PlotAxis, PlotData, PlotLink, PlotSeries, PlotSeriesId,
+    };
 
     let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
@@ -134,8 +152,13 @@ fn plot_marks_its_data_frame() -> Outcome {
     let data = ui.signal(PlotData::new([series])?);
     let axis = PlotAxis::linear(0.0, 1.0)?;
     let link = PlotLink::new(&ui, axis);
-    ui.mount_tree(Plot::bound(&link, axis, data.read_only()).key("plot"))?;
-    assert_eq!(marked(&mut ui, "plot")?, [FRAME]);
+    let annotation = PlotAnnotation::at(0.5, 0.5)?.label("Mid");
+    ui.mount_tree(
+        Plot::bound(&link, axis, data.read_only())
+            .annotation(annotation)
+            .key("plot"),
+    )?;
+    assert_eq!(marked(&mut ui, "plot")?, [FRAME, FRAME]);
     Ok(())
 }
 

@@ -854,16 +854,19 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             return Ok(());
         }
         if self.is_refused() {
-            p.stroke_shape(
-                rect,
-                control_shape(p)?,
-                Length::new(p.metric(if self.focused {
-                    MetricRole::FocusWidth
-                } else {
-                    MetricRole::BorderWidth
-                }))?,
-                p.color(ColorRole::Error),
-            )?;
+            let width_role = if self.focused {
+                MetricRole::FocusWidth
+            } else {
+                MetricRole::BorderWidth
+            };
+            p.with_part(PaintPart::Frame, |p| {
+                p.stroke_shape(
+                    rect,
+                    control_shape(p)?,
+                    Length::new(p.metric(width_role))?,
+                    p.color(ColorRole::Error),
+                )
+            })?;
         } else if self.focused {
             focus_ring(p, rect)?;
         }

@@ -10,7 +10,10 @@ Git history (this file at commit f5fde76).
 
 ## Workspace gate
 
-Run the smallest gate covering the change. The change-to-gate table is in
+During active development, run only targeted tests covering what changed so
+iteration stays fast. Before pushing, run the full pre-push gate
+(`scripts/gate.sh dev-local` plus any extra profiles required for the change).
+The change-to-gate table is in
 [AGENTS.md](../AGENTS.md#verification-and-review), and both local runs and
 `.github/workflows/ci.yml` execute the shared profiles in
 [`scripts/gate.sh`](../scripts/gate.sh) (local prerequisites: Bash, Python 3

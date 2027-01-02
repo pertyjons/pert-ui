@@ -1240,8 +1240,20 @@ fn vector_geometry_content_key_distinguishes_styles() -> Result<(), Box<dyn std:
     assert_eq!(keys.len(), geometries.len());
 
     // Equal geometry and style produce the same key.
-    let same = VectorGeometry::new(path, VectorStyle::Stroke(base_stroke));
+    let same = VectorGeometry::new(path.clone(), VectorStyle::Stroke(base_stroke));
     assert_eq!(same, geometries[2]);
     assert_eq!(same.content_key(), geometries[2].content_key());
+
+    // Signed zero normalizes identically under hash_f32.
+    let pos_zero = VectorGeometry::new(
+        path.clone(),
+        VectorStyle::Stroke(StrokeStyle::new(Length::new(0.0)?)),
+    );
+    let neg_zero = VectorGeometry::new(
+        path,
+        VectorStyle::Stroke(StrokeStyle::new(Length::new(-0.0)?)),
+    );
+    assert_eq!(pos_zero, neg_zero);
+    assert_eq!(pos_zero.content_key(), neg_zero.content_key());
     Ok(())
 }

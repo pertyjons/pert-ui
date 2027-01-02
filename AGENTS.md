@@ -174,20 +174,20 @@ and public signatures.
 ## Verification and review
 
 During active development, run only targeted tests covering what you changed or
-added; do not run full workspace gates on every edit. Before pushing, run the
-full gates required for the change from [`scripts/gate.sh`](scripts/gate.sh)
-(at least `scripts/gate.sh dev-local`, plus the applicable profiles in the
-table below). [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+added so iteration stays fast. Before pushing, run the full pre-push gate
+(`scripts/gate.sh dev-local`) plus any extra profiles listed in the table below
+(Markdown-only changes still only need the Markdown row).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 and [`scripts/gate.sh`](scripts/gate.sh) are the shared authoritative gates
 (local script prerequisites: Bash, Python 3 and `ast-grep`).
 
-| Change | Required checks |
-|---|---|
-| Markdown only | Author review, `scripts/gate.sh doc-hygiene`, `git diff --check`, consistency with existing decisions. |
-| Rustdoc / public examples | Targeted doctests, example compilation, affected headless session, warning-free rustdoc, `scripts/gate.sh doc-hygiene`. |
-| Package-local ordinary implementation | Formatting, targeted Clippy and package tests (including doctests), `scripts/gate.sh consistency` when touching scene/runtime/widgets, and `scripts/gate.sh diagnostics` when shaped compiler messages change. |
-| Public API, identity, scheduling, concurrency, persistence, real-time boundary or cross-package change | `scripts/gate.sh dev-local`, `api-update` (on x86_64 Linux, committing `api/`, then `api` clean), `loom` (if `pert-ui-core::live` changed), `workspace-release` when debug/release behavior can differ, focused contract tests and semantic review. |
-| Dependencies, features, toolchain, platform integration or release | All checks above plus `workspace-release`, `feature-matrix`, `packaging`, MSRV, consumer checks ([docs/releasing.md](docs/releasing.md)) and affected native checks. |
+| Change | During development | Before pushing |
+|---|---|---|
+| Markdown only | Author review, `git diff --check`. | `scripts/gate.sh doc-hygiene`, `git diff --check`, consistency with existing decisions. |
+| Rustdoc / public examples | Targeted doctests, example compilation, affected headless session. | `scripts/gate.sh dev-local`. |
+| Package-local ordinary implementation | Formatting and targeted package tests (including affected doctests). | `scripts/gate.sh dev-local`. |
+| Public API, identity, scheduling, concurrency, persistence, real-time boundary or cross-package change | Targeted unit, doctest and focused contract tests. | `scripts/gate.sh dev-local`, `api-update` (on x86_64 Linux, committing `api/`, then `api` clean), `loom` (if `pert-ui-core::live` changed), `workspace-release` when debug/release behavior can differ, and semantic review. |
+| Dependencies, features, toolchain, platform integration or release | Targeted package and feature checks. | All checks above plus `workspace-release`, `feature-matrix`, `packaging`, MSRV, consumer checks ([docs/releasing.md](docs/releasing.md)) and affected native checks. |
 
 Key verification rules:
 - Run `scripts/gate.sh --help` for profile commands. An example application

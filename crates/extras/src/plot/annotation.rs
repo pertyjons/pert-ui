@@ -132,15 +132,18 @@ impl PlotAnnotation {
             p.stroke_polyline(&[at, Point::new(x, y)?], thin, ink)?;
         }
         let shape = Shape::rounded(Length::from(4));
-        if let Some((shadow, color)) = self.shadow {
-            p.shadow_shape(rect, shape, shadow, color);
-        }
         let surface = || p.color(ColorRole::Surface).into();
         let background = self.background.clone().unwrap_or_else(surface);
-        p.fill_shape(rect, shape, background)?;
-        if let Some(color) = self.border {
-            p.stroke_shape(rect, shape, Length::from(1), color)?;
-        }
+        p.with_part(PaintPart::Frame, |p| -> Result<(), DrawError> {
+            if let Some((shadow, color)) = self.shadow {
+                p.shadow_shape(rect, shape, shadow, color);
+            }
+            p.fill_shape(rect, shape, background)?;
+            if let Some(color) = self.border {
+                p.stroke_shape(rect, shape, Length::from(1), color)?;
+            }
+            Ok(())
+        })?;
         layout.paint(p, Point::new(rect.x() + 7., rect.y() + 4.)?, ink)?;
         used.push(rect);
         Ok(())

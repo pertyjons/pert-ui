@@ -1072,7 +1072,9 @@ impl Component for Toolbar {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        p.fill_rect(Rect::from_size(size), p.color(ColorRole::SurfaceContainer));
+        p.with_part(PaintPart::Frame, |p| {
+            p.fill_rect(Rect::from_size(size), p.color(ColorRole::SurfaceContainer));
+        });
         let thickness = p.metric(MetricRole::BorderWidth).min(size.height());
         let y = if self.below {
             0.0

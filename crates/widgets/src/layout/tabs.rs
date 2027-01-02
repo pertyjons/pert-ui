@@ -1070,11 +1070,10 @@ impl Tabs {
             ),
         ] {
             if self.hover == Some(target) {
-                painter.fill_shape(
-                    Rect::new(x, 0.0, inset, strip.base())?,
-                    control_shape(painter)?,
-                    painter.color(ColorRole::SurfaceHover),
-                )?;
+                let button = Rect::new(x, 0.0, inset, strip.base())?;
+                painter.with_part(PaintPart::Frame, |p| {
+                    p.fill_shape(button, control_shape(p)?, p.color(ColorRole::SurfaceHover))
+                })?;
             }
             painter.icon(
                 icon,

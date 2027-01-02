@@ -692,7 +692,7 @@ impl List {
             } else {
                 (ColorRole::SurfaceContainer, ColorRole::OnSurface)
             };
-            p.fill_rect(area, p.color(bg));
+            p.with_part(PaintPart::Frame, |p| p.fill_rect(area, p.color(bg)));
             let color = p.color(fg);
             p.with_clip(area, |p| -> Result<(), DrawError> {
                 if let Some(icon) = icon {

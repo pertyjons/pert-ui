@@ -839,13 +839,11 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             })?;
             if checked {
                 let dot = side / 2.0;
-                p.with_part(PaintPart::Fill, |p| {
-                    p.fill_shape(
-                        Rect::new(x + (side - dot) / 2.0, top + (h - dot) / 2.0, dot, dot)?,
-                        rounded(dot / 2.0)?,
-                        color,
-                    )
-                })?;
+                p.fill_shape(
+                    Rect::new(x + (side - dot) / 2.0, top + (h - dot) / 2.0, dot, dot)?,
+                    rounded(dot / 2.0)?,
+                    color,
+                )?;
             }
             let text_x = x + side + p.metric(MetricRole::IconGap);
             let right = (size.width() - x).max(text_x);

@@ -433,7 +433,9 @@ impl Component for Chip {
                 } else {
                     ColorRole::SurfaceHover
                 };
-                painter.fill_shape(button, rounded(button.width() / 2.0)?, painter.color(role))?;
+                painter.with_part(PaintPart::Frame, |p| {
+                    p.fill_shape(button, rounded(button.width() / 2.0)?, p.color(role))
+                })?;
             }
             let color = if self.press.pressed() {
                 painter.color(ColorRole::OnButtonPressed)

@@ -377,7 +377,11 @@ impl Component for EdgeDivider {
         };
         let line = divider_line(self.axis(), divider, thickness, place)?;
         if overlay {
-            p.fill_line(line, color);
+            if self.enabled {
+                p.with_part(PaintPart::Handle, |p| p.fill_line(line, color));
+            } else {
+                p.fill_line(line, color);
+            }
             return Ok(());
         }
         // A plain rectangle for docked dividers: the grip is aligned to this
