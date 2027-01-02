@@ -16,7 +16,7 @@ use std::{
     sync::Arc,
     task::{Context, Poll, Wake, Waker},
     thread::Thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 type Checked<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -415,8 +415,14 @@ fn a_failed_flush_is_reported_and_does_not_end_the_loop() -> Checked {
         let before = read(&session, "ui_inspect", json!({ "key": "save" }))?;
         assert!(before.get("flush_error").is_none());
         sender.send(()).map_err(|_| "refused")?;
-        let after = read(&session, "ui_inspect", json!({ "key": "save" }))?;
-        Ok(after)
+        // A flush that had begun can answer without having seen the message.
+        let started = Instant::now();
+        loop {
+            let after = read(&session, "ui_inspect", json!({ "key": "save" }))?;
+            if after.get("flush_error").is_some() || started.elapsed() > Duration::from_secs(5) {
+                return Ok(after);
+            }
+        }
     });
     let ended = run_headless(&mut ui, &host);
     assert!(ended.is_err_and(|error| error.to_string().contains("the disk is full")));
