@@ -239,6 +239,14 @@ Intel UHD Graphics 770) with GPU presentation, and found no problems. The
 suggested steps covered hidden files, typed paths, finding a row by typing,
 refreshing, a narrow window, saving over a hidden file and remembering the choice.
 
+On 2027-01-02, 0.4.10 at `dd7f646e` passed every check selected by
+`cargo run --locked -p pert-ui-native-checks -- --skip-clipboard` in one run on
+Fedora 45 Workstation, kernel 7.3.11-300.fc45.x86_64, GNOME Shell 51.2 on
+Wayland, Intel UHD Graphics 770 (ADL-S GT1), Vulkan, Mesa 26.3.3, with rustc
+1.101.0, winit 0.30.13 and wgpu 31.0.1. The pacing probe measured 99.6
+presentations per second at a reported 99.981 Hz. The clipboard check was
+excluded.
+
 The target matrix is Fedora 44 with GNOME or KDE, Ubuntu 26.04 LTS with GNOME
 or KDE, Windows 11 25H2 with DirectX 12, and macOS Tahoe 26 with Metal. Linux
 uses Wayland and Vulkan. Only Fedora 44 GNOME/Wayland/Vulkan has native
