@@ -1,15 +1,16 @@
 # Engine and architecture review
 
-Status: Active. State, input and rendering were reviewed at commit 93bd0950; their
+Status: Done (2026-12-24). State, input and rendering were reviewed at commit 93bd0950; their
 fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
 windows/overlays were reviewed at f5e0ee9d; of those, W1-W8, W10 and W11 are
 fixed in 0.3.199 and 0.3.200, X1-X6 in 0.3.201, and L1-L7, W9, W13, W14 and X7-X10 in 0.3.202.
 Of the simplifications, S2, S3, S7, S8, S10-S12, S18 and S19 are done in 0.3.203; S5, S6 and S9
-are left on purpose.
+are left on purpose. Phase 3, look and API consistency, is done in 0.3.204.
+The low-priority points left open are in the
+[follow-up index](../follow-ups.md#input-focus-and-dialogs).
 
-Scope: package map, then the six flows from end to end. Phase 2 (generalize and
-simplify) has started; phase 3 (visual and API consistency) remains.
-Fixes need the maintainer's priorities first.
+Scope: package map, then the six flows from end to end, phase 2 (generalize and
+simplify) and phase 3 (visual and API consistency).
 
 Evidence: **probe** = reproduced headlessly; **read** = follows from the code;
 **platform** = also depends on OS, winit or browser behavior nobody ran.

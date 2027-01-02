@@ -1,6 +1,7 @@
 # Generalizing `pert-ui` for embedded hosts and external GPU renderers
 
-Status: Active
+Status: Done (2026-12-26, 0.3.213). What it deferred is in the
+[follow-up index](../follow-ups.md#layout-and-rendering).
 
 ## Motivation and scope
 
@@ -40,17 +41,17 @@ hits several avoidable coupling points:
 - **Zero engine-specific dependencies:** No game-engine or sibling-repository
   dependency, assumption, or terminology enters any `pert-ui` crate, public
   doc, or error message.
-- **Strict crate boundaries ([AGENTS.md](../AGENTS.md)):**
+- **Strict crate boundaries ([AGENTS.md](../../AGENTS.md)):**
   - `pert-ui-core`, `pert-ui-scene`, `pert-ui-runtime`, and `pert-ui-widgets`
     stay completely free of `wgpu`, `winit`, and OS-service dependencies.
   - The `pert-ui` facade exposes `pert-ui`-owned types only (`wgpu` and `winit`
     never leak into `pert-ui` public APIs).
   - `wgpu` types remain strictly behind `pert-ui-wgpu`'s explicit interop
     boundary (expanded and documented in
-    [crates/wgpu/AGENTS.md](../crates/wgpu/AGENTS.md)).
+    [crates/wgpu/AGENTS.md](../../crates/wgpu/AGENTS.md)).
   - Scene extraction, GPU preparation, external-texture resolution, and final
     `Arc` reclamation belong strictly on ordinary UI/render threads — never in
-    real-time producer callbacks ([crates/core/AGENTS.md](../crates/core/AGENTS.md)).
+    real-time producer callbacks ([crates/core/AGENTS.md](../../crates/core/AGENTS.md)).
   - Root `[workspace.lints]` (`missing_docs`, `unsafe_code`,
     `missing_debug_implementations`, `#[must_use]`, etc.) remain intact.
 
@@ -314,9 +315,9 @@ and locally cached `wgpu 30.0.2` / `31.0.1`:
     `api/generate.sh`, `scripts/gate.sh feature-matrix`, and isolated consumer
     packaging checks (including verifying `crates/web` and `apps/web-gallery`
     lockfiles).
-  - Expand [crates/wgpu/AGENTS.md](../crates/wgpu/AGENTS.md),
-    [docs/architecture.md](../docs/architecture.md), and
-    [docs/rendering-platform.md](../docs/rendering-platform.md) to document the
+  - Expand [crates/wgpu/AGENTS.md](../../crates/wgpu/AGENTS.md),
+    [docs/architecture.md](../../docs/architecture.md), and
+    [docs/rendering-platform.md](../../docs/rendering-platform.md) to document the
     embedded device/queue/encoder/view interop boundary.
 
 ---
@@ -439,8 +440,8 @@ Update curated host re-exports in both `crates/runtime/src/host.rs` and
 ### 5D. CPU renderer & capture contract (`pert-ui-cpu`)
 
 - **No synthetic placeholder colors in ordinary captures** (upholding
-  [crates/cpu/AGENTS.md](../crates/cpu/AGENTS.md) and
-  [crates/wgpu/AGENTS.md](../crates/wgpu/AGENTS.md)).
+  [crates/cpu/AGENTS.md](../../crates/cpu/AGENTS.md) and
+  [crates/wgpu/AGENTS.md](../../crates/wgpu/AGENTS.md)).
 - Add a per-render borrowed resolver entry point on `CpuRenderer` (e.g.,
   `render_with_external_textures(&mut self, scene, resolver)`), keeping
   `CpuRenderer` free of stored trait objects so `CpuRenderer: Send + Sync`
@@ -477,8 +478,8 @@ Small, independently reviewable slices:
 
 ## Verification matrix
 
-Per [AGENTS.md](../AGENTS.md), [docs/verification.md](../docs/verification.md),
-and [docs/releasing.md](../docs/releasing.md):
+Per [AGENTS.md](../../AGENTS.md), [docs/verification.md](../../docs/verification.md),
+and [docs/releasing.md](../../docs/releasing.md):
 
 ### Gates by slice
 

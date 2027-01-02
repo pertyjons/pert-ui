@@ -69,7 +69,40 @@ until then if one is being written.
   Revisit them with a measured workload. Native platform parity checks
   remain in [TODO.md](../TODO.md#needs-another-platform).
 
+- **Embedded hosts.** From the
+  [embedded host plan](archive/embedded-host-and-renderer.md): `Rgba16Float`
+  root targets, which need a color and precision contract first, and shared
+  `ModifierTracker` and `MotionCoalescer` helpers, which wait for a second
+  consumer.
+
+## Input, focus and dialogs
+
+Low-priority points that the [engine review](archive/engine-review.md) left
+open, found by reading the code or by review. Its "Fixed in" sections have the
+details.
+
+- A command's own flush runs a task that the previous task queued and takes its
+  error. A task that hides another window during that flush clears the shared
+  modifiers before the key is delivered.
+- On macOS winit reports a modifier key before the new modifiers, so the press
+  handler of Shift itself reads Shift as up.
+- If the native host reconciles while the focused caret is clipped, the preedit
+  stays in the field until its next change.
+- Text from an ordinary key press goes to whatever has the focus when it is
+  delivered, also if the focus moved after `command_key_input`.
+- In a browser, the base of a shifted key is known only for some layouts, and a
+  character entered by other means is dropped when the page cancelled the same
+  key and it is still held.
+- A controller whose dialog ended while its window was hidden answers
+  `DialogBusy` to `open` until that window is shown.
+
 ## Text and editing
+
+- **A controlled `RangeSlider`.** From the
+  [widget priorities](archive/widget-and-rendering-priorities.md#range-validation):
+  a form that proposes a pair of endpoints and lets the application refuse it
+  without restoring the old value itself. Ship it only if a trial removes that
+  rollback without a second copy of the gesture code.
 
 - **Initial caret or selection for a `TextField` focused from code.** From
   the diagram-probe plan. Partly answered by `TextField::session` with

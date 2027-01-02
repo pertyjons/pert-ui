@@ -1,23 +1,24 @@
 # Widget and CPU rendering priorities
 
-Status: Active. The evaluation below records the original proposals at
+Status: Done. The evaluation below records the original proposals at
 `35ab073a` on 2026-12-21. Typography stays with the
-[font plan](archive/fonts-and-typography.md).
+[font plan](fonts-and-typography.md).
 
 ## Implementation status
 
 The stripe focus fix, fixed decorations, local grid opacity, mounted row
 count, numeric edit restrictions and file browser sizing are implemented.
 The gallery now uses these APIs. The filter keeps its original location.
-Icon enumeration and controlled range validation remain separate proposals.
+Icon enumeration is implemented as `MaterialIcons::names`. Controlled range
+validation is in the [follow-up index](../follow-ups.md#text-and-editing).
 The CPU gradient experiments are done: full-coverage runs and bounded reuse
 in 0.3.183, row sampling for diagonal ramps in 0.3.193. The
-[results](../docs/verification.md#cpu-rendering-cost) replace the timings in
+[results](../../docs/verification.md#cpu-rendering-cost) replace the timings in
 section 4. The editor recommendations require no new shared API.
 
 ## Decision summary
 
-Use the [package boundaries](../docs/architecture.md#package-boundaries).
+Use the [package boundaries](../../docs/architecture.md#package-boundaries).
 Fix broken default interactions first. Add a public option when it removes
 duplicated state or a real workaround and has a clear owner. Keep policies
 that depend on a particular document in the application.
@@ -41,7 +42,7 @@ separately. The risk in 3 is changing who owns a write or a saved preference.
 ## 1. A press must leave the visible stripe button under the pointer
 
 Confirmed with a temporary headless test in
-[tool_stripe.rs](../crates/ui/tests/surfaces/tool_stripe.rs).
+[tool_stripe.rs](../../crates/ui/tests/surfaces/tool_stripe.rs).
 Use a 640 × 480 viewport at scale 1.25, an outer `ScrollArea`, a container
 with minimum size 400 × 900 and a `ToolWindowLayout` with icon-only left stripe
 buttons in the start and end groups. Scroll to the bottom over the center.
@@ -50,11 +51,11 @@ Press at (16, 464), flush, then release at the same point.
 - The stripe's top moved from −420 to 0 logical pixels on press. The end
   tool stayed closed. Release correctly requires the original key under the
   pointer and the same incarnation.
-- [Pointer dispatch](../crates/runtime/src/runtime/pointer.rs) already
+- [Pointer dispatch](../../crates/runtime/src/runtime/pointer.rs) already
   focuses the nearest focusable target without scrolling. The primary press
-  in [stripe.rs](../crates/widgets/src/windows/tool_windows/stripe.rs) queues
+  in [stripe.rs](../../crates/widgets/src/windows/tool_windows/stripe.rs) queues
   explicit focus again. That path reveals the whole oversized stripe to
-  [ScrollArea](../crates/widgets/src/layout/views.rs).
+  [ScrollArea](../../crates/widgets/src/layout/views.rs).
 - With just that extra request temporarily removed, the top stayed at −420
   and the tool opened. The temporary test and existing stripe audits passed
   together with `cargo test --locked -p pert-ui --no-default-features --test surfaces tool_stripe`.
@@ -69,13 +70,13 @@ keyboard End. The earlier drag threshold fix concerns pointer movement.
 
 ### Fixed decorations
 
-[CodeView](../apps/gallery/src/code.rs) constructs a signal on each changed
+[CodeView](../../apps/gallery/src/code.rs) constructs a signal on each changed
 listing solely to pass an immutable batch. Add a sibling
 `Document::fixed_decorations(DocumentDecorations)` and retain the existing
 `decorations(ReadSignal<Option<DocumentDecorations>>)` signature. Store one
 private fixed or bound source, with the last builder replacing its predecessor.
 The batch already shares its layers through `Arc`. Clone the fixed batch in
-[update](../crates/extras/src/document/control.rs) and use
+[update](../../crates/extras/src/document/control.rs) and use
 `read_paint` only for the bound path. Replace document and marks in one
 description. Never write a signal from update.
 
@@ -87,7 +88,7 @@ repeated gallery changes before claiming a speedup.
 
 ### Grid contrast
 
-[ZoomView](../crates/widgets/src/layout/zoom_view.rs) already maps grid
+[ZoomView](../../crates/widgets/src/layout/zoom_view.rs) already maps grid
 spacing and draws one physical pixel using `ColorRole::Outline`. Prefer
 `grid_opacity(Opacity)` over another global theme role. Default to opaque,
 scale the resolved color's alpha and skip a zero-opacity grid. Keep spacing,
@@ -99,9 +100,9 @@ if changing hue becomes a separate requirement.
 
 ### Mounted rows
 
-[VirtualList](../crates/widgets/src/collections/virtual_list.rs) already exposes
+[VirtualList](../../crates/widgets/src/collections/virtual_list.rs) already exposes
 `mounted` in inspection. Tests can use `Runtime::children`. A reactive label
-in [the gallery](../apps/gallery/src/pages/data.rs) currently needs
+in [the gallery](../../apps/gallery/src/pages/data.rs) currently needs
 `CountedRow`, `MountCount` and `MountReport`. Recommend
 `ListController::mounted_count() -> ReadSignal<Option<usize>>` for this use.
 A new field on the public `ListScroll` would break existing literals and
@@ -119,8 +120,8 @@ resize and focus release at unchanged offset. Remove the gallery observers.
 
 ### Icon names
 
-[Appearance](../apps/gallery/src/pages/tools/appearance.rs) reads the runtime's
-codepoints file directly. [FontManager](../crates/runtime/src/runtime/fonts.rs)
+[Appearance](../../apps/gallery/src/pages/tools/appearance.rs) reads the runtime's
+codepoints file directly. [FontManager](../../crates/runtime/src/runtime/fonts.rs)
 searches it again by name. I2 in the font plan moves the full catalog out of
 the runtime. Avoid a new permanent `FontManager` API for that asset. Provide
 a borrowed names iterator from each optional pack alongside its lookup,
@@ -133,10 +134,10 @@ operation without the optional pack.
 
 ### Read-only numeric peers
 
-Replace the [matrix's mirror parameter](../apps/gallery/src/pages/matrix.rs)
+Replace the [matrix's mirror parameter](../../apps/gallery/src/pages/matrix.rs)
 with the existing parameter and a local restriction. Follow the choice
 controls' `editable(impl Into<Permission>)` and `read_only()` convention in
-[numeric_controls.rs](../crates/widgets/src/controls/numeric_controls.rs)
+[numeric_controls.rs](../../crates/widgets/src/controls/numeric_controls.rs)
 and forward it through the extras `drag_widget!` wrappers. Combine repeated
 permissions and replace them on redescription. Keep availability, faults,
 authority and enablement checks. A reachable, enabled control is editable
@@ -152,10 +153,10 @@ real-time delivery path.
 
 ### File browser
 
-[FileBrowser::parts](../crates/widgets/src/files/browser/view.rs)
+[FileBrowser::parts](../../crates/widgets/src/files/browser/view.rs)
 places `bar/filter` above both panes. The optional folder filter belongs to
 the left tree. First expose `FileBrowser::sizing(SplitSizing)` and forward
-it to [SplitPane](../crates/widgets/src/layout/split.rs). Keep equal shares
+it to [SplitPane](../../crates/widgets/src/layout/split.rs). Keep equal shares
 by default. Use `SplitSizing::first` for a logical width or `ratio` for a
 proportion. Rebuild parts on sizing changes even without a folder filter.
 The current reconciliation returns early in that case. An unchanged rule
@@ -173,11 +174,11 @@ independent queries and permission changes.
 
 ### Range validation
 
-[RangeSlider::commit](../crates/extras/src/range_slider.rs) writes
+[RangeSlider::commit](../../crates/extras/src/range_slider.rs) writes
 both endpoints into one signal only when changed. An after-write callback
 alone leaves Studio restoring refused values. Trial a separate
 `RangeSlider::controlled(ui, value, name, on_change)` using the
-[controlled contract](../docs/contracts/data-ownership.md#controlled-controls).
+[controlled contract](../../docs/contracts/data-ownership.md#controlled-controls).
 Keep `new` and its revision checks for local state. Share geometry, formatting,
 gap validation and key handling. Keep only the transient drag preview local.
 End capture and hide the tooltip before proposing one changed pair on release
@@ -218,9 +219,9 @@ To reproduce the temporary probe, follow these steps.
   Unpinned trials varied substantially. Repeat on the same core when comparing
   candidates and include the actual gallery workload before deciding to ship.
 
-[Samples::new](../crates/cpu/src/gradients.rs) reuses the eight
+[Samples::new](../../crates/cpu/src/gradients.rs) reuses the eight
 dither phases along a constant axis. Diagonal ramps call
-[Gradient::sample](../crates/scene/src/gradient.rs) per pixel.
+[Gradient::sample](../../crates/scene/src/gradient.rs) per pixel.
 The shape loop also evaluates the border and blends every interior pixel.
 These runs isolate orientation cost but do not attribute it to a particular
 instruction.
@@ -243,17 +244,17 @@ instruction.
 Require pixel comparisons against the original CPU path for translated,
 clipped, resized and layered scenes, fractional scales, hard stops, repeat,
 reflect and alpha edges. Run the CPU oracle and native CPU/GPU parity under
-the [rendering contract](../docs/rendering-platform.md#gradient-paints).
+the [rendering contract](../../docs/rendering-platform.md#gradient-paints).
 Stop if output changes, costs move to other common cases or the gain disappears
 on real panels. No cache or approximate lookup table is justified yet.
 
 ## 5. Remaining editor responsibilities
 
-The [earlier evaluation](archive/studio-editor-evaluation.md) predates the
-[direct manipulation results](archive/editor-primitives.md) and
-[settings trials](archive/settings-panel.md). Split follow-up by behavior.
+The [earlier evaluation](studio-editor-evaluation.md) predates the
+[direct manipulation results](editor-primitives.md) and
+[settings trials](settings-panel.md). Split follow-up by behavior.
 
-- **Curves.** Keep the [tone curve](../examples/tone-curve/README.md) as the
+- **Curves.** Keep the [tone curve](../../examples/tone-curve/README.md) as the
   reference for grabbing off-center, snapping in display pixels and cancellation.
   Reuse `DragTracker`, `SnapGuides` and `DragTooltip`. An easing example would
   be useful if it exposes duplicated handle picking or coordinate conversion.
@@ -279,7 +280,7 @@ The [earlier evaluation](archive/studio-editor-evaluation.md) predates the
 ## Delivery checks
 
 For each accepted API change, update its contract, rustdoc, public example,
-gallery caller and changelog together. Follow the [verification gates](../docs/verification.md#workspace-gate)
+gallery caller and changelog together. Follow the [verification gates](../../docs/verification.md#workspace-gate)
 including API listings, affected feature combinations and independent review
 of authority, scheduling or rendering changes. Keep the CPU probe independent
 of native evidence. No Studio checkout is required to build or test the library.

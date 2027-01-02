@@ -47,7 +47,7 @@ The questions guide the review. They do not assume a defect.
 | 11. Native host | `ui` — `platform` and all submodules | Trace input, IME, clipboard, focus loss, window closure, scheduling, presentation and recovery. Keep native software rendering opt-in. | done |
 | 12. Browser host | `web` — app, session, DOM, events, keyboard, IME, clipboard, wake, frame, renderer and errors | Trace listener cleanup, hidden pages, idle wakes, retries, resize and WebGPU fallback to Canvas 2D. Check browser sessions. | done |
 
-Preserve the decisions in [the engine review](../engine-review.md#simplified-in-03203).
+Preserve the decisions in [the engine review](engine-review.md#simplified-in-03203).
 In particular, CPU validation precedes vector cache changes (S9), and sharing
 the small IME check across hosts did not justify adding public API (S6).
 
