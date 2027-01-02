@@ -1,5 +1,5 @@
 //! Going to a folder or a file by typing its path in a file browser.
-use crate::support::{self, press, settle, widget};
+use crate::support::{self, press, press_primary, settle, widget};
 use pert_ui::*;
 use std::{
     cell::RefCell,
@@ -78,11 +78,7 @@ impl Stage {
     }
     /// Opens the field with its key.
     fn open(&mut self) {
-        let held = KeyCode::primary();
-        self.ui.key_input(held, KeyAction::Press).unwrap();
-        press(&mut self.ui, KeyCode::KeyL);
-        self.ui.key_input(held, KeyAction::Release).unwrap();
-        settle(&mut self.ui);
+        press_primary(&mut self.ui, KeyCode::KeyL);
     }
     /// Opens the field and types `text` over what it holds.
     fn types(&mut self, text: &str) {

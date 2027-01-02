@@ -1491,15 +1491,11 @@ impl Component for Tree {
             if keyboard.chord_modifiers(event) != crate::Modifiers::default() {
                 return Ok(InputOutcome::Ignored);
             }
-            let crossed = self.state.as_user(|_| self.cross(right))?;
-            if crossed {
-                self.list.end_find();
+            if !self.state.as_user(|_| self.cross(right))? {
+                return Ok(InputOutcome::Ignored);
             }
-            return Ok(if crossed {
-                InputOutcome::Handled
-            } else {
-                InputOutcome::Ignored
-            });
+            self.list.end_find();
+            return Ok(InputOutcome::Handled);
         }
         self.list.keyboard_event(cx, event, keyboard)
     }

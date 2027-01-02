@@ -228,7 +228,12 @@ impl TreeItems for Folders {
         let Some(path) = paths.path(key) else {
             return false;
         };
-        !matches!(self.listings.0.get(path), Some(Listing::Loaded { folders, .. }) if !folders.iter().any(|folder| self.shows(folder)))
+        match self.listings.0.get(path) {
+            Some(Listing::Loaded { folders, .. }) => {
+                folders.iter().any(|folder| self.shows(folder))
+            }
+            Some(Listing::Failed(_)) | None => true,
+        }
     }
     fn text(&self, key: &str) -> Option<String> {
         // Placeholder rows are not folders and match nothing.
@@ -1105,8 +1110,7 @@ impl FileBrowserController {
         let present = self.present_keys(&directory, &listing)?;
         let mut map = (*self.0.listings.get()?.0).clone();
         map.insert(directory.clone(), listing);
-        let listings = Listings(Rc::new(map));
-        self.0.listings.set(listings)?;
+        self.0.listings.set(Listings(Rc::new(map)))?;
         if let Some(present) = present {
             self.prune_selection(&present)?;
         }

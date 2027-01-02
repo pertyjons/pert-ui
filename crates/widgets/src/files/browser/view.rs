@@ -245,25 +245,7 @@ impl FileBrowser {
             .selection(controller.selection())
             .find_by_typing(true)
             .on_activate(move |cx, key| activate.activate(cx, key));
-        let path = Element::new("path", PathBar::new(controller));
-        let mut bar = vec![match &self.actions {
-            None => path,
-            Some(offered) => {
-                let actions = Actions::new(controller, offered.clone());
-                let going = controller.clone();
-                let picker = QuickPick::new(controller.path_picker(), path, move |_, item| {
-                    going.go_to_path(item)
-                })
-                .nonmodal()
-                .text_entry()
-                .placeholder(controller.text(StringRole::FileBrowserTypePath))
-                .list_name(controller.text(StringRole::FileBrowserFolders))
-                .default_name(StringRole::FileBrowserTypePath);
-                let picker = Element::new("path-picker", picker).with_grow(1);
-                let row = Row::new([picker, Element::new("actions", actions)]);
-                Element::new("path-row", row).structural()
-            }
-        }];
+        let mut bar = vec![self.path()];
         let filter = Element::new(
             "filter",
             SearchField::new(controller.filter())
@@ -293,6 +275,26 @@ impl FileBrowser {
             .top(Element::new("bar", Column::new(bar)))
             .center(Element::new("panes", panes));
         Ok(Element::new("layout", layout))
+    }
+    /// The path, in a row with the actions where the browser offers them.
+    fn path(&self) -> Element {
+        let controller = &self.controller;
+        let path = Element::new("path", PathBar::new(controller));
+        let Some(offered) = &self.actions else {
+            return path;
+        };
+        let going = controller.clone();
+        let picker = QuickPick::new(controller.path_picker(), path, move |_, item| {
+            going.go_to_path(item)
+        })
+        .nonmodal()
+        .text_entry()
+        .placeholder(controller.text(StringRole::FileBrowserTypePath))
+        .list_name(controller.text(StringRole::FileBrowserFolders))
+        .default_name(StringRole::FileBrowserTypePath);
+        let picker = Element::new("path-picker", picker).with_grow(1);
+        let actions = Element::new("actions", Actions::new(controller, offered.clone()));
+        Element::new("path-row", Row::new([picker, actions])).structural()
     }
     /// The folder tree, inside its filter where the browser offers one.
     fn folders(&self) -> Result<Element, crate::GeometryError> {

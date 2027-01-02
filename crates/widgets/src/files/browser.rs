@@ -448,6 +448,10 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
     for entry in std::fs::read_dir(directory).map_err(failed)? {
         let entry = entry.map_err(failed)?;
         let path = entry.path();
+        // `DirEntry::metadata` does not follow a link. A failure leaves the
+        // entry without size and time rather than unlisted.
+        let metadata = entry.metadata().ok();
+        let hidden = is_hidden(&entry.file_name(), metadata.as_ref());
         let kind = match entry.file_type() {
             Ok(kind)
                 if kind.is_symlink() || (kind.is_dir() && is_directory_junction(&entry, &path)) =>
@@ -459,15 +463,10 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             Ok(_) => EntryKind::Other,
             Err(error) => {
                 let error = ListingError::from(error).with_path(&path);
-                let hidden = is_hidden(&entry.file_name(), entry.metadata().ok().as_ref());
                 entries.push(DirectoryEntry::unreadable(path, error).with_hidden(hidden));
                 continue;
             }
         };
-        // `DirEntry::metadata` does not follow a link. A failure leaves the
-        // entry without size and time rather than unlisted.
-        let metadata = entry.metadata().ok();
-        let hidden = is_hidden(&entry.file_name(), metadata.as_ref());
         let mut listed = DirectoryEntry::new(path, kind).with_hidden(hidden);
         if let Some(metadata) = metadata {
             if kind != EntryKind::Directory {
@@ -484,7 +483,7 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
 
 /// Whether the platform keeps an entry with this name and metadata out of
 /// ordinary listings.
-fn is_hidden(name: &std::ffi::OsStr, metadata: Option<&std::fs::Metadata>) -> bool {
+fn is_hidden(name: &OsStr, metadata: Option<&std::fs::Metadata>) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

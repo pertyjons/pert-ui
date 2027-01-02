@@ -361,6 +361,36 @@ pub fn press(ui: &mut Runtime, code: KeyCode) {
     settle(ui);
 }
 
+/// [`press`] with the platform's primary modifier held.
+///
+/// # Panics
+/// As [`press`] does, or when the runtime rejects the modifier's events.
+#[track_caller]
+pub fn press_primary(ui: &mut Runtime, code: KeyCode) {
+    let modifier = |ui: &mut Runtime, action| {
+        if let Err(error) = ui.key_input(KeyCode::primary(), action) {
+            panic!("the primary modifier, {action:?}: {error}");
+        }
+    };
+    modifier(ui, KeyAction::Press);
+    press(ui, code);
+    modifier(ui, KeyAction::Release);
+    settle(ui);
+}
+
+/// Presses the platform's key for listing a file browser's folder again.
+///
+/// # Panics
+/// As [`press_primary`] does.
+#[track_caller]
+pub fn press_refresh(ui: &mut Runtime) {
+    if cfg!(target_os = "macos") {
+        press_primary(ui, KeyCode::KeyR);
+    } else {
+        press(ui, KeyCode::F5);
+    }
+}
+
 /// A third-party face for exercising relative controls through the facade.
 #[derive(PartialEq)]
 pub struct Fill;

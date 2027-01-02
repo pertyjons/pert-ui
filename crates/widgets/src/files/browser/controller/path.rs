@@ -315,8 +315,14 @@ impl FileBrowserController {
         else {
             return Ok(());
         };
-        let entries = match listing {
-            Listing::Loaded { entries, .. } => entries,
+        let outcome = match listing {
+            Listing::Loaded { entries, .. } => match wait.file {
+                Some(file) => self.enter_at(&file, folder, &entries)?,
+                None => {
+                    self.enter(folder)?;
+                    Ok(())
+                }
+            },
             Listing::Failed(error) => {
                 // The path of a file: it is found in the folder that holds it.
                 if error.kind() == ListingErrorKind::NotADirectory
@@ -336,31 +342,37 @@ impl FileBrowserController {
                     }));
                     return Ok(());
                 }
-                return self.gone(Err(error.message().to_owned()));
+                Err(error.message().to_owned())
             }
         };
-        if let Some(file) = wait.file {
-            let named = file.file_name().map(|name| named(&entries, name));
-            let Some(&[entry]) = named.as_deref() else {
-                return self.gone(Err(self.message(StringRole::FileBrowserPathMissing)?));
-            };
-            if let Some(error) = entry.error() {
-                return self.gone(Err(error.message().to_owned()));
-            }
-            let predicate = self.0.parts.predicate.borrow().clone();
-            if predicate.is_some_and(|passes| !passes(entry)) {
-                return self.gone(Err(self.message(StringRole::FileBrowserPathLeftOut)?));
-            }
-            self.enter(folder)?;
-            self.0.filter.set(String::new())?;
-            if entry.is_hidden() {
-                self.set_show_hidden(true)?;
-            }
-            self.select_entry(entry.path())?;
-        } else {
-            self.enter(folder)?;
+        self.gone(outcome)
+    }
+    /// Makes `file` active in `folder`, which holds `entries`. The inner error
+    /// says why the file cannot be gone to; the browser then stays.
+    fn enter_at(
+        &self,
+        file: &Path,
+        folder: &Path,
+        entries: &[DirectoryEntry],
+    ) -> Result<Result<(), String>, RuntimeError> {
+        let named = file.file_name().map(|name| named(entries, name));
+        let Some(&[entry]) = named.as_deref() else {
+            return Ok(Err(self.message(StringRole::FileBrowserPathMissing)?));
+        };
+        if let Some(error) = entry.error() {
+            return Ok(Err(error.message().to_owned()));
         }
-        self.gone(Ok(()))
+        let predicate = self.0.parts.predicate.borrow().clone();
+        if predicate.is_some_and(|passes| !passes(entry)) {
+            return Ok(Err(self.message(StringRole::FileBrowserPathLeftOut)?));
+        }
+        self.enter(folder)?;
+        self.0.filter.set(String::new())?;
+        if entry.is_hidden() {
+            self.set_show_hidden(true)?;
+        }
+        self.select_entry(entry.path())?;
+        Ok(Ok(()))
     }
 }
 

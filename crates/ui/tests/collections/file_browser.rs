@@ -11,7 +11,7 @@ use std::{
     rc::Rc,
     time::Duration,
 };
-use support::{press, settle, widget};
+use support::{press, press_refresh, settle, widget};
 
 struct Stage {
     ui: Runtime,
@@ -2246,18 +2246,6 @@ fn browser_filters_follow_their_panes_and_edit_separate_queries() -> TestResult 
     Ok(())
 }
 
-/// The platform's key for listing the current folder again.
-fn press_refresh(ui: &mut Runtime) -> TestResult {
-    if cfg!(target_os = "macos") {
-        ui.key_input(KeyCode::primary(), KeyAction::Press)?;
-        press(ui, KeyCode::KeyR);
-        ui.key_input(KeyCode::primary(), KeyAction::Release)?;
-    } else {
-        press(ui, KeyCode::F5);
-    }
-    Ok(())
-}
-
 #[test]
 fn a_browser_with_actions_refreshes_by_button_and_key_and_keeps_the_selection() -> TestResult {
     let mut ui = crate::support::noto_runtime();
@@ -2302,7 +2290,7 @@ fn a_browser_with_actions_refreshes_by_button_and_key_and_keeps_the_selection() 
     for part in ["filter", "entries"] {
         let part = widget(&ui, &root, part);
         ui.focus(&part)?;
-        press_refresh(&mut ui)?;
+        press_refresh(&mut ui);
         assert_eq!(requests.borrow().len(), 1);
         answer(&mut ui)?;
     }
@@ -2319,7 +2307,7 @@ fn a_browser_with_actions_refreshes_by_button_and_key_and_keeps_the_selection() 
     offered.set(false)?;
     settle(&mut ui);
     assert!(!shows(&ui));
-    press_refresh(&mut ui)?;
+    press_refresh(&mut ui);
     assert!(requests.borrow().is_empty());
     offered.set(true)?;
     settle(&mut ui);
@@ -2328,7 +2316,7 @@ fn a_browser_with_actions_refreshes_by_button_and_key_and_keeps_the_selection() 
     ui.reconcile_children(&root, vec![without])?;
     settle(&mut ui);
     assert!(!shows(&ui));
-    press_refresh(&mut ui)?;
+    press_refresh(&mut ui);
     assert!(requests.borrow().is_empty());
     Ok(())
 }
@@ -2348,10 +2336,10 @@ fn the_refresh_key_is_the_applications_in_a_browser_without_actions() -> TestRes
         )?;
         let ran = ui.signal(0);
         let runs = ran.clone();
-        let chord = if cfg!(target_os = "macos") {
-            KeyChord::primary('r')
+        let (chord, physical) = if cfg!(target_os = "macos") {
+            (KeyChord::primary('r'), KeyCode::KeyR)
         } else {
-            KeyChord::named(KeyCode::F5)
+            (KeyChord::named(KeyCode::F5), KeyCode::F5)
         };
         ui.register_command(
             "Run",
@@ -2369,11 +2357,6 @@ fn the_refresh_key_is_the_applications_in_a_browser_without_actions() -> TestRes
         settle(&mut ui);
         let entries = widget(&ui, &root, "entries");
         ui.focus(&entries)?;
-        let physical = if cfg!(target_os = "macos") {
-            KeyCode::KeyR
-        } else {
-            KeyCode::F5
-        };
         Driver::new(&mut ui).chord(chord, physical)?;
         let expected = if actions { (0, 2) } else { (1, 1) };
         assert_eq!((ran.get()?, *requests.borrow()), expected);

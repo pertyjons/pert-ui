@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
-use support::{press, settle, widget};
+use support::{press, press_primary, press_refresh, settle, widget};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -1747,7 +1747,7 @@ fn the_search_stops_when_the_user_goes_elsewhere() {
 fn the_search_stops_when_the_user_lists_the_folder_again() -> TestResult {
     let mut stage = stage_with(&remembering("/r/a/b"));
     stage.open(folder_in("project"));
-    refresh(&mut stage.ui)?;
+    press_refresh(&mut stage.ui);
     for _ in 0..2 {
         stage.fail("/r/a/b", ListingErrorKind::NotFound);
         assert_eq!(stage.current(), PathBuf::from("/r/a/b"));
@@ -3021,18 +3021,6 @@ fn a_dialog_opens_with_its_folder_in_view_in_the_tree() {
     );
 }
 
-/// The platform's key for listing the folder again.
-fn refresh(ui: &mut Runtime) -> TestResult {
-    if cfg!(target_os = "macos") {
-        ui.key_input(KeyCode::primary(), KeyAction::Press)?;
-        press(ui, KeyCode::KeyR);
-        ui.key_input(KeyCode::primary(), KeyAction::Release)?;
-    } else {
-        press(ui, KeyCode::F5);
-    }
-    Ok(())
-}
-
 #[test]
 fn the_refresh_key_lists_the_folder_again_from_every_part() -> TestResult {
     let waiting = |stage: &Stage| {
@@ -3046,7 +3034,7 @@ fn the_refresh_key_lists_the_folder_again_from_every_part() -> TestResult {
     let entries = widget(&stage.ui, &stage.root, "entries");
     for part in [stage.part("name"), stage.part("cancel"), entries] {
         stage.ui.focus(&part)?;
-        refresh(&mut stage.ui)?;
+        press_refresh(&mut stage.ui);
         assert_eq!(waiting(&stage), 1);
         let mut entries = listing();
         entries.push(file("/r/new.txt"));
@@ -3057,7 +3045,7 @@ fn the_refresh_key_lists_the_folder_again_from_every_part() -> TestResult {
     stage.confirm();
     let cancel = stage.part("cancel");
     stage.ui.focus(&cancel)?;
-    refresh(&mut stage.ui)?;
+    press_refresh(&mut stage.ui);
     assert_eq!(waiting(&stage), 0);
     assert_eq!(stage.status(), FileDialogStatus::Open);
     Ok(())
@@ -3068,22 +3056,14 @@ fn hidden(entry: DirectoryEntry) -> DirectoryEntry {
 }
 /// Presses the platform's key for showing or leaving out hidden files.
 fn press_hidden(ui: &mut Runtime) -> TestResult {
-    let (held, code) = if cfg!(target_os = "macos") {
-        (
-            vec![KeyCode::primary(), KeyCode::ShiftLeft],
-            KeyCode::Period,
-        )
+    if cfg!(target_os = "macos") {
+        ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+        press_primary(ui, KeyCode::Period);
+        ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+        settle(ui);
     } else {
-        (vec![KeyCode::primary()], KeyCode::KeyH)
-    };
-    for key in &held {
-        ui.key_input(*key, KeyAction::Press)?;
+        press_primary(ui, KeyCode::KeyH);
     }
-    press(ui, code);
-    for key in &held {
-        ui.key_input(*key, KeyAction::Release)?;
-    }
-    settle(ui);
     Ok(())
 }
 impl Stage {
@@ -3278,17 +3258,14 @@ fn a_new_hidden_folder_is_shown() {
 
 /// Presses the platform's key for typing a path, and types `path`.
 fn type_path(stage: &mut Stage, path: &str) {
-    stage
-        .ui
-        .key_input(KeyCode::primary(), KeyAction::Press)
-        .unwrap();
-    press(&mut stage.ui, KeyCode::KeyL);
-    stage
-        .ui
-        .key_input(KeyCode::primary(), KeyAction::Release)
-        .unwrap();
-    settle(&mut stage.ui);
+    press_primary(&mut stage.ui, KeyCode::KeyL);
     stage.ui.text_input(path).unwrap();
+    settle(&mut stage.ui);
+}
+/// Types `path` and goes to it, which waits for the host's answer.
+fn go_to(stage: &mut Stage, path: &str) {
+    type_path(stage, path);
+    press(&mut stage.ui, KeyCode::Enter);
     settle(&mut stage.ui);
 }
 
@@ -3304,9 +3281,7 @@ fn a_typed_path_moves_the_dialog_and_escape_leaves_it_open() -> TestResult {
     settle(&mut stage.ui);
     assert!(stage.outcome().is_none());
     // A file fills the name in; accepting it is a step of its own.
-    type_path(&mut stage, "/x/c.txt");
-    press(&mut stage.ui, KeyCode::Enter);
-    settle(&mut stage.ui);
+    go_to(&mut stage, "/x/c.txt");
     assert!(stage.outcome().is_none());
     stage.fail("/x/c.txt", ListingErrorKind::NotADirectory);
     stage.answer("/x", vec![file("/x/c.txt")]);
@@ -3320,19 +3295,14 @@ fn a_typed_path_moves_the_dialog_and_escape_leaves_it_open() -> TestResult {
 #[test]
 fn a_late_answer_to_a_typed_path_leaves_a_closed_dialog_alone() -> TestResult {
     let mut stage = stage();
-    for kind in [None, Some(ListingErrorKind::NotFound)] {
+    let missing = ListingError::new(ListingErrorKind::NotFound, "late");
+    for listing in [Ok(Vec::new()), Err(missing)] {
         stage.open(request(FileDialogMode::OpenFile));
         stage.answer("/r", dotted());
-        type_path(&mut stage, "/x");
-        press(&mut stage.ui, KeyCode::Enter);
-        settle(&mut stage.ui);
+        go_to(&mut stage, "/x");
         let late = stage.take_request(Path::new("/x"));
         stage.dialog.cancel()?;
         let _ = stage.end();
-        let listing = match kind {
-            None => Ok(Vec::new()),
-            Some(kind) => Err(ListingError::new(kind, "late")),
-        };
         stage.dialog.deliver(late.respond(listing))?;
         settle(&mut stage.ui);
         assert_eq!(stage.current(), PathBuf::from("/r"));
@@ -3348,18 +3318,12 @@ fn a_question_gives_the_typed_path_up_and_a_folder_being_named_does_not() -> Tes
     });
     stage.open(request(FileDialogMode::SaveFile));
     stage.answer("/r", dotted());
-    let goes = |stage: &mut Stage, path: &str| {
-        type_path(stage, path);
-        press(&mut stage.ui, KeyCode::Enter);
-        settle(&mut stage.ui);
-    };
     // Back from the question, the answer is too late.
     stage.type_name("b.txt");
-    goes(&mut stage, "/x");
+    go_to(&mut stage, "/x");
     assert!(!stage.confirm(), "it asks before replacing");
     let back = stage.part("cancel");
-    pert_ui::testing::Driver::new(&mut stage.ui).click(&back)?;
-    settle(&mut stage.ui);
+    stage.click(&back);
     let late = stage.take_request(Path::new("/x"));
     assert_eq!(
         stage.dialog.deliver(late.respond(Ok(Vec::new())))?,
@@ -3368,15 +3332,14 @@ fn a_question_gives_the_typed_path_up_and_a_folder_being_named_does_not() -> Tes
     assert_eq!(stage.current(), PathBuf::from("/r"));
     // Starting to name a folder gives a path up too, but one typed after that
     // leaves the folder, and with it the name.
-    goes(&mut stage, "/x");
+    go_to(&mut stage, "/x");
     let button = stage.part("new-folder");
-    pert_ui::testing::Driver::new(&mut stage.ui).click(&button)?;
-    settle(&mut stage.ui);
+    stage.click(&button);
     assert_eq!(
         stage.fail("/x", ListingErrorKind::NotFound),
         ListingDelivery::Stale
     );
-    goes(&mut stage, "/x");
+    go_to(&mut stage, "/x");
     stage.answer("/x", Vec::new());
     settle(&mut stage.ui);
     assert_eq!(stage.current(), PathBuf::from("/x"));
