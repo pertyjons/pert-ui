@@ -104,7 +104,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
 
 - [ ] **NATIVE-07** 2027-01-01 `crates/widgets/src/files/`, `docs/verification.md` —
   Verification and review: hidden files, typed paths and the browser's keys have
-  headless tests on Linux only. On Windows check that `list_directory` marks an entry
+  headless tests and a hand check on Linux (2027-01-02) only. On Windows check that `list_directory` marks an entry
   with the hidden attribute, and type a drive (`D:`, `D:\`), a network path
   (`\\server\share`) and a path with `/`. On macOS check the hidden flag (`chflags
   hidden`) and Cmd+L, Cmd+R and Cmd+Shift+. in the text editor example. Record the

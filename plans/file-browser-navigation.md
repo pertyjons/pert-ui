@@ -142,7 +142,8 @@ before merging.
    the quick pick's list; if neither fits without a focus of its own, stop and
    revise this section before writing a third list.
 5. **Gallery, guide and review.** Done, apart from the full gates, which run before
-   the branch is pushed, and a hand check in the text editor example on Linux. The
+   the push. The maintainer checked the text editor example by hand on Linux on
+   2027-01-02. The
    gallery's Files page has hidden entries and typed paths. Two independent reviews
    were repaired. Windows and macOS are NATIVE-07 in [TODO.md](../TODO.md).
 

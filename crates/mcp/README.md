@@ -6,9 +6,13 @@ components by role or name, reads their values, captures images, reads the
 interface's own validation, clicks, drags and types. The application can add
 tools of its own, such as one that opens a project.
 
-The crate is optional: an application without it has no MCP code. It is not
-published, and its API can still change. The [plan](../../plans/pert-ui-mcp.md)
-describes what comes next.
+The crate is optional: an application without it has no MCP code. It has the same
+version as `pert-ui` and follows its
+[compatibility policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/api-policies.md#public-compatibility-policy),
+so its API can change in a new minor version before 1.0.
+
+It has been used with native windows on Linux only. Its tests, which need no
+window, also run on Windows and macOS.
 
 - [Try it with the gallery](#try-it-with-the-gallery)
 - [How it works](#how-it-works)
@@ -21,7 +25,8 @@ describes what comes next.
 
 ## Try it with the gallery
 
-Build the component gallery with its `mcp` feature:
+Build the component gallery with its `mcp` feature, in a checkout of the
+[repository](https://github.com/pertyjons/pert-ui):
 
 ```sh
 cargo build --release -p pert-ui-gallery --features mcp
@@ -185,16 +190,16 @@ A meter or another live reading can stand still while it is out of view, so
 
 ```toml
 [dependencies]
-pert-ui = { path = "../pert-ui/crates/ui" }
-pert-ui-mcp = { path = "../pert-ui/crates/mcp" }
+pert-ui = "0.4"
+pert-ui-mcp = "0.4"
 # For tools of your own.
 serde_json = "1"
 # Only for the fonts of the example without a window.
-pert-ui-noto = { path = "../pert-ui/crates/noto" }
+pert-ui-noto = "0.4"
 ```
 
-Take `pert-ui` from the same checkout. The one on crates.io is another package to
-Cargo, and its `Runtime` does not fit.
+Take both from the same place. To Cargo, a `pert-ui` from Git or a checkout is
+another package than the one on crates.io, and its `Runtime` does not fit.
 
 ### In a window
 
@@ -279,7 +284,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The gallery does both in [`mcp.rs`](../../apps/gallery/src/mcp.rs).
+The gallery does both in [`mcp.rs`](https://github.com/pertyjons/pert-ui/blob/main/apps/gallery/src/mcp.rs).
 
 ### Only in some builds
 
@@ -291,7 +296,7 @@ optional, behind a feature of your own:
 mcp = ["dep:pert-ui-mcp"]
 
 [dependencies]
-pert-ui-mcp = { path = "../pert-ui/crates/mcp", optional = true }
+pert-ui-mcp = { version = "0.4", optional = true }
 ```
 
 Then move `offer_tools` and what it imports to a module, here `src/mcp.rs`, as
@@ -486,9 +491,5 @@ The crate opens no port. An application that wants to serve the same tools over
 HTTP or another transport implements that itself with `ToolClient` and
 `ToolSession`, and decides who may connect. With `default-features = false` the
 crate leaves out the MCP SDK and Tokio.
-[`tests/tool_layer.rs`](tests/tool_layer.rs) uses the tools that way, and the crate
-documentation lists the duties of such a transport:
-
-```sh
-cargo doc -p pert-ui-mcp --open
-```
+[`tests/tool_layer.rs`](https://github.com/pertyjons/pert-ui/blob/main/crates/mcp/tests/tool_layer.rs) uses the tools that way, and the crate
+[documentation](https://docs.rs/pert-ui-mcp) lists the duties of such a transport.

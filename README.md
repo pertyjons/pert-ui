@@ -74,7 +74,9 @@ fn main() -> Result<(), AppError> {
 
 The [manual](docs/manual.md) shows where to go next. For dials, faders, plots
 and large documents, add [pert-ui-extras](crates/extras/) in the same way. To
-run an application in the browser, follow the [web guide](docs/web-guide.md).
+let an AI client look at the application and operate it, add
+[pert-ui-mcp](crates/mcp/). To run an application in the browser, follow the
+[web guide](docs/web-guide.md).
 
 ## Gallery and examples
 

@@ -24,6 +24,8 @@ Add the facade to your application's `Cargo.toml` and use Rust 1.101.0 or later:
 pert-ui = "0.4"
 # Optional for pert_ui_extras::{Knob, Fader}
 # pert-ui-extras = "0.4"
+# Optional: lets an AI client operate the application over MCP
+# pert-ui-mcp = "0.4"
 ```
 
 To follow unreleased changes, use `git = "https://github.com/pertyjons/pert-ui"`

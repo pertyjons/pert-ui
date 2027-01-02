@@ -6,8 +6,11 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
-## Unreleased
+## 0.4.10 (2027-01-02): The MCP adapter as a package
 
+- New package on crates.io, `pert-ui-mcp`: an AI client can look at a running
+  application and operate it. Add it beside `pert-ui` at the same version. See its
+  [README](crates/mcp/README.md).
 - `VectorGeometry::content_key` now hashes `VectorStyle` (`FillRule` or `StrokeStyle`)
   alongside the path elements, reducing cache-bucket collisions when one path is both
   filled and stroked.

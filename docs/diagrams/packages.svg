@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="1230" viewBox="0 0 960 1230" role="img" aria-labelledby="title desc">
   <title id="title">pert-ui packages and their dependencies</title>
-  <desc id="desc">Applications may add pert-ui-extras and the unpublished pert-ui-mcp adapter, which both depend on the public facade, the optional OS font discovery adapter (pert-ui-system-fonts), which depends on pert-ui-runtime, and the optional standalone pert-ui-noto asset crate. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.</desc>
+  <desc id="desc">Applications may add pert-ui-extras and the pert-ui-mcp adapter, which both depend on the public facade, the optional OS font discovery adapter (pert-ui-system-fonts), which depends on pert-ui-runtime, and the optional standalone pert-ui-noto asset crate. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.</desc>
   <style>
     .bg { fill: #f8fafc; }
     .text { fill: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -95,7 +95,7 @@
   <path class="edge optional" d="M235 176 V203" marker-end="url(#arrow)"/>
   <rect class="app" x="145" y="205" width="180" height="52" rx="8"/>
   <text class="text name mono" x="159" y="226">pert-ui-mcp</text>
-  <text class="text muted body" x="159" y="244">Unpublished MCP adapter</text>
+  <text class="text muted body" x="159" y="244">Optional MCP adapter</text>
   <path class="edge" d="M235 257 V284" marker-end="url(#arrow)"/>
 
   <path class="edge optional" d="M390 176 V203" marker-end="url(#arrow)"/>

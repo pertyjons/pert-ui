@@ -1,0 +1,407 @@
+pub mod pert_ui_mcp
+#[non_exhaustive] pub enum pert_ui_mcp::HostKind
+pub pert_ui_mcp::HostKind::Headless
+pub pert_ui_mcp::HostKind::Native
+impl core::clone::Clone for pert_ui_mcp::HostKind
+pub fn pert_ui_mcp::HostKind::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_mcp::HostKind
+impl core::cmp::PartialEq for pert_ui_mcp::HostKind
+pub fn pert_ui_mcp::HostKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_mcp::HostKind
+pub fn pert_ui_mcp::HostKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_mcp::HostKind
+impl core::marker::StructuralPartialEq for pert_ui_mcp::HostKind
+impl core::marker::Forget for pert_ui_mcp::HostKind
+impl core::marker::Freeze for pert_ui_mcp::HostKind
+impl core::marker::Send for pert_ui_mcp::HostKind
+impl core::marker::Sync for pert_ui_mcp::HostKind
+impl core::marker::Unpin for pert_ui_mcp::HostKind
+impl core::marker::UnsafeUnpin for pert_ui_mcp::HostKind
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::HostKind
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::HostKind
+#[non_exhaustive] pub enum pert_ui_mcp::InputRefusal
+pub pert_ui_mcp::InputRefusal::BeingEdited
+pub pert_ui_mcp::InputRefusal::BeingEdited::id: u64
+pub pert_ui_mcp::InputRefusal::Blocked
+pub pert_ui_mcp::InputRefusal::Blocked::by: u64
+pub pert_ui_mcp::InputRefusal::Covered
+pub pert_ui_mcp::InputRefusal::Covered::by: u64
+pub pert_ui_mcp::InputRefusal::Disabled
+pub pert_ui_mcp::InputRefusal::Disabled::id: u64
+pub pert_ui_mcp::InputRefusal::Expired
+pub pert_ui_mcp::InputRefusal::Gone
+pub pert_ui_mcp::InputRefusal::Hidden
+pub pert_ui_mcp::InputRefusal::Hidden::id: u64
+pub pert_ui_mcp::InputRefusal::InputHeld
+pub pert_ui_mcp::InputRefusal::Interrupted
+pub pert_ui_mcp::InputRefusal::NoNumber
+pub pert_ui_mcp::InputRefusal::NoNumber::id: u64
+pub pert_ui_mcp::InputRefusal::NoSuchItem
+pub pert_ui_mcp::InputRefusal::NoSuchItem::id: u64
+pub pert_ui_mcp::InputRefusal::NotAnEditor
+pub pert_ui_mcp::InputRefusal::NotAnEditor::id: u64
+pub pert_ui_mcp::InputRefusal::NotFocused
+pub pert_ui_mcp::InputRefusal::NotFocused::id: u64
+pub pert_ui_mcp::InputRefusal::NotInView
+pub pert_ui_mcp::InputRefusal::NotInView::id: u64
+pub pert_ui_mcp::InputRefusal::NotRevealed
+pub pert_ui_mcp::InputRefusal::NotRevealed::id: u64
+pub pert_ui_mcp::InputRefusal::NothingFocused
+pub pert_ui_mcp::InputRefusal::NothingHeld
+pub pert_ui_mcp::InputRefusal::NumberRefused
+pub pert_ui_mcp::InputRefusal::NumberRefused::id: u64
+pub pert_ui_mcp::InputRefusal::OutsideWindow
+pub pert_ui_mcp::InputRefusal::ReadOnly
+pub pert_ui_mcp::InputRefusal::ReadOnly::id: u64
+pub pert_ui_mcp::InputRefusal::TooSoon
+pub pert_ui_mcp::InputRefusal::TooSoon::paused: bool
+pub pert_ui_mcp::InputRefusal::TooSoon::wait: core::time::Duration
+pub pert_ui_mcp::InputRefusal::WouldDismiss
+pub pert_ui_mcp::InputRefusal::WouldDismiss::by: u64
+impl pert_ui_mcp::InputRefusal
+pub const fn pert_ui_mcp::InputRefusal::code(&self) -> &'static str
+impl core::clone::Clone for pert_ui_mcp::InputRefusal
+pub fn pert_ui_mcp::InputRefusal::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_mcp::InputRefusal
+pub fn pert_ui_mcp::InputRefusal::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_mcp::InputRefusal
+impl core::fmt::Debug for pert_ui_mcp::InputRefusal
+pub fn pert_ui_mcp::InputRefusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_mcp::InputRefusal
+pub fn pert_ui_mcp::InputRefusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_mcp::InputRefusal
+impl core::marker::Forget for pert_ui_mcp::InputRefusal
+impl core::marker::Freeze for pert_ui_mcp::InputRefusal
+impl core::marker::Send for pert_ui_mcp::InputRefusal
+impl core::marker::Sync for pert_ui_mcp::InputRefusal
+impl core::marker::Unpin for pert_ui_mcp::InputRefusal
+impl core::marker::UnsafeUnpin for pert_ui_mcp::InputRefusal
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::InputRefusal
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::InputRefusal
+#[non_exhaustive] pub enum pert_ui_mcp::ToolDefinitionError
+pub pert_ui_mcp::ToolDefinitionError::Closed
+pub pert_ui_mcp::ToolDefinitionError::DuplicateName(alloc::string::String)
+pub pert_ui_mcp::ToolDefinitionError::InvalidName(alloc::string::String)
+pub pert_ui_mcp::ToolDefinitionError::InvalidSchema(alloc::string::String)
+pub pert_ui_mcp::ToolDefinitionError::ReservedName(alloc::string::String)
+impl core::clone::Clone for pert_ui_mcp::ToolDefinitionError
+pub fn pert_ui_mcp::ToolDefinitionError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_mcp::ToolDefinitionError
+impl core::cmp::PartialEq for pert_ui_mcp::ToolDefinitionError
+pub fn pert_ui_mcp::ToolDefinitionError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_mcp::ToolDefinitionError
+impl core::fmt::Debug for pert_ui_mcp::ToolDefinitionError
+pub fn pert_ui_mcp::ToolDefinitionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_mcp::ToolDefinitionError
+pub fn pert_ui_mcp::ToolDefinitionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_mcp::ToolDefinitionError
+impl core::marker::Forget for pert_ui_mcp::ToolDefinitionError
+impl core::marker::Freeze for pert_ui_mcp::ToolDefinitionError
+impl core::marker::Send for pert_ui_mcp::ToolDefinitionError
+impl core::marker::Sync for pert_ui_mcp::ToolDefinitionError
+impl core::marker::Unpin for pert_ui_mcp::ToolDefinitionError
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolDefinitionError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolDefinitionError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolDefinitionError
+#[non_exhaustive] pub enum pert_ui_mcp::ToolError
+pub pert_ui_mcp::ToolError::Application(pert_ui_runtime::runtime::error::RuntimeError)
+pub pert_ui_mcp::ToolError::Busy
+pub pert_ui_mcp::ToolError::Cancelled
+pub pert_ui_mcp::ToolError::Capture(pert_ui_runtime::tooling::capture::CaptureError)
+pub pert_ui_mcp::ToolError::Closed
+pub pert_ui_mcp::ToolError::ExpiredCursor
+pub pert_ui_mcp::ToolError::ExpiredObservation
+pub pert_ui_mcp::ToolError::ImageTooLarge
+pub pert_ui_mcp::ToolError::ImageTooLarge::bytes: usize
+pub pert_ui_mcp::ToolError::ImageTooLarge::height: u32
+pub pert_ui_mcp::ToolError::ImageTooLarge::width: u32
+pub pert_ui_mcp::ToolError::IncompleteObservation
+pub pert_ui_mcp::ToolError::InputFailed
+pub pert_ui_mcp::ToolError::InputFailed::completed: usize
+pub pert_ui_mcp::ToolError::InputFailed::error: pert_ui_runtime::runtime::error::RuntimeError
+pub pert_ui_mcp::ToolError::InputFailed::sent: bool
+pub pert_ui_mcp::ToolError::InputInUse
+pub pert_ui_mcp::ToolError::InputRefused
+pub pert_ui_mcp::ToolError::InputRefused::completed: usize
+pub pert_ui_mcp::ToolError::InputRefused::refusal: pert_ui_mcp::InputRefusal
+pub pert_ui_mcp::ToolError::InputStopped
+pub pert_ui_mcp::ToolError::InputStopped::completed: usize
+pub pert_ui_mcp::ToolError::InputStopped::refusal: pert_ui_mcp::InputRefusal
+pub pert_ui_mcp::ToolError::InvalidArguments(alloc::string::String)
+pub pert_ui_mcp::ToolError::NotGranted
+pub pert_ui_mcp::ToolError::OutcomeUnknown
+pub pert_ui_mcp::ToolError::OutcomeUnknown::completed: core::option::Option<usize>
+pub pert_ui_mcp::ToolError::Runtime(pert_ui_runtime::runtime::error::RuntimeError)
+pub pert_ui_mcp::ToolError::Thread(alloc::string::String)
+pub pert_ui_mcp::ToolError::TimedOut
+pub pert_ui_mcp::ToolError::UnknownTool
+pub pert_ui_mcp::ToolError::Unreachable(pert_ui_mcp::InputRefusal)
+pub pert_ui_mcp::ToolError::Unsupported
+impl pert_ui_mcp::ToolError
+pub const fn pert_ui_mcp::ToolError::code(&self) -> &'static str
+pub fn pert_ui_mcp::ToolError::reason(&self) -> core::option::Option<&'static str>
+pub fn pert_ui_mcp::ToolError::to_mcp_json(&self) -> serde_json::value::Value
+impl core::clone::Clone for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::runtime::error::RuntimeError> for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::from(pert_ui_runtime::runtime::error::RuntimeError) -> Self
+impl core::convert::From<pert_ui_runtime::tooling::service::RequestError> for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::from(pert_ui_runtime::tooling::service::RequestError) -> Self
+impl core::convert::From<pert_ui_runtime::tooling::service::reply::WaitError> for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::from(pert_ui_runtime::tooling::service::reply::WaitError) -> Self
+impl core::error::Error for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_mcp::ToolError
+pub fn pert_ui_mcp::ToolError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_mcp::ToolError
+impl core::marker::Forget for pert_ui_mcp::ToolError
+impl core::marker::Freeze for pert_ui_mcp::ToolError
+impl core::marker::Send for pert_ui_mcp::ToolError
+impl core::marker::Sync for pert_ui_mcp::ToolError
+impl core::marker::Unpin for pert_ui_mcp::ToolError
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolError
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolError
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolError
+pub struct pert_ui_mcp::ApplicationTool
+impl pert_ui_mcp::ApplicationTool
+pub const pert_ui_mcp::ApplicationTool::MAX_NAME: usize
+pub fn pert_ui_mcp::ApplicationTool::input_schema(self, serde_json::value::Value) -> Self
+pub fn pert_ui_mcp::ApplicationTool::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::ops::function::Fn(&mut pert_ui_runtime::runtime::Runtime, serde_json::value::Value) -> core::result::Result<serde_json::value::Value, pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
+pub const fn pert_ui_mcp::ApplicationTool::read_only(self, bool) -> Self
+pub fn pert_ui_mcp::ApplicationTool::with_work(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::ops::function::Fn(&mut pert_ui_runtime::runtime::Runtime, serde_json::value::Value) -> core::result::Result<pert_ui_mcp::ToolWork, pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
+impl core::fmt::Debug for pert_ui_mcp::ApplicationTool
+pub fn pert_ui_mcp::ApplicationTool::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_mcp::ApplicationTool
+impl core::marker::Freeze for pert_ui_mcp::ApplicationTool
+impl !core::marker::Send for pert_ui_mcp::ApplicationTool
+impl !core::marker::Sync for pert_ui_mcp::ApplicationTool
+impl core::marker::Unpin for pert_ui_mcp::ApplicationTool
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ApplicationTool
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ApplicationTool
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ApplicationTool
+pub struct pert_ui_mcp::ToolCall
+impl pert_ui_mcp::ToolCall
+pub fn pert_ui_mcp::ToolCall::cancel(&self)
+pub fn pert_ui_mcp::ToolCall::try_result(&mut self) -> core::option::Option<core::result::Result<pert_ui_mcp::ToolOutput, pert_ui_mcp::ToolError>>
+pub fn pert_ui_mcp::ToolCall::wait(self) -> core::result::Result<pert_ui_mcp::ToolOutput, pert_ui_mcp::ToolError>
+impl core::fmt::Debug for pert_ui_mcp::ToolCall
+pub fn pert_ui_mcp::ToolCall::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::future::future::Future for pert_ui_mcp::ToolCall
+pub type pert_ui_mcp::ToolCall::Output = core::result::Result<pert_ui_mcp::ToolOutput, pert_ui_mcp::ToolError>
+pub fn pert_ui_mcp::ToolCall::poll(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<Self::Output>
+impl core::ops::drop::Drop for pert_ui_mcp::ToolCall
+pub fn pert_ui_mcp::ToolCall::drop(&mut self)
+impl core::marker::Forget for pert_ui_mcp::ToolCall
+impl core::marker::Freeze for pert_ui_mcp::ToolCall
+impl core::marker::Send for pert_ui_mcp::ToolCall
+impl core::marker::Sync for pert_ui_mcp::ToolCall
+impl core::marker::Unpin for pert_ui_mcp::ToolCall
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolCall
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolCall
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolCall
+pub struct pert_ui_mcp::ToolClient
+impl pert_ui_mcp::ToolClient
+pub fn pert_ui_mcp::ToolClient::application_name(&self) -> &str
+pub fn pert_ui_mcp::ToolClient::grants(&self) -> pert_ui_mcp::ToolGrants
+pub fn pert_ui_mcp::ToolClient::open_session(&self, pert_ui_mcp::ToolGrants) -> core::result::Result<pert_ui_mcp::ToolSession, pert_ui_mcp::ToolError>
+pub fn pert_ui_mcp::ToolClient::request_close(&self) -> core::result::Result<(), pert_ui_mcp::ToolError>
+impl core::clone::Clone for pert_ui_mcp::ToolClient
+pub fn pert_ui_mcp::ToolClient::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_mcp::ToolClient
+pub fn pert_ui_mcp::ToolClient::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_mcp::ToolClient
+impl core::marker::Freeze for pert_ui_mcp::ToolClient
+impl core::marker::Send for pert_ui_mcp::ToolClient
+impl core::marker::Sync for pert_ui_mcp::ToolClient
+impl core::marker::Unpin for pert_ui_mcp::ToolClient
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolClient
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolClient
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolClient
+#[non_exhaustive] pub struct pert_ui_mcp::ToolDescription
+pub pert_ui_mcp::ToolDescription::description: alloc::string::String
+pub pert_ui_mcp::ToolDescription::input_schema: serde_json::value::Value
+pub pert_ui_mcp::ToolDescription::name: alloc::string::String
+pub pert_ui_mcp::ToolDescription::open_world: core::option::Option<bool>
+pub pert_ui_mcp::ToolDescription::read_only: bool
+impl pert_ui_mcp::ToolDescription
+pub fn pert_ui_mcp::ToolDescription::to_mcp_json(&self) -> serde_json::value::Value
+impl core::clone::Clone for pert_ui_mcp::ToolDescription
+pub fn pert_ui_mcp::ToolDescription::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_mcp::ToolDescription
+pub fn pert_ui_mcp::ToolDescription::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_mcp::ToolDescription
+pub fn pert_ui_mcp::ToolDescription::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_mcp::ToolDescription
+impl core::marker::Forget for pert_ui_mcp::ToolDescription
+impl core::marker::Freeze for pert_ui_mcp::ToolDescription
+impl core::marker::Send for pert_ui_mcp::ToolDescription
+impl core::marker::Sync for pert_ui_mcp::ToolDescription
+impl core::marker::Unpin for pert_ui_mcp::ToolDescription
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolDescription
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolDescription
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolDescription
+pub struct pert_ui_mcp::ToolFailure
+impl pert_ui_mcp::ToolFailure
+pub const fn pert_ui_mcp::ToolFailure::code(&self) -> &'static str
+pub fn pert_ui_mcp::ToolFailure::message(&self) -> &str
+pub fn pert_ui_mcp::ToolFailure::new(&'static str, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for pert_ui_mcp::ToolFailure
+pub fn pert_ui_mcp::ToolFailure::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_mcp::ToolFailure
+impl core::cmp::PartialEq for pert_ui_mcp::ToolFailure
+pub fn pert_ui_mcp::ToolFailure::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_mcp::ToolFailure> for pert_ui_runtime::error::ApplicationError
+pub fn pert_ui_runtime::error::ApplicationError::from(pert_ui_mcp::ToolFailure) -> Self
+impl core::convert::From<pert_ui_mcp::ToolFailure> for pert_ui_runtime::runtime::error::RuntimeError
+pub fn pert_ui_runtime::runtime::error::RuntimeError::from(pert_ui_mcp::ToolFailure) -> Self
+impl core::error::Error for pert_ui_mcp::ToolFailure
+impl core::fmt::Debug for pert_ui_mcp::ToolFailure
+pub fn pert_ui_mcp::ToolFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_mcp::ToolFailure
+pub fn pert_ui_mcp::ToolFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_mcp::ToolFailure
+impl core::marker::Forget for pert_ui_mcp::ToolFailure
+impl core::marker::Freeze for pert_ui_mcp::ToolFailure
+impl core::marker::Send for pert_ui_mcp::ToolFailure
+impl core::marker::Sync for pert_ui_mcp::ToolFailure
+impl core::marker::Unpin for pert_ui_mcp::ToolFailure
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolFailure
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolFailure
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolFailure
+pub struct pert_ui_mcp::ToolGrants
+impl pert_ui_mcp::ToolGrants
+pub const fn pert_ui_mcp::ToolGrants::allows_images(self) -> bool
+pub const fn pert_ui_mcp::ToolGrants::allows_input(self) -> bool
+pub const fn pert_ui_mcp::ToolGrants::images(self, bool) -> Self
+pub const fn pert_ui_mcp::ToolGrants::includes(self, Self) -> bool
+pub const fn pert_ui_mcp::ToolGrants::input(self, bool) -> Self
+pub const fn pert_ui_mcp::ToolGrants::new() -> Self
+impl core::clone::Clone for pert_ui_mcp::ToolGrants
+pub fn pert_ui_mcp::ToolGrants::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_mcp::ToolGrants
+impl core::cmp::PartialEq for pert_ui_mcp::ToolGrants
+pub fn pert_ui_mcp::ToolGrants::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_mcp::ToolGrants
+pub fn pert_ui_mcp::ToolGrants::default() -> Self
+impl core::fmt::Debug for pert_ui_mcp::ToolGrants
+pub fn pert_ui_mcp::ToolGrants::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_mcp::ToolGrants
+impl core::marker::StructuralPartialEq for pert_ui_mcp::ToolGrants
+impl core::marker::Forget for pert_ui_mcp::ToolGrants
+impl core::marker::Freeze for pert_ui_mcp::ToolGrants
+impl core::marker::Send for pert_ui_mcp::ToolGrants
+impl core::marker::Sync for pert_ui_mcp::ToolGrants
+impl core::marker::Unpin for pert_ui_mcp::ToolGrants
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolGrants
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolGrants
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolGrants
+pub struct pert_ui_mcp::ToolHost
+impl pert_ui_mcp::ToolHost
+pub const pert_ui_mcp::ToolHost::INSTRUCTIONS: &str
+pub const pert_ui_mcp::ToolHost::MAX_CALLS: usize
+pub const pert_ui_mcp::ToolHost::MAX_WAIT: core::time::Duration
+pub fn pert_ui_mcp::ToolHost::add_tool(&self, pert_ui_mcp::ApplicationTool) -> core::result::Result<(), pert_ui_mcp::ToolDefinitionError>
+pub fn pert_ui_mcp::ToolHost::attach(&mut pert_ui_runtime::runtime::Runtime, pert_ui_mcp::ToolOptions) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_mcp::ToolHost::client(&self) -> pert_ui_mcp::ToolClient
+pub fn pert_ui_mcp::ToolHost::set_application(&self, impl core::ops::function::Fn() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::tooling::diagnostics::InspectValue> + 'static)
+impl core::fmt::Debug for pert_ui_mcp::ToolHost
+pub fn pert_ui_mcp::ToolHost::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for pert_ui_mcp::ToolHost
+pub fn pert_ui_mcp::ToolHost::drop(&mut self)
+impl core::marker::Forget for pert_ui_mcp::ToolHost
+impl core::marker::Freeze for pert_ui_mcp::ToolHost
+impl !core::marker::Send for pert_ui_mcp::ToolHost
+impl !core::marker::Sync for pert_ui_mcp::ToolHost
+impl core::marker::Unpin for pert_ui_mcp::ToolHost
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolHost
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolHost
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolHost
+pub struct pert_ui_mcp::ToolOptions
+impl pert_ui_mcp::ToolOptions
+pub const fn pert_ui_mcp::ToolOptions::call_timeout(self, core::time::Duration) -> Self
+pub const fn pert_ui_mcp::ToolOptions::grants(self, pert_ui_mcp::ToolGrants) -> Self
+pub const fn pert_ui_mcp::ToolOptions::hold_timeout(self, core::time::Duration) -> Self
+pub fn pert_ui_mcp::ToolOptions::new(impl core::convert::Into<alloc::string::String>, pert_ui_mcp::HostKind) -> Self
+impl core::clone::Clone for pert_ui_mcp::ToolOptions
+pub fn pert_ui_mcp::ToolOptions::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_mcp::ToolOptions
+pub fn pert_ui_mcp::ToolOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_mcp::ToolOptions
+impl core::marker::Freeze for pert_ui_mcp::ToolOptions
+impl core::marker::Send for pert_ui_mcp::ToolOptions
+impl core::marker::Sync for pert_ui_mcp::ToolOptions
+impl core::marker::Unpin for pert_ui_mcp::ToolOptions
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolOptions
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolOptions
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolOptions
+#[non_exhaustive] pub struct pert_ui_mcp::ToolOutput
+pub pert_ui_mcp::ToolOutput::images: alloc::vec::Vec<alloc::vec::Vec<u8>>
+pub pert_ui_mcp::ToolOutput::structured: serde_json::value::Value
+impl pert_ui_mcp::ToolOutput
+pub fn pert_ui_mcp::ToolOutput::to_mcp_json(&self) -> serde_json::value::Value
+impl core::clone::Clone for pert_ui_mcp::ToolOutput
+pub fn pert_ui_mcp::ToolOutput::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_mcp::ToolOutput
+pub fn pert_ui_mcp::ToolOutput::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_mcp::ToolOutput
+pub fn pert_ui_mcp::ToolOutput::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_mcp::ToolOutput
+impl core::marker::Forget for pert_ui_mcp::ToolOutput
+impl core::marker::Freeze for pert_ui_mcp::ToolOutput
+impl core::marker::Send for pert_ui_mcp::ToolOutput
+impl core::marker::Sync for pert_ui_mcp::ToolOutput
+impl core::marker::Unpin for pert_ui_mcp::ToolOutput
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolOutput
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolOutput
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolOutput
+pub struct pert_ui_mcp::ToolSession
+impl pert_ui_mcp::ToolSession
+pub fn pert_ui_mcp::ToolSession::call(&self, &str, serde_json::value::Value) -> pert_ui_mcp::ToolCall
+pub fn pert_ui_mcp::ToolSession::close(&self)
+pub fn pert_ui_mcp::ToolSession::closed(&self) -> impl core::future::future::Future<Output = ()> + core::marker::Send + use<>
+pub fn pert_ui_mcp::ToolSession::grants(&self) -> pert_ui_mcp::ToolGrants
+pub fn pert_ui_mcp::ToolSession::is_closed(&self) -> bool
+pub fn pert_ui_mcp::ToolSession::tools(&self) -> alloc::vec::Vec<pert_ui_mcp::ToolDescription>
+impl core::fmt::Debug for pert_ui_mcp::ToolSession
+pub fn pert_ui_mcp::ToolSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for pert_ui_mcp::ToolSession
+pub fn pert_ui_mcp::ToolSession::drop(&mut self)
+impl core::marker::Forget for pert_ui_mcp::ToolSession
+impl core::marker::Freeze for pert_ui_mcp::ToolSession
+impl core::marker::Send for pert_ui_mcp::ToolSession
+impl core::marker::Sync for pert_ui_mcp::ToolSession
+impl core::marker::Unpin for pert_ui_mcp::ToolSession
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolSession
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolSession
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolSession
+pub struct pert_ui_mcp::ToolWork(_)
+impl pert_ui_mcp::ToolWork
+pub fn pert_ui_mcp::ToolWork::new(impl core::ops::function::FnOnce(&pert_ui_mcp::WorkStatus) -> core::result::Result<serde_json::value::Value, pert_ui_runtime::runtime::error::RuntimeError> + core::marker::Send + 'static) -> Self
+impl core::fmt::Debug for pert_ui_mcp::ToolWork
+pub fn pert_ui_mcp::ToolWork::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_mcp::ToolWork
+impl core::marker::Freeze for pert_ui_mcp::ToolWork
+impl core::marker::Send for pert_ui_mcp::ToolWork
+impl !core::marker::Sync for pert_ui_mcp::ToolWork
+impl core::marker::Unpin for pert_ui_mcp::ToolWork
+impl core::marker::UnsafeUnpin for pert_ui_mcp::ToolWork
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::ToolWork
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::ToolWork
+pub struct pert_ui_mcp::WorkStatus(_)
+impl pert_ui_mcp::WorkStatus
+pub fn pert_ui_mcp::WorkStatus::is_cancelled(&self) -> bool
+impl core::fmt::Debug for pert_ui_mcp::WorkStatus
+pub fn pert_ui_mcp::WorkStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_mcp::WorkStatus
+impl core::marker::Freeze for pert_ui_mcp::WorkStatus
+impl core::marker::Send for pert_ui_mcp::WorkStatus
+impl core::marker::Sync for pert_ui_mcp::WorkStatus
+impl core::marker::Unpin for pert_ui_mcp::WorkStatus
+impl core::marker::UnsafeUnpin for pert_ui_mcp::WorkStatus
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_mcp::WorkStatus
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_mcp::WorkStatus
+pub fn pert_ui_mcp::run_headless(&mut pert_ui_runtime::runtime::Runtime, &pert_ui_mcp::ToolHost) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>

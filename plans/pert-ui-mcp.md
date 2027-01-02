@@ -5,8 +5,8 @@ Status: Active
 Steps [0](#results-of-step-0), [1A](#results-of-step-1a),
 [1B](#results-of-step-1b), [2](#results-of-step-2) and
 [3](#results-of-step-3) are done on 2026-12-29, except for what step 2 lists as
-left. Step 4 has begun with
-[tools of the application's own](#application-owned-tools-in-the-gallery).
+left. Step 4 is done too, apart from the release itself, which the package has been
+prepared for since 0.4.10.
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -458,4 +458,5 @@ The questions that were left for the trial are settled:
 Not tried: `serve_stdio`, `run_headless`, `ui_clock` and `ui_resize` in Studio,
 several sessions at once, release builds, and Windows and macOS.
 
-What remains is the decision about publication, which is the maintainer's.
+On 2027-01-02 the maintainer asked for the package to be prepared for publication
+with 0.4.10. The upload waits for an instruction of its own.

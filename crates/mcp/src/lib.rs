@@ -4,8 +4,7 @@
 //! type.
 //!
 //! The application attaches a [`ToolHost`] to its runtime and decides with
-//! [`ToolGrants`] what tools may do. Without a grant they only read. The crate
-//! is not published and its API can still change.
+//! [`ToolGrants`] what tools may do. Without a grant they only read.
 //!
 //! # With an MCP client that starts the application
 //!

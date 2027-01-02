@@ -44,7 +44,7 @@ browser presentation locally in Chrome and Firefox on Linux; the rest of the
 | `pert-ui` | Public facade re-exporting runtime and built-in widgets alongside native startup, platform event translation and optional image/SVG loaders. |
 | `pert-ui-web` | Experimental WebAssembly browser host built on `HostIntegration`, presenting with `pert-ui-wgpu` (WebGPU) and automatically falling back to `pert-ui-cpu` over Canvas 2D. Kept in root `exclude` while web support matures. |
 | `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob` and `Fader`. |
-| `pert-ui-mcp` | Optional Model Context Protocol adapter, unpublished and under construction: tools that read and operate the interface, tools that the application adds, a stdio server for them behind the `stdio` feature, and an event loop without windows. Applications can serve the tools over a transport of their own. |
+| `pert-ui-mcp` | Optional Model Context Protocol adapter: tools that read and operate the interface, tools that the application adds, a stdio server for them behind the `stdio` feature, and an event loop without windows. Applications can serve the tools over a transport of their own. |
 
 Keep broadly useful desktop widgets in the base library. A specialized control
 belongs in extras when unrelated applications can share its behavior and supply
@@ -68,7 +68,7 @@ pert-ui-owned types except the renderer crate's explicit interop boundary.
 The gallery consumes both the facade and extras and includes a custom widget to exercise public
 extension points.
 
-![The pert-ui packages: applications can add pert-ui-extras and the unpublished pert-ui-mcp adapter alongside the pert-ui facade, the optional OS font discovery adapter (pert-ui-system-fonts) and the optional standalone font asset crate (pert-ui-noto); the facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.](diagrams/packages.svg)
+![The pert-ui packages: applications can add pert-ui-extras and the pert-ui-mcp adapter alongside the pert-ui facade, the optional OS font discovery adapter (pert-ui-system-fonts) and the optional standalone font asset crate (pert-ui-noto); the facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.](diagrams/packages.svg)
 
 The diagrams in this document are hand-written SVG in [diagrams/](diagrams/).
 Update them in the same change as the boundaries or flows they show.

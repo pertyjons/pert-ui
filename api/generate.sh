@@ -118,6 +118,8 @@ run_listings() {
     listing pert-ui-extras plot --features plot
     listing pert-ui-extras document --features document
     listing pert-ui-extras document-serde --features document-serde
+    listing pert-ui-mcp default
+    listing pert-ui-mcp no-default --no-default-features
     listing pert-ui default
     listing pert-ui no-default --no-default-features
     listing pert-ui images --features images

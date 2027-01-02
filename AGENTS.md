@@ -15,8 +15,8 @@ opinionated defaults. Application requirements guide capabilities, not
 domain-specific widget types. Future unit presets may compose general
 parameter/mapping/formatting APIs; do not bake application semantics into base
 controls or the data model. Both the headless and native gallery use the public
-facade. MCP support belongs only in the optional, unpublished `pert-ui-mcp`
-adapter (`crates/mcp`, under construction). It serves stdio and opens no port;
+facade. MCP support belongs only in the optional `pert-ui-mcp`
+adapter (`crates/mcp`). It serves stdio and opens no port;
 applications serve its tools over any other transport, such as HTTP, with their
 own implementation. No other library package depends on it or knows a tooling
 protocol, and applications can still build their own tooling on the public
